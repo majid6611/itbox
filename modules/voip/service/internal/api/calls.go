@@ -96,7 +96,7 @@ func readRecentCalls(path string) ([]Call, error) {
 
 func toCall(rec []string) Call {
 	src, dst, dcontext, clid := rec[1], rec[2], rec[3], rec[4]
-	c := Call{From: callerLabel(clid, src)}
+	c := Call{From: callerLabel(clid, src), src: src, dst: dst}
 
 	switch {
 	case dcontext == "itp-main" || dcontext == "itp-incoming" || dst == "0":
@@ -152,6 +152,55 @@ func callerLabel(clid, src string) string {
 	}
 }
 
+// nameExtensions writes "Alice (101)" instead of a bare "101" for calls to
+// and from the office's own extensions.
+func nameExtensions(calls []Call, names map[string]string) {
+	for i := range calls {
+		c := &calls[i]
+		if n, ok := names[c.dst]; ok && c.To == c.dst {
+			c.To = n + " (" + c.dst + ")"
+		}
+		if n, ok := names[c.src]; ok && c.From == c.src {
+			c.From = n + " (" + c.src + ")"
+		}
+	}
+}
+
+func (s *Server) extensionNames(ctx context.Context) (map[string]string, error) {
+	rows, err := s.DB.Query(ctx, `SELECT number, name FROM voip_extensions`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := map[string]string{}
+	for rows.Next() {
+		var n, name string
+		if err := rows.Scan(&n, &name); err != nil {
+			return nil, err
+		}
+		names[n] = name
+	}
+	return names, rows.Err()
+}
+
+// callsInvolving keeps the calls a given extension made or received, and
+// marks which way each went.
+func callsInvolving(calls []Call, ext string) []Call {
+	out := []Call{}
+	for _, c := range calls {
+		switch {
+		case c.src == ext:
+			c.Direction = "out"
+		case c.dst == ext:
+			c.Direction = "in"
+		default:
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
 func registerCalls(api huma.API, s *Server) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-voip-calls",
@@ -166,8 +215,38 @@ func registerCalls(api huma.API, s *Server) {
 		if err != nil {
 			return nil, internalError("read call log", err)
 		}
+		if names, err := s.extensionNames(ctx); err == nil {
+			nameExtensions(calls, names)
+		}
 		out := &ListCallsOutput{}
 		out.Body.Calls = calls
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "portal-voip-calls",
+		Method:      "GET",
+		Path:        "/api/portal/voip/calls",
+		Summary:     "The calls the employee's own extension made or received, newest first",
+	}, func(ctx context.Context, in *PortalInput) (*ListCallsOutput, error) {
+		username, err := s.requireEmployeeAuth(ctx, in.SessionToken)
+		if err != nil {
+			return nil, err
+		}
+		out := &ListCallsOutput{}
+		out.Body.Calls = []Call{}
+		var ext string
+		if err := s.DB.QueryRow(ctx, `SELECT number FROM voip_extensions WHERE username = $1`, username).Scan(&ext); err != nil {
+			return out, nil // no extension, no calls
+		}
+		calls, err := readRecentCalls(s.CDRFile)
+		if err != nil {
+			return nil, internalError("read call log", err)
+		}
+		if names, err := s.extensionNames(ctx); err == nil {
+			nameExtensions(calls, names)
+		}
+		out.Body.Calls = callsInvolving(calls, ext)
 		return out, nil
 	})
 }

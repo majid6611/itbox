@@ -51,6 +51,13 @@ services:
       # true, the opposite of both of these).
       ENABLE_WELCOME_PAGE: "0"
       ENABLE_CLOSE_PAGE: "1"
+      # Every call goes through our video bridge, even a two-person one.
+      # Jitsi's default is a direct laptop-to-laptop connection for two
+      # people, switching to the bridge when a third joins; across a VPN or
+      # between networks that direct path is unreliable (media that stops for
+      # one side) and the switch itself interrupts the call. The bridge is on
+      # the office network at a known address, so use it always.
+      ENABLE_P2P: "false"
     depends_on:
       - prosody
       - jicofo
@@ -104,6 +111,16 @@ services:
       # which nobody outside this machine can reach: calls would connect
       # and then show no picture and carry no sound.
       JVB_ADVERTISE_IPS: ${HOST_IP}
+      # Tell callers only the server's real address. Left on, the bridge also
+      # advertises its Docker-internal address (172.x), which no phone or
+      # laptop can reach — and on an office network that happens to use the
+      # same 172.x range it points at the wrong machine. Callers then lose
+      # their media intermittently depending on which address they try first.
+      JVB_ADVERTISE_PRIVATE_CANDIDATES: "false"
+      # No lookups to Jitsi's public STUN server: this server is reached on
+      # its own address, so nothing needs discovering, and an office with no
+      # internet shouldn't wait on a lookup that can't succeed.
+      JVB_DISABLE_STUN: "true"
     # The one component that can't go through the edge nginx — WebRTC
     # media is UDP, not HTTP. Published straight to the host, same
     # reasoning as vpn-netbird's STUN port (see that module's compose

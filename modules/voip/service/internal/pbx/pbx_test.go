@@ -110,3 +110,75 @@ func TestPhonesAreHeldToTheLanACLButTheOutsideLineIsNot(t *testing.T) {
 		t.Fatalf("the outside line calls in from a public address and must not get the LAN ACL:\n%s", out)
 	}
 }
+
+func TestDoNotDisturbAndForwarding(t *testing.T) {
+	exts := []Extension{
+		{Number: "101", Name: "Alice", Password: "x", InMainGroup: true, DND: true},
+		{Number: "102", Name: "Bob", Password: "x", InMainGroup: true, ForwardTo: "103"},
+		{Number: "103", Name: "Carol", Password: "x", InMainGroup: true, ForwardTo: "0049301234567"},
+		{Number: "104", Name: "Dan", Password: "x", ForwardTo: "555123456"},
+		{Number: "105", Name: "Eve", Password: "x", ForwardTo: "999"}, // no such extension
+	}
+	st := Settings{TrunkEnabled: true, TrunkHost: "sip.example.com", TrunkUsername: "u", TrunkPassword: "p", TrunkCallerID: "+15551234"}
+	dp := Render(exts, st, IVR{})["extensions.conf"]
+
+	has := func(s string) {
+		t.Helper()
+		if !strings.Contains(dp, s) {
+			t.Errorf("dialplan is missing %q\n%s", s, dp)
+		}
+	}
+	lacks := func(s string) {
+		t.Helper()
+		if strings.Contains(dp, s) {
+			t.Errorf("dialplan should not contain %q", s)
+		}
+	}
+	// 101: do not disturb goes straight to voicemail and is not rung with the group.
+	has("exten => 101,1,NoOp(do not disturb)\n same => n,VoiceMail(101@default,u)")
+	lacks("exten => 101,1,Dial")
+	has("Dial(PJSIP/102&PJSIP/103,30)")
+	// 102 forwards to another extension, voicemail (its own) if unanswered.
+	has("exten => 102,1,NoOp(forwarded to 103)\n same => n,Dial(PJSIP/103,25)\n same => n,VoiceMail(102@default,u)")
+	// 103's outside forward is international and those are off: it rings its own phone.
+	has("exten => 103,1,Dial(PJSIP/103,25)")
+	// 104 forwards outside (national number): uses the line, with the caller ID.
+	has("exten => 104,1,NoOp(forwarded outside)\n same => n,Set(CALLERID(num)=+15551234)\n same => n,Dial(PJSIP/555123456@trunk,40)")
+	// 105's target doesn't exist: ignored.
+	has("exten => 105,1,Dial(PJSIP/105,25)")
+
+	// International allowed: 103 now forwards out.
+	st.AllowInternational = true
+	dp = Render(exts, st, IVR{})["extensions.conf"]
+	has("Dial(PJSIP/0049301234567@trunk,40)")
+	// Outside line off: outside forwards are ignored.
+	st.TrunkEnabled = false
+	dp = Render(exts, st, IVR{})["extensions.conf"]
+	has("exten => 104,1,Dial(PJSIP/104,25)")
+	lacks("@trunk,40")
+}
+
+func TestMenuKeyWithEveryoneOnDND(t *testing.T) {
+	exts := []Extension{{Number: "101", Name: "Alice", Password: "x", DND: true}}
+	ivr := IVR{Enabled: true, HasGreeting: true, Options: []IVROption{{Digit: "1", Label: "Sales", Targets: []string{"101"}}}}
+	dp := Render(exts, Settings{}, ivr)["extensions.conf"]
+	if !strings.Contains(dp, "exten => 1,1,NoOp(menu key 1)\n same => n,VoiceMail(101@default,u)") || strings.Contains(dp, "Dial(PJSIP/101&") {
+		t.Errorf("a key whose only person is on DND should go to their voicemail:\n%s", dp)
+	}
+}
+
+func TestValidForward(t *testing.T) {
+	for _, ok := range []string{"", "101", "5551234", "+4930123456", "00493012345"} {
+		if !ValidForward(ok) {
+			t.Errorf("%q should be a valid forward", ok)
+		}
+	}
+	for _, bad := range []string{"1", "12;3", "abc", "+1", "101 102", "9" + strings.Repeat("1", 25)} {
+		if ValidForward(bad) {
+			t.Errorf("%q should not be a valid forward", bad)
+		}
+	}
+	if !IsInternational("+49301") || !IsInternational("0049301") || !IsInternational("011493") || IsInternational("5551234") {
+		t.Error("international prefix detection is wrong")
+	}
+}

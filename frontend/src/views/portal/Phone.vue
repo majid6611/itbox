@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { ApiError } from '../../api/client'
 import { usePhoneStore } from '../../stores/phone'
 
 const phone = usePhoneStore()
@@ -14,6 +15,63 @@ const filtered = computed(() => {
   if (!q) return phone.directory
   return phone.directory.filter((e) => e.name.toLowerCase().includes(q) || e.number.includes(q))
 })
+
+// --- do not disturb / forwarding ---
+const dnd = ref(false)
+const forwardTo = ref('')
+const settingsMsg = ref('')
+const settingsErr = ref('')
+watch(
+  () => phone.mine,
+  (m) => {
+    if (m) {
+      dnd.value = m.dnd
+      forwardTo.value = m.forward_to
+    }
+  },
+  { immediate: true },
+)
+async function saveSettings() {
+  settingsMsg.value = ''
+  settingsErr.value = ''
+  try {
+    await phone.saveSettings(dnd.value, forwardTo.value.trim())
+    settingsMsg.value = 'Saved.'
+  } catch (e) {
+    let detail = 'Could not save.'
+    if (e instanceof ApiError) {
+      try {
+        detail = JSON.parse(e.message).detail || detail
+      } catch {
+        /* keep the generic message */
+      }
+    }
+    settingsErr.value = detail
+  }
+}
+
+// --- voicemail: playing a message marks it heard ---
+function playing(id: string) {
+  const m = phone.voicemail.find((x) => x.id === id)
+  if (m?.new) phone.markHeard(id).catch(() => {})
+}
+async function removeVoicemail(id: string) {
+  if (!confirm('Delete this voicemail?')) return
+  await phone.deleteVoicemail(id)
+}
+function when(iso: string) {
+  return iso ? new Date(iso).toLocaleString() : ''
+}
+function seconds(s: number) {
+  return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`
+}
+const resultLabel: Record<string, string> = {
+  answered: 'Answered',
+  voicemail: 'Went to voicemail',
+  missed: 'Missed',
+  busy: 'Busy',
+  failed: 'Failed',
+}
 
 onMounted(() => phone.fetchAll())
 </script>
@@ -47,11 +105,60 @@ onMounted(() => phone.fetchAll())
       </div>
       <div v-else class="notice">You don't have a phone extension yet — ask your admin for one.</div>
 
+      <template v-if="phone.mine">
+        <h2>When you can't pick up</h2>
+        <form class="card away" @submit.prevent="saveSettings">
+          <label class="check">
+            <input v-model="dnd" type="checkbox" />
+            <span><strong>Do not disturb</strong> — callers go straight to your voicemail and your phone doesn't ring.</span>
+          </label>
+          <label class="field">
+            <span>Forward my calls to</span>
+            <input v-model="forwardTo" type="text" placeholder="an extension, or a phone number — leave empty for none" :disabled="dnd" />
+          </label>
+          <p class="hint small">If nobody answers the forwarded call, the caller reaches your voicemail. Do not disturb takes priority.</p>
+          <div class="actions">
+            <button type="submit">Save</button>
+            <span v-if="settingsMsg" class="ok">{{ settingsMsg }}</span>
+            <span v-if="settingsErr" class="err">{{ settingsErr }}</span>
+          </div>
+        </form>
+
+        <h2>
+          Voicemail
+          <span v-if="phone.newVoicemail" class="badge">{{ phone.newVoicemail }} new</span>
+        </h2>
+        <ul v-if="phone.voicemail.length" class="vm-list">
+          <li v-for="m in phone.voicemail" :key="m.id" :class="{ fresh: m.new }">
+            <div class="vm-head">
+              <strong>{{ m.from }}</strong>
+              <span class="hint small">{{ when(m.date) }} · {{ seconds(m.seconds) }}</span>
+              <button type="button" class="secondary small" @click="removeVoicemail(m.id)">Delete</button>
+            </div>
+            <audio controls preload="none" :src="`/api/portal/voip/voicemail/${encodeURIComponent(m.id)}/audio`" @play="playing(m.id)"></audio>
+          </li>
+        </ul>
+        <p v-else class="hint">No voicemail.</p>
+
+        <h2>Your recent calls</h2>
+        <table v-if="phone.calls.length" class="dir-table calls">
+          <tbody>
+            <tr v-for="(c, i) in phone.calls" :key="i" :class="{ missed: c.direction === 'in' && c.result === 'missed' }">
+              <td>{{ c.direction === 'out' ? '→ Out' : '← In' }}</td>
+              <td>{{ c.direction === 'out' ? c.to : c.from }}</td>
+              <td>{{ when(c.start) }}</td>
+              <td>{{ resultLabel[c.result] ?? c.result }}<span v-if="c.talk_seconds"> · {{ seconds(c.talk_seconds) }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="hint">No calls yet.</p>
+      </template>
+
       <h2>Dialing</h2>
       <ul class="dial-list">
         <li><code>0</code> — the main number</li>
         <li><code>9</code> + number — an outside call</li>
-        <li><code>*97</code> — your voicemail</li>
+        <li><code>*97</code> — your voicemail (or listen to it here)</li>
       </ul>
 
       <h2>Directory</h2>
@@ -107,6 +214,79 @@ h2 {
 }
 .setup-grid code {
   user-select: all;
+}
+.away {
+  padding: 1rem 1.25rem;
+  max-width: 36rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+.check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  font-size: 0.9rem;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+.away .actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.ok {
+  color: var(--success-text);
+  font-size: 0.85rem;
+}
+.err {
+  color: var(--danger-text);
+  font-size: 0.85rem;
+}
+.badge {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.75rem;
+  vertical-align: middle;
+}
+.vm-list {
+  list-style: none;
+  padding: 0;
+  max-width: 36rem;
+}
+.vm-list li {
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.vm-list li.fresh {
+  border-color: var(--accent);
+}
+.vm-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 0.4rem;
+}
+.vm-head button {
+  margin-left: auto;
+}
+.vm-list audio {
+  width: 100%;
+}
+.calls {
+  max-width: 40rem;
+}
+.calls tr.missed td {
+  color: var(--danger-text);
 }
 button.small {
   font-size: 0.8rem;

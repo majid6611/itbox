@@ -321,6 +321,8 @@ export interface PhoneExtension {
   username: string | null
   password: string
   in_main_group: boolean
+  dnd: boolean
+  forward_to: string
   state: PhoneState
 }
 
@@ -346,6 +348,25 @@ export interface MyPhone {
   number: string
   name: string
   password: string
+  dnd: boolean
+  forward_to: string
+}
+
+export interface VoicemailMessage {
+  id: string
+  from: string
+  date: string
+  seconds: number
+  new: boolean
+}
+
+export interface MyCall {
+  from: string
+  to: string
+  start: string
+  talk_seconds: number
+  result: string
+  direction?: 'in' | 'out'
 }
 
 export interface PhoneDirectoryEntry {

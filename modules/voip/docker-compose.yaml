@@ -40,6 +40,7 @@ services:
       - asterisk_itp:/asterisk/itp
       - asterisk_cdr:/asterisk/cdr:ro
       - asterisk_sounds:/sounds
+      - asterisk_spool:/spool
     networks:
       - edge
 

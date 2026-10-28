@@ -111,7 +111,7 @@ func registerExtensions(api huma.API, s *Server) {
 		if err := s.requireAdminAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
-		rows, err := s.DB.Query(ctx, `SELECT number, name, username, password, in_main_group FROM voip_extensions ORDER BY number`)
+		rows, err := s.DB.Query(ctx, `SELECT number, name, username, password, in_main_group, dnd, forward_to FROM voip_extensions ORDER BY number`)
 		if err != nil {
 			return nil, internalError("list extensions", err)
 		}
@@ -120,7 +120,7 @@ func registerExtensions(api huma.API, s *Server) {
 		out.Body.Extensions = []Extension{}
 		for rows.Next() {
 			var e Extension
-			if err := rows.Scan(&e.Number, &e.Name, &e.Username, &e.Password, &e.InMainGroup); err != nil {
+			if err := rows.Scan(&e.Number, &e.Name, &e.Username, &e.Password, &e.InMainGroup, &e.DND, &e.ForwardTo); err != nil {
 				return nil, internalError("scan extension", err)
 			}
 			out.Body.Extensions = append(out.Body.Extensions, e)

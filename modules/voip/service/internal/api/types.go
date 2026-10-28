@@ -14,6 +14,8 @@ type Extension struct {
 	Username    *string `json:"username"`
 	Password    string  `json:"password"`
 	InMainGroup bool    `json:"in_main_group"`
+	DND         bool    `json:"dnd"`
+	ForwardTo   string  `json:"forward_to"`
 	// State is "online", "in_call", "offline", or "unknown" (PBX not
 	// answering, so there's no way to tell).
 	State string `json:"state"`
@@ -37,6 +39,11 @@ type Call struct {
 	TalkSeconds int    `json:"talk_seconds"`
 	// Result is "answered", "voicemail", "missed", "busy", or "failed".
 	Result string `json:"result"`
+	// Direction is only set on an employee's own call list: "in" or "out".
+	Direction string `json:"direction,omitempty"`
+
+	// The raw numbers, kept to tell whose call it was; never sent out.
+	src, dst string
 }
 
 type DirectoryEntry struct {

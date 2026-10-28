@@ -24,6 +24,12 @@ type Extension struct {
 	Name        string
 	Password    string
 	InMainGroup bool
+	// DND sends callers straight to voicemail and takes the phone out of the
+	// main number and phone-menu rings.
+	DND bool
+	// ForwardTo is "" or where this extension's calls go instead of its own
+	// phone: another extension's number, or an outside number.
+	ForwardTo string
 }
 
 // IVROption is one key of the phone menu: pressing Digit rings Targets
@@ -73,6 +79,26 @@ var (
 )
 
 func ValidDigit(s string) bool { return digitRe.MatchString(s) }
+
+// outsideRe is a number to forward to on the outside line.
+var outsideRe = regexp.MustCompile(`^\+?[0-9]{5,20}$`)
+
+// ValidForward reports whether s can be a forwarding target at all: another
+// extension's number or an outside number. Whether that extension exists, or
+// the outside line is on, is for the caller to check.
+func ValidForward(s string) bool {
+	return s == "" || numberRe.MatchString(s) || outsideRe.MatchString(s)
+}
+
+// IsOutside is true for a forwarding target that goes out the outside line
+// (anything that isn't an internal extension number).
+func IsOutside(s string) bool { return s != "" && !numberRe.MatchString(s) }
+
+// IsInternational is true for a number written with an international prefix.
+// The same prefixes the dialplan's own outside-call guard looks for.
+func IsInternational(s string) bool {
+	return strings.HasPrefix(s, "+") || strings.HasPrefix(s, "00") || strings.HasPrefix(s, "011")
+}
 
 func ValidNumber(s string) bool        { return numberRe.MatchString(s) }
 func ValidName(s string) bool          { return nameRe.MatchString(s) }
@@ -193,7 +219,7 @@ func renderDialplan(exts []Extension, st Settings, trunk bool, ivr IVR) string {
 	// What every office phone can dial.
 	b.WriteString("[itp-internal]\n")
 	for _, e := range exts {
-		fmt.Fprintf(&b, "exten => %[1]s,1,Dial(PJSIP/%[1]s,25)\n same => n,VoiceMail(%[1]s@default,u)\n same => n,Hangup()\n", e.Number)
+		b.WriteString(internalExten(e, exts, st, trunk))
 	}
 	// Mailbox from the calling phone's own endpoint, not its caller ID —
 	// a phone can put anything it likes in its From header, but not
@@ -254,7 +280,7 @@ exten => *43,1,Answer()
 	// group at once, then the shared mailbox (checked with *98).
 	var members []string
 	for _, e := range exts {
-		if e.InMainGroup {
+		if e.InMainGroup && !e.DND {
 			members = append(members, "PJSIP/"+e.Number)
 		}
 	}
@@ -275,6 +301,35 @@ exten => *43,1,Answer()
 	// provider says was dialed.
 	b.WriteString("[itp-incoming]\nexten => s,1,Goto(itp-main,s,1)\nexten => _[+0-9].,1,Goto(itp-main,s,1)\n")
 	return b.String()
+}
+
+// internalExten is what happens when someone dials an extension: ring its
+// phone, then voicemail — unless the owner turned on do-not-disturb (straight
+// to voicemail) or forwarding (ring the other number instead, voicemail if it
+// isn't answered). A forwarding target that no longer works (the extension
+// was deleted, the outside line is off, or international calls are blocked)
+// is ignored, so a stale setting never makes a phone unreachable.
+func internalExten(e Extension, exts []Extension, st Settings, trunk bool) string {
+	vm := fmt.Sprintf(" same => n,VoiceMail(%s@default,u)\n same => n,Hangup()\n", e.Number)
+	if e.DND {
+		return fmt.Sprintf("exten => %s,1,NoOp(do not disturb)\n", e.Number) + vm
+	}
+	if e.ForwardTo != "" && ValidForward(e.ForwardTo) {
+		if !IsOutside(e.ForwardTo) {
+			for _, o := range exts {
+				if o.Number == e.ForwardTo && o.Number != e.Number {
+					return fmt.Sprintf("exten => %s,1,NoOp(forwarded to %s)\n same => n,Dial(PJSIP/%s,25)\n", e.Number, o.Number, o.Number) + vm
+				}
+			}
+		} else if trunk && (st.AllowInternational || !IsInternational(e.ForwardTo)) {
+			cid := ""
+			if st.TrunkCallerID != "" {
+				cid = fmt.Sprintf(" same => n,Set(CALLERID(num)=%s)\n", st.TrunkCallerID)
+			}
+			return fmt.Sprintf("exten => %s,1,NoOp(forwarded outside)\n%s same => n,Dial(PJSIP/%s@trunk,40)\n", e.Number, cid, e.ForwardTo) + vm
+		}
+	}
+	return fmt.Sprintf("exten => %s,1,Dial(PJSIP/%s,25)\n", e.Number, e.Number) + vm
 }
 
 func renderVoicemail(exts []Extension) string {
@@ -318,32 +373,43 @@ func renderMenu(exts []Extension, ivr IVR) string {
 		return ""
 	}
 	exists := make(map[string]bool, len(exts))
+	dnd := make(map[string]bool, len(exts))
 	for _, e := range exts {
 		exists[e.Number] = true
+		dnd[e.Number] = e.DND
 	}
 	var b strings.Builder
 	keys := 0
 	for _, o := range ivr.Options {
 		var dial []string
 		var first string
+		known := 0
 		for _, t := range o.Targets {
 			if exists[t] {
+				known++
 				if first == "" {
 					first = t
 				}
-				dial = append(dial, "PJSIP/"+t)
+				// Someone on do-not-disturb isn't rung; if that's everyone
+				// on this key, the caller goes to voicemail.
+				if !dnd[t] {
+					dial = append(dial, "PJSIP/"+t)
+				}
 			}
 		}
-		if len(dial) == 0 || !ValidDigit(o.Digit) {
+		if known == 0 || !ValidDigit(o.Digit) {
 			continue
 		}
 		// One person: their own voicemail. A group: the shared mailbox.
 		mailbox := "0"
-		if len(dial) == 1 {
+		if known == 1 {
 			mailbox = first
 		}
-		fmt.Fprintf(&b, "; %s = %s\nexten => %s,1,NoOp(menu key %s)\n same => n,Dial(%s,25)\n same => n,VoiceMail(%s@default,u)\n same => n,Hangup()\n",
-			o.Digit, o.Label, o.Digit, o.Digit, strings.Join(dial, "&"), mailbox)
+		fmt.Fprintf(&b, "; %s = %s\nexten => %s,1,NoOp(menu key %s)\n", o.Digit, o.Label, o.Digit, o.Digit)
+		if len(dial) > 0 {
+			fmt.Fprintf(&b, " same => n,Dial(%s,25)\n", strings.Join(dial, "&"))
+		}
+		fmt.Fprintf(&b, " same => n,VoiceMail(%s@default,u)\n same => n,Hangup()\n", mailbox)
 		keys++
 	}
 	if keys == 0 {

@@ -58,6 +58,7 @@ func main() {
 		ConfigDir: envOr("ASTERISK_CONFIG_DIR", "/asterisk/itp"),
 		SoundsDir: envOr("ASTERISK_SOUNDS_DIR", "/sounds"),
 		CDRFile:   envOr("ASTERISK_CDR_FILE", "/asterisk/cdr/Master.csv"),
+		SpoolDir:  envOr("ASTERISK_VOICEMAIL_DIR", "/spool/voicemail/default"),
 	}
 	// Asterisk runs as another user and records the greeting into this
 	// folder when someone dials *99, so it must be open to it.

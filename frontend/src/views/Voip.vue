@@ -210,7 +210,11 @@ function duration(s: number) {
       <tbody>
         <tr v-for="e in voip.extensions" :key="e.number">
           <td><strong>{{ e.number }}</strong></td>
-          <td>{{ e.name }}</td>
+          <td>
+            {{ e.name }}
+            <span v-if="e.dnd" class="hint-inline"> · do not disturb</span>
+            <span v-else-if="e.forward_to" class="hint-inline"> · forwarded to {{ e.forward_to }}</span>
+          </td>
           <td>{{ personName(e.username) }}<span v-if="!e.username" class="hint-inline">shared phone</span></td>
           <td><span class="pill" :class="stateClass[e.state]">{{ stateLabel[e.state] }}</span></td>
           <td>

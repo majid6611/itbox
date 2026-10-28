@@ -30,6 +30,9 @@ type Server struct {
 	SoundsDir string
 	// CDRFile is Asterisk's call log (cdr_csv's Master.csv), read-only.
 	CDRFile string
+	// SpoolDir is Asterisk's voicemail folder for the default context
+	// (<spool>/voicemail/default), where each mailbox keeps its messages.
+	SpoolDir string
 
 	// applyMu serializes regenerate-and-reload, so two saves at once
 	// can't interleave writing files from two different DB snapshots.
@@ -61,6 +64,11 @@ func NewRouter(s *Server) http.Handler {
 	registerIVR(api, s)
 	registerCalls(api, s)
 	registerPortal(api, s)
+	registerVoicemail(api, s)
+
+	// Audio is served by net/http directly (not a huma operation) so the
+	// browser's player can seek: http.ServeContent handles Range requests.
+	router.Get("/api/portal/voip/voicemail/{id}/audio", s.handleVoicemailAudio)
 
 	return router
 }
@@ -140,7 +148,7 @@ func (s *Server) Apply(ctx context.Context) error {
 }
 
 func (s *Server) loadExtensions(ctx context.Context) ([]pbx.Extension, error) {
-	rows, err := s.DB.Query(ctx, `SELECT number, name, password, in_main_group FROM voip_extensions ORDER BY number`)
+	rows, err := s.DB.Query(ctx, `SELECT number, name, password, in_main_group, dnd, forward_to FROM voip_extensions ORDER BY number`)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +156,7 @@ func (s *Server) loadExtensions(ctx context.Context) ([]pbx.Extension, error) {
 	var exts []pbx.Extension
 	for rows.Next() {
 		var e pbx.Extension
-		if err := rows.Scan(&e.Number, &e.Name, &e.Password, &e.InMainGroup); err != nil {
+		if err := rows.Scan(&e.Number, &e.Name, &e.Password, &e.InMainGroup, &e.DND, &e.ForwardTo); err != nil {
 			return nil, err
 		}
 		exts = append(exts, e)
