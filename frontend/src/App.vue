@@ -71,10 +71,10 @@ async function handlePortalLogout() {
   <div class="app-shell" :class="{ 'admin-layout': !inPortal && auth.email }">
     <a class="skip-link" href="#main-content">Skip to content</a>
     <header v-if="inPortal && portal.username" class="topbar">
-      <div class="brand">
+      <router-link :to="{ name: 'portal-home' }" class="brand brand-link" title="Home">
         <Icon name="mark" :size="20" />
         <span>IT Platform</span>
-      </div>
+      </router-link>
       <nav>
         <router-link v-if="portalModules.modules.wiki" :to="{ name: 'portal-wiki', params: { pathMatch: [] } }">
           <Icon name="wiki" :size="16" /> Wiki
@@ -94,7 +94,7 @@ async function handlePortalLogout() {
         </router-link>
       </nav>
       <div class="account">
-        <span>{{ portal.username }}</span>
+        <router-link :to="{ name: 'portal-account' }" class="account-link" title="Your account and password">{{ portal.username }}</router-link>
         <button class="secondary" @click="handlePortalLogout"><Icon name="logout" :size="15" /> Log out</button>
       </div>
     </header>
@@ -211,7 +211,18 @@ async function handlePortalLogout() {
   background: var(--admin-nav-active-bg);
   color: var(--admin-nav-text);
 }
-.topbar.admin .account {
+.topbar.admin .brand-link {
+  color: inherit;
+  text-decoration: none;
+}
+.account-link {
+  color: inherit;
+  text-decoration: none;
+}
+.account-link:hover {
+  text-decoration: underline;
+}
+.account {
   color: var(--admin-nav-text-dim);
   font-size: 0.85rem;
 }

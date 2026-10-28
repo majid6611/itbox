@@ -20,6 +20,8 @@ const Chat = () => import('../views/portal/Chat.vue')
 const Calendar = () => import('../views/portal/Calendar.vue')
 const Phone = () => import('../views/portal/Phone.vue')
 const Files = () => import('../views/portal/Files.vue')
+const Home = () => import('../views/portal/Home.vue')
+const Account = () => import('../views/portal/Account.vue')
 const FileShare = () => import('../views/FileShare.vue')
 
 const router = createRouter({
@@ -39,11 +41,13 @@ const router = createRouter({
     { path: '/calendar-settings', name: 'calendar-settings', component: CalendarSettings },
     { path: '/voip', name: 'voip', component: Voip },
     { path: '/portal/login', name: 'portal-login', component: PortalLogin },
+    { path: '/portal', name: 'portal-home', component: Home },
     { path: '/portal/wiki/:pathMatch(.*)*', name: 'portal-wiki', component: Wiki },
     { path: '/portal/chat', name: 'portal-chat', component: Chat },
     { path: '/portal/calendar', name: 'portal-calendar', component: Calendar },
     { path: '/portal/phone', name: 'portal-phone', component: Phone },
     { path: '/portal/files', name: 'portal-files', component: Files },
+    { path: '/portal/account', name: 'portal-account', component: Account },
     { path: '/file-share', name: 'file-share', component: FileShare },
   ],
 })
@@ -61,7 +65,7 @@ router.beforeEach(async (to) => {
       return { name: 'portal-login' }
     }
     if (to.name === 'portal-login' && portal.username) {
-      return { name: 'portal-wiki', params: { pathMatch: [] } }
+      return { name: 'portal-home' }
     }
     return true
   }

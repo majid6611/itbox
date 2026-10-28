@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"it-platform/backend/internal/audit"
+	"it-platform/backend/internal/directory"
 )
 
 const employeeSessionCookieName = "itp_employee_session"
@@ -86,6 +88,15 @@ type PortalLogoutOutput struct {
 
 type PortalMeInput struct {
 	SessionToken string `cookie:"itp_employee_session"`
+}
+
+type PortalChangePasswordInput struct {
+	SessionToken string `cookie:"itp_employee_session"`
+	ClientIP     string `header:"X-Real-IP"`
+	Body         struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
 }
 
 type PortalMeOutput struct {
@@ -229,6 +240,68 @@ func registerPortal(api huma.API, s *Server) {
 		out := &PortalMeOutput{}
 		out.Body.Username = username
 		out.Body.Group = group
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "portal-change-password",
+		Method:      "POST",
+		Path:        "/api/portal/me/password",
+		Summary:     "Change your own password — needs the current one",
+	}, func(ctx context.Context, in *PortalChangePasswordInput) (*ModuleActionOutput, error) {
+		username, err := s.requireEmployeeAuth(ctx, in.SessionToken)
+		if err != nil {
+			return nil, err
+		}
+		// Per person, not per address: someone holding a stolen session
+		// shouldn't get unlimited guesses at the current password.
+		key := "pw:" + username
+		if !s.employeeLoginLimiter.Allowed(key) {
+			return nil, huma.Error429TooManyRequests("too many wrong passwords — try again later")
+		}
+		if len(in.Body.NewPassword) < directory.MinPasswordLength {
+			return nil, huma.Error400BadRequest(fmt.Sprintf("the new password must be at least %d characters", directory.MinPasswordLength))
+		}
+		if in.Body.NewPassword == in.Body.CurrentPassword {
+			return nil, huma.Error400BadRequest("the new password is the same as the current one")
+		}
+		client, available, err := s.directoryClient(ctx)
+		if err != nil {
+			return nil, internalError("check identity module", err)
+		}
+		if !available {
+			return nil, huma.Error400BadRequest("the Identity module isn't installed yet")
+		}
+		ok, err := client.VerifyPassword(username, in.Body.CurrentPassword)
+		if err != nil {
+			return nil, internalError("check current password", err)
+		}
+		if !ok {
+			s.employeeLoginLimiter.RecordFailure(key)
+			s.Audit.Record(audit.Entry{Actor: username, ActorKind: "employee", Action: "portal-password-change-failed", IP: in.ClientIP, Status: 400})
+			return nil, huma.Error400BadRequest("the current password is wrong")
+		}
+		s.employeeLoginLimiter.Reset(key)
+		used, err := client.ResetPassword(username, in.Body.NewPassword)
+		if err != nil {
+			return nil, huma.Error400BadRequest("could not change the password", err)
+		}
+		// Same follow-through as an admin reset: the file share and the
+		// calendar app login carry their own copy of the password.
+		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
+			log.Printf("gather webdav group context: %v", err)
+		} else if err := s.syncWebdavLogin(ctx, username, used, usernames, groupOf, groupNames); err != nil {
+			log.Printf("sync webdav login for %s: %v", username, err)
+		}
+		if err := s.syncCalendarLogin(ctx, username, used); err != nil {
+			log.Printf("sync calendar login for %s: %v", username, err)
+		}
+		if err := s.Employee.RevokeOthers(ctx, username, in.SessionToken); err != nil {
+			log.Printf("sign out other sessions of %s: %v", username, err)
+		}
+		s.Audit.Record(audit.Entry{Actor: username, ActorKind: "employee", Action: "portal-password-changed", IP: in.ClientIP, Status: 200})
+		out := &ModuleActionOutput{}
+		out.Body.Success = true
 		return out, nil
 	})
 

@@ -78,6 +78,14 @@ func (s *Service) RevokeAll(ctx context.Context, username string) error {
 	return err
 }
 
+// RevokeOthers ends every session a user has except the one in keepToken —
+// after changing your own password, other browsers and devices signed in
+// with the old one are signed out, but the page you are on stays signed in.
+func (s *Service) RevokeOthers(ctx context.Context, username, keepToken string) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM employee_sessions WHERE username = $1 AND token <> $2`, username, keepToken)
+	return err
+}
+
 func (s *Service) Logout(ctx context.Context, token string) error {
 	_, err := s.db.Exec(ctx, `DELETE FROM employee_sessions WHERE token = $1`, token)
 	return err

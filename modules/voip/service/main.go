@@ -76,6 +76,7 @@ func main() {
 	}
 
 	go s.WatchSecurity(ctx)
+	go s.Reconcile(ctx)
 
 	log.Printf("voip module listening on %s", listenAddr)
 	if err := http.ListenAndServe(listenAddr, api.NewRouter(s)); err != nil {

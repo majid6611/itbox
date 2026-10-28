@@ -16,7 +16,7 @@ async function submit() {
   error.value = ''
   try {
     await portal.login(form.username, form.password)
-    router.push({ name: 'portal-wiki' })
+    router.push({ name: 'portal-home' })
   } catch (e) {
     error.value = e instanceof ApiError ? 'Wrong username or password.' : 'Login failed.'
   } finally {

@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"regexp"
@@ -605,6 +607,7 @@ func registerUsers(api huma.API, s *Server) {
 		if err := s.Employee.RevokeAll(ctx, in.Username); err != nil {
 			log.Printf("revoke sessions for deleted user %s: %v", in.Username, err)
 		}
+		s.lockPhone(ctx, in.Username, true)
 		if _, err := s.DB.Exec(ctx, `DELETE FROM user_logins WHERE username = $1`, in.Username); err != nil {
 			log.Printf("forget sign-ins of deleted user %s: %v", in.Username, err)
 		}
@@ -679,6 +682,7 @@ func registerUsers(api huma.API, s *Server) {
 		if err := s.Employee.RevokeAll(ctx, in.Username); err != nil {
 			log.Printf("revoke sessions for disabled user %s: %v", in.Username, err)
 		}
+		s.lockPhone(ctx, in.Username, false)
 		if _, err := s.DB.Exec(ctx, `INSERT INTO disabled_users (username) VALUES ($1) ON CONFLICT DO NOTHING`, in.Username); err != nil {
 			return nil, internalError("record disabled state", err)
 		}
@@ -726,4 +730,29 @@ func registerUsers(api huma.API, s *Server) {
 		out.Body.Password = used
 		return out, nil
 	})
+}
+
+// lockPhone cuts off a person's desk phone or softphone: their extension's
+// password is replaced with one nobody knows, so the phone can no longer
+// sign in. On delete the extension is also let go of (it stays as a shared
+// phone, with its voicemail, for the admin to reassign). The phone module
+// reads this table itself and applies the change within seconds; if it isn't
+// installed there is nothing to do.
+func (s *Server) lockPhone(ctx context.Context, username string, release bool) {
+	var installed bool
+	if err := s.DB.QueryRow(ctx, `SELECT to_regclass('voip_extensions') IS NOT NULL`).Scan(&installed); err != nil || !installed {
+		return
+	}
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		log.Printf("lock phone for %s: %v", username, err)
+		return
+	}
+	q := `UPDATE voip_extensions SET password = $2 WHERE username = $1`
+	if release {
+		q = `UPDATE voip_extensions SET password = $2, username = NULL WHERE username = $1`
+	}
+	if _, err := s.DB.Exec(ctx, q, username, hex.EncodeToString(b)); err != nil {
+		log.Printf("lock phone for %s: %v", username, err)
+	}
 }
