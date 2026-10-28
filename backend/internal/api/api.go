@@ -113,6 +113,7 @@ func NewRouter(s *Server) http.Handler {
 	registerCalendar(api, s)
 	registerCalendarSettings(api, s)
 	registerPortal(api, s)
+	registerVpnPortal(api, s)
 	registerAudit(api, s)
 	registerSystemLog(api, s)
 	registerModuleLogs(api, s)

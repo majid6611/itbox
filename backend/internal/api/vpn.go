@@ -593,21 +593,40 @@ func registerVpn(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
-		if !s.domainConfigured() {
-			return nil, huma.Error400BadRequest("set a real domain name in Settings first — a setup file built with \"localhost\" would only ever work on this computer")
-		}
-		var setupKey, loginUser, loginPassword string
-		err := s.DB.QueryRow(ctx, `SELECT setup_key, nb_user_id, nb_password FROM vpn_access WHERE username = $1`, in.Username).Scan(&setupKey, &loginUser, &loginPassword)
+		text, err := s.vpnSetupText(ctx, in.Username)
 		if err != nil {
-			return nil, huma.Error404NotFound("no VPN access for this user yet")
+			return nil, err
 		}
-		// Port 8090, not the shared edge port (8000) — netbird-server's
-		// client protocol is native gRPC and gets its own direct host port
-		// instead of going through nginx. See proxy/nginx.go.
-		managementURL := "http://" + s.Modules.Hostname("vpn-netbird", "") + ":8090"
-		var text string
-		if loginUser != "" {
-			text = fmt.Sprintf(`Company VPN setup for %s
+
+		return &huma.StreamResponse{
+			Body: func(ctx huma.Context) {
+				ctx.SetHeader("Content-Type", "text/plain; charset=utf-8")
+				ctx.SetHeader("Content-Disposition", fmt.Sprintf(`attachment; filename="vpn-setup-%s.txt"`, in.Username))
+				ctx.BodyWriter().Write([]byte(text))
+			},
+		}, nil
+	})
+}
+
+// vpnSetupText is the setup file for a user's VPN access (their key, or
+// their sign-in details when 2FA is on) — what the admin downloads, and what
+// an employee downloads for themselves from the portal.
+func (s *Server) vpnSetupText(ctx context.Context, username string) (string, error) {
+	if !s.domainConfigured() {
+		return "", huma.Error400BadRequest("set a real domain name in Settings first — a setup file built with \"localhost\" would only ever work on this computer")
+	}
+	var setupKey, loginUser, loginPassword string
+	err := s.DB.QueryRow(ctx, `SELECT setup_key, nb_user_id, nb_password FROM vpn_access WHERE username = $1`, username).Scan(&setupKey, &loginUser, &loginPassword)
+	if err != nil {
+		return "", huma.Error404NotFound("no VPN access for this user yet")
+	}
+	// Port 8090, not the shared edge port (8000) — netbird-server's
+	// client protocol is native gRPC and gets its own direct host port
+	// instead of going through nginx. See proxy/nginx.go.
+	managementURL := "http://" + s.Modules.Hostname("vpn-netbird", "") + ":8090"
+	var text string
+	if loginUser != "" {
+		text = fmt.Sprintf(`Company VPN setup for %s
 ==============================================
 
 1. Install the NetBird app:
@@ -627,9 +646,9 @@ func registerVpn(api huma.API, s *Server) {
 From then on, signing in takes your password and the current 6-digit code
 from the app. You will be asked to sign in again about once a day.
 If you lose your phone, ask your admin to reset your VPN access.
-`, in.Username, managementURL, in.Username+"@vpn.local", loginPassword)
-		} else {
-			text = fmt.Sprintf(`Company VPN setup for %s
+`, username, managementURL, username+"@vpn.local", loginPassword)
+	} else {
+		text = fmt.Sprintf(`Company VPN setup for %s
 ==============================================
 
 1. Install the NetBird app:
@@ -644,15 +663,7 @@ If you lose your phone, ask your admin to reset your VPN access.
 That's it — no username or password needed, just this one key.
 The key works for one device and expires after 24 hours. If it stops
 working (or you need to add another device), ask your admin for a new one.
-`, in.Username, managementURL, setupKey)
-		}
-
-		return &huma.StreamResponse{
-			Body: func(ctx huma.Context) {
-				ctx.SetHeader("Content-Type", "text/plain; charset=utf-8")
-				ctx.SetHeader("Content-Disposition", fmt.Sprintf(`attachment; filename="vpn-setup-%s.txt"`, in.Username))
-				ctx.BodyWriter().Write([]byte(text))
-			},
-		}, nil
-	})
+`, username, managementURL, setupKey)
+	}
+	return text, nil
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useVpnStore } from '../stores/vpn'
 import { ApiError } from '../api/client'
 import type { VpnDevice, VpnUser } from '../api/types'
@@ -94,6 +94,8 @@ async function enable(username: string) {
 
 const STALE_DAYS = 30
 
+const pendingDevices = computed(() => vpn.devices.filter((d) => !d.groups?.some((g) => g.name === 'vpn-approved')))
+
 function owner(d: VpnDevice) {
   const g = d.groups?.find((g) => g.name.startsWith('user-'))
   return g ? g.name.slice(5) : '—'
@@ -162,6 +164,10 @@ async function disable(username: string) {
       <button type="button" @click="revealed = null">Dismiss</button>
     </div>
 
+    <div v-if="pendingDevices.length" class="notice warning" role="status">
+      <strong>{{ pendingDevices.length }} {{ pendingDevices.length === 1 ? 'device is' : 'devices are' }} waiting for your approval.</strong>
+      They are connected but can't reach anything until you approve them — see "Connected devices" below.
+    </div>
     <div v-if="!vpn.loading && !vpn.available" class="notice">
       The VPN module and Identity module both need to be installed and
       running before you can give people VPN access. Install them from the

@@ -114,6 +114,9 @@ func (s *Server) healthChecks(ctx context.Context) ([]HealthCheck, error) {
 		}
 		checks = append(checks, s.moduleHealth(ctx, st.ModuleID, name))
 	}
+	if c, ok := s.vpnApprovalHealth(ctx); ok {
+		checks = append(checks, c)
+	}
 	return append(checks, s.diskHealth(), s.memoryHealth(), s.backupHealth(ctx)), nil
 }
 
