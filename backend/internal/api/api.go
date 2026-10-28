@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -21,6 +22,9 @@ import (
 )
 
 type Server struct {
+	// runMu makes "is a backup running? / record that one started" one step.
+	runMu sync.Mutex
+
 	Auth      *auth.Service
 	Employee  *employee.Service
 	Docker    *docker.Client

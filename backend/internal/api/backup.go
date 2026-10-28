@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
+	"path"
 	"strings"
 	"time"
 
@@ -95,7 +97,32 @@ func (s *Server) rcloneRemote(ctx context.Context) (env map[string]string, remot
 	}
 }
 
+// runStaleAfter is how long a run still marked "running" is believed. A
+// backup of a large file share can take hours; past this the record is
+// presumed left over from a crash and no longer blocks a new run.
+const runStaleAfter = 12 * time.Hour
+
+// errRunInProgress is returned when a backup or restore is already going.
+var errRunInProgress = fmt.Errorf("a backup or restore is already running — wait for it to finish")
+
+// runInProgress reports whether a backup or restore is currently running.
+func (s *Server) runInProgress(ctx context.Context) bool {
+	var busy bool
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backup_runs WHERE status = 'running' AND started_at > now() - $1::interval)`,
+		fmt.Sprintf("%d seconds", int(runStaleAfter.Seconds()))).Scan(&busy)
+	return err == nil && busy
+}
+
 func (s *Server) startRun(ctx context.Context, kind string) (finish func(status string, cause error), ok bool) {
+	// Two runs at once would fight over the same files and the same dump:
+	// a second "Back up now" click, a scheduled run landing on a manual one,
+	// or a restore started while a backup is still going.
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+	if s.runInProgress(ctx) {
+		log.Printf("%s: not started — %v", kind, errRunInProgress)
+		return nil, false
+	}
 	var runID int
 	err := s.DB.QueryRow(ctx, `INSERT INTO backup_runs (kind, status) VALUES ($1, 'running') RETURNING id`, kind).Scan(&runID)
 	if err != nil {
@@ -207,7 +234,10 @@ func (s *Server) runRestore(ctx context.Context) {
 		return
 	}
 
-	if _, err := s.Docker.RunRcloneCopy(ctx, webdavVolume, true, webdavBackupNetwork, env, root+"/webdav", "/data"); err != nil {
+	// --update: a file that was edited since the backup stays as it is. The
+	// point of restoring files is to get back what was lost, not to put
+	// yesterday's version over today's work.
+	if _, err := s.Docker.RunRcloneCopy(ctx, webdavVolume, true, webdavBackupNetwork, env, root+"/webdav", "/data", "--update"); err != nil {
 		finish("error", err)
 		return
 	}
@@ -420,6 +450,9 @@ func registerBackup(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
+		if s.runInProgress(ctx) {
+			return nil, huma.Error409Conflict(errRunInProgress.Error())
+		}
 		go s.runBackup(context.Background())
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
@@ -434,6 +467,9 @@ func registerBackup(api huma.API, s *Server) {
 	}, func(ctx context.Context, in *GetBackupConfigInput) (*ModuleActionOutput, error) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
+		}
+		if s.runInProgress(ctx) {
+			return nil, huma.Error409Conflict(errRunInProgress.Error())
 		}
 		go s.runRestore(context.Background())
 		out := &ModuleActionOutput{}
@@ -450,7 +486,108 @@ func registerBackup(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
+		if s.runInProgress(ctx) {
+			return nil, huma.Error409Conflict(errRunInProgress.Error())
+		}
 		go s.runRestorePlatform(context.Background())
+		out := &ModuleActionOutput{}
+		out.Body.Success = true
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "browse-backup-files",
+		Method:      "GET",
+		Path:        "/api/backup/files",
+		Summary:     "List one folder of the backed-up file share, to pick something to restore",
+	}, func(ctx context.Context, in *BrowseBackupInput) (*BrowseBackupOutput, error) {
+		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
+			return nil, err
+		}
+		dir, err := cleanBackupPath(in.Path)
+		if err != nil {
+			return nil, err
+		}
+		env, root, err := s.rcloneRemote(ctx)
+		if err != nil {
+			return nil, huma.Error400BadRequest(err.Error())
+		}
+		raw, err := s.Docker.Rclone(ctx, webdavBackupNetwork, env, "lsjson", root+"/webdav/"+dir)
+		if err != nil {
+			// A folder that isn't in the backup (or no backup yet) reads the
+			// same as an empty one.
+			return &BrowseBackupOutput{Body: struct {
+				Path    string            `json:"path"`
+				Entries []BackupFileEntry `json:"entries"`
+			}{Path: dir, Entries: []BackupFileEntry{}}}, nil
+		}
+		var listed []struct {
+			Name    string
+			IsDir   bool
+			Size    int64
+			ModTime string
+		}
+		if err := json.Unmarshal([]byte(raw), &listed); err != nil {
+			return nil, internalError("read backup listing", err)
+		}
+		out := &BrowseBackupOutput{}
+		out.Body.Path = dir
+		out.Body.Entries = []BackupFileEntry{}
+		for _, e := range listed {
+			out.Body.Entries = append(out.Body.Entries, BackupFileEntry{Name: e.Name, IsDir: e.IsDir, Size: e.Size, ModTime: e.ModTime})
+		}
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "restore-backup-path",
+		Method:      "POST",
+		Path:        "/api/backup/restore-path",
+		Summary:     "Restore one file or folder from the backup into the file share — never replaces a newer file",
+	}, func(ctx context.Context, in *RestorePathInput) (*ModuleActionOutput, error) {
+		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
+			return nil, err
+		}
+		target, err := cleanBackupPath(in.Body.Path)
+		if err != nil {
+			return nil, err
+		}
+		if target == "" {
+			return nil, huma.Error400BadRequest("pick a file or folder to restore (use \"Restore files\" for everything)")
+		}
+		if s.runInProgress(ctx) {
+			return nil, huma.Error409Conflict(errRunInProgress.Error())
+		}
+		status, ok, err := s.Modules.GetInstalled(ctx, "fileshare-webdav")
+		if err != nil || !ok || status.Status != "running" {
+			return nil, huma.Error400BadRequest("the file share isn't running")
+		}
+		env, root, err := s.rcloneRemote(ctx)
+		if err != nil {
+			return nil, huma.Error400BadRequest(err.Error())
+		}
+		volume := s.Modules.VolumeName("fileshare-webdav", "webdav_data")
+		// A file restores into its own folder; a folder into itself. Asking
+		// for the folder listing first tells the two apart.
+		src, dst := root+"/webdav/"+target, "/data/"+target
+		if listing, err := s.Docker.Rclone(ctx, webdavBackupNetwork, env, "lsjson", "--files-only", "--no-modtime", "--no-mimetype", root+"/webdav/"+path.Dir(target)); err == nil {
+			var files []struct{ Name string }
+			if json.Unmarshal([]byte(listing), &files) == nil {
+				for _, f := range files {
+					if f.Name == path.Base(target) {
+						dst = "/data/" + path.Dir(target) // copying one file: destination is its folder
+						if path.Dir(target) == "." {
+							dst = "/data"
+						}
+					}
+				}
+			}
+		}
+		if _, err := s.Docker.RunRcloneCopy(ctx, volume, true, webdavBackupNetwork, env, src, dst, "--update"); err != nil {
+			return nil, internalError("restore from backup", err)
+		}
+		s.backfillWebdavFolders(ctx)
+		syslog.Info("platform", "Restored %q from the backup into the file share", target)
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
 		return out, nil
@@ -490,4 +627,55 @@ func registerBackup(api huma.API, s *Server) {
 		}
 		return out, nil
 	})
+}
+
+type BackupFileEntry struct {
+	Name    string `json:"name"`
+	IsDir   bool   `json:"is_dir"`
+	Size    int64  `json:"size"`
+	ModTime string `json:"mod_time"`
+}
+
+type BrowseBackupInput struct {
+	SessionToken string `cookie:"itp_session"`
+	Path         string `query:"path"`
+}
+
+type BrowseBackupOutput struct {
+	Body struct {
+		Path    string            `json:"path"`
+		Entries []BackupFileEntry `json:"entries"`
+	}
+}
+
+type RestorePathInput struct {
+	SessionToken string `cookie:"itp_session"`
+	Body         struct {
+		Path string `json:"path"`
+	}
+}
+
+// cleanBackupPath turns a path typed or clicked in the browser into a
+// relative one that can't leave the backed-up file share: no leading slash,
+// no "." or ".." parts, no control characters, no colon (which rclone could
+// read as the start of another remote).
+func cleanBackupPath(raw string) (string, error) {
+	p := strings.Trim(strings.TrimSpace(raw), "/")
+	if p == "" {
+		return "", nil
+	}
+	if len(p) > 1000 {
+		return "", huma.Error400BadRequest("that path is too long")
+	}
+	for _, part := range strings.Split(p, "/") {
+		if part == "" || part == "." || part == ".." {
+			return "", huma.Error400BadRequest("that isn't a valid path")
+		}
+		for _, r := range part {
+			if r < 0x20 || r == 0x7f || r == ':' {
+				return "", huma.Error400BadRequest("that isn't a valid path")
+			}
+		}
+	}
+	return p, nil
 }

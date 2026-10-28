@@ -1,11 +1,74 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { ApiError } from '../api/client'
 import { useBackupStore } from '../stores/backup'
 import type { BackupConfig } from '../api/types'
 
 const backup = useBackupStore()
 const busy = ref(false)
 const saved = ref(false)
+const problem = ref('')
+
+// The API answers errors as {"detail": "..."}; show just the sentence.
+function sentence(e: unknown): string {
+  if (e instanceof ApiError) {
+    try {
+      return JSON.parse(e.message).detail || 'Something went wrong.'
+    } catch {
+      /* not JSON */
+    }
+  }
+  return 'Something went wrong.'
+}
+async function attempt(fn: () => Promise<void>) {
+  problem.value = ''
+  busy.value = true
+  try {
+    await fn()
+  } catch (e) {
+    problem.value = sentence(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+// --- restore one file or folder ---
+const browsePath = ref('')
+const entries = ref<{ name: string; is_dir: boolean; size: number; mod_time: string }[]>([])
+const browsing = ref(false)
+const restored = ref('')
+const crumbs = computed(() => {
+  const parts = browsePath.value.split('/').filter(Boolean)
+  return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join('/') }))
+})
+async function openFolder(path: string) {
+  browsing.value = true
+  restored.value = ''
+  try {
+    const res = await backup.browse(path)
+    browsePath.value = res.path
+    entries.value = res.entries
+  } catch (e) {
+    problem.value = sentence(e)
+  } finally {
+    browsing.value = false
+  }
+}
+function childPath(name: string) {
+  return browsePath.value ? `${browsePath.value}/${name}` : name
+}
+async function restoreOne(name: string) {
+  const path = childPath(name)
+  if (!confirm(`Restore "${path}" from the backup? Files you changed since the backup are left as they are.`)) return
+  restored.value = ''
+  await attempt(async () => {
+    await backup.restorePath(path)
+    restored.value = `Restored "${path}".`
+  })
+}
+function size(n: number) {
+  return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.ceil(n / 1024)} KB` : `${n} B`
+}
 
 const form = reactive<BackupConfig>({
   destination: 'local',
@@ -40,32 +103,17 @@ async function save() {
 }
 
 async function runNow() {
-  busy.value = true
-  try {
-    await backup.runNow()
-  } finally {
-    busy.value = false
-  }
+  await attempt(() => backup.runNow())
 }
 
 async function restoreNow() {
   if (!confirm('Restore files from the backup into WebDAV? This only adds/updates files — it never deletes anything already there.')) return
-  busy.value = true
-  try {
-    await backup.restoreNow()
-  } finally {
-    busy.value = false
-  }
+  await attempt(() => backup.restoreNow())
 }
 
 async function restorePlatformNow() {
   if (!confirm('Restore the WHOLE platform from the backup? This REPLACES the current users, settings, wiki, chat and module data with the backup, and reinstalls every module. Only do this on a fresh install after a failure.')) return
-  busy.value = true
-  try {
-    await backup.restorePlatformNow()
-  } finally {
-    busy.value = false
-  }
+  await attempt(() => backup.restorePlatformNow())
 }
 
 function kindLabel(kind: string) {
@@ -100,6 +148,7 @@ function formatTime(iso: string) {
       <button class="secondary" :disabled="busy" @click="restoreNow">Restore files</button>
       <button class="secondary" :disabled="busy" @click="restorePlatformNow">Restore everything…</button>
     </div>
+    <p v-if="problem" class="error-message">{{ problem }}</p>
     <p v-if="lastBackup?.status === 'error' && lastBackup.error_message" class="error-message">
       {{ lastBackup.error_message }}
     </p>
@@ -147,6 +196,31 @@ function formatTime(iso: string) {
       <span v-if="saved" class="saved">Saved.</span>
     </form>
 
+    <h2>Restore a file or folder</h2>
+    <p class="hint">Lost one file? Find it in the last backup and put just that back. Anything you changed since the backup is left alone.</p>
+    <div class="card browse">
+      <button v-if="!entries.length && !browsePath && !browsing" class="secondary" @click="openFolder('')">Browse the backup</button>
+      <template v-else>
+        <nav class="crumbs">
+          <button class="link-btn" @click="openFolder('')">Backup</button>
+          <template v-for="c in crumbs" :key="c.path">
+            <span>›</span>
+            <button class="link-btn" @click="openFolder(c.path)">{{ c.name }}</button>
+          </template>
+        </nav>
+        <p v-if="browsing" class="hint">Loading…</p>
+        <p v-else-if="!entries.length" class="hint">Nothing here.</p>
+        <ul v-else class="browse-list">
+          <li v-for="e in entries" :key="e.name">
+            <button v-if="e.is_dir" class="link-btn" @click="openFolder(childPath(e.name))">📁 {{ e.name }}</button>
+            <span v-else>📄 {{ e.name }} <span class="hint-inline">{{ size(e.size) }}</span></span>
+            <button class="secondary small" :disabled="busy" @click="restoreOne(e.name)">Restore</button>
+          </li>
+        </ul>
+      </template>
+      <p v-if="restored" class="saved">{{ restored }}</p>
+    </div>
+
     <h2>History</h2>
     <table class="users-table" v-if="backup.runs.length">
       <thead>
@@ -187,6 +261,30 @@ h2 {
 .hint-inline {
   font-size: 0.85rem;
   color: var(--text-faint);
+}
+.browse {
+  max-width: 40rem;
+  padding: 1rem 1.25rem;
+}
+.crumbs {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: 0.6rem;
+  font-size: 0.9rem;
+}
+.browse-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.browse-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--border);
 }
 .status-row {
   display: flex;

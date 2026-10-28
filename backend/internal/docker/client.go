@@ -169,7 +169,7 @@ func (c *Client) RestartContainer(ctx context.Context, containerName string) err
 // either way for our own Garage bucket or a real AWS one. network lets
 // it resolve internal container addresses like Garage's, needed for a
 // local destination but harmless for a real AWS one too.
-func (c *Client) RunRcloneCopy(ctx context.Context, volume string, volumeWritable bool, network string, env map[string]string, src, dst string) (string, error) {
+func (c *Client) RunRcloneCopy(ctx context.Context, volume string, volumeWritable bool, network string, env map[string]string, src, dst string, extra ...string) (string, error) {
 	mode := ":ro"
 	if volumeWritable {
 		mode = ""
@@ -179,6 +179,7 @@ func (c *Client) RunRcloneCopy(ctx context.Context, volume string, volumeWritabl
 		args = append(args, "-e", k+"="+v)
 	}
 	args = append(args, "rclone/rclone:latest", "copy", src, dst, "-v")
+	args = append(args, extra...)
 
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Env = safeEnv()
@@ -229,7 +230,35 @@ func (c *Client) DumpDatabaseToRemote(ctx context.Context, network, databaseURL 
 		script += " --exclude-table=" + t
 	}
 	dump = append(dump, script+` "$DBURL"`)
-	return c.pipe(ctx, dump, rcloneArgs(network, env, "rcat", dst))
+	// Written under a temporary name and moved into place only once the whole
+	// dump has gone through: if pg_dump dies half-way, rclone still sees the
+	// stream end and would store the cut-off file over the last good backup.
+	if err := c.pipe(ctx, dump, rcloneArgs(network, env, "rcat", dst+".new")); err != nil {
+		return err
+	}
+	if _, err := c.Rclone(ctx, network, env, "moveto", dst+".new", dst); err != nil {
+		return err
+	}
+	return nil
+}
+
+// Rclone runs one rclone subcommand against the remote configured by env and
+// returns what it printed (stdout only, so `lsjson` output stays parseable).
+func (c *Client) Rclone(ctx context.Context, network string, env map[string]string, args ...string) (string, error) {
+	run := []string{"run", "--rm", "--network", network}
+	for k, v := range env {
+		run = append(run, "-e", k+"="+v)
+	}
+	run = append(run, "rclone/rclone:latest")
+	run = append(run, args...)
+	cmd := exec.CommandContext(ctx, "docker", run...)
+	cmd.Env = safeEnv()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("rclone %s: %w: %s", args[0], err, stderr.String())
+	}
+	return stdout.String(), nil
 }
 
 // RestoreDatabaseFromRemote is the reverse: it streams a dump out of the
@@ -292,7 +321,10 @@ func (c *Client) pipe(ctx context.Context, from, to []string) error {
 // owned by its own user).
 func (c *Client) BackupVolume(ctx context.Context, volume, network string, env map[string]string, dst string) error {
 	return c.volumeTar(ctx, volume, ":ro", network, env,
-		`tar czf - -C /data . | rclone rcat "$REMOTE"`, dst)
+		// Same reason as the database dump: a tar that fails half-way must not
+		// replace the last good archive, so it goes to a temporary name first
+		// and is only moved into place if tar finished (pipefail).
+		`tar czf - -C /data . | rclone rcat "$REMOTE.new" && rclone moveto "$REMOTE.new" "$REMOTE"`, dst)
 }
 
 // RestoreVolume unpacks a BackupVolume archive into volume (created if it
