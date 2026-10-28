@@ -150,18 +150,125 @@ func cleanEventBody(b *CalendarEventBody) error {
 // event with no recorded creator (made from a phone's calendar app)
 // stays open to everyone, as before. Returns 404 for an event that isn't
 // there.
-func requireEventEditor(ctx context.Context, baseURL, password, calendar, path, uid, username string) error {
+//
+// An event someone else invited you to sits in your personal calendar as a
+// copy of theirs (see inviteAttendees): you can't edit it — that would only
+// make your copy differ from the real one — but you can remove it, which is
+// how you decline.
+func requireEventEditor(ctx context.Context, baseURL, password, calendar, path, uid, username string, deleting bool) (*caldavclient.Event, error) {
 	existing, err := caldavclient.GetEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, uid)
 	if err != nil {
-		return internalError("look up event", err)
+		return nil, internalError("look up event", err)
 	}
 	if existing == nil {
-		return huma.Error404NotFound("no such event")
+		return nil, huma.Error404NotFound("no such event")
 	}
-	if calendar == "company" && existing.CreatedBy != "" && existing.CreatedBy != username {
-		return huma.Error403Forbidden("only the person who created this event can change or delete it")
+	if existing.CreatedBy != "" && existing.CreatedBy != username {
+		switch {
+		case calendar == "company":
+			return nil, huma.Error403Forbidden("only the person who created this event can change or delete it")
+		case !deleting:
+			return nil, huma.Error403Forbidden(existing.CreatedBy + " set up this event, so only they can change it — you can remove it from your calendar")
+		}
 	}
-	return nil
+	return existing, nil
+}
+
+// invitedCalendar is where an invitation is delivered: the attendee's own
+// personal calendar. It only exists once they have signed in to the portal
+// once (see ensurePersonalCalendar); someone who never has is skipped.
+func (s *Server) invitedCalendar(ctx context.Context, baseURL, password, attendee string) (string, bool) {
+	path := radicalefs.PersonalCalendarPath(attendee)
+	exists, err := caldavclient.CalendarExists(ctx, baseURL, radicalefs.ServiceAccount, password, path)
+	if err != nil || !exists {
+		return "", false
+	}
+	return path, true
+}
+
+// diffAttendees splits a new attendee list against the old one: who was just
+// invited, who stays, and who was taken off. The organizer is never their
+// own guest.
+func diffAttendees(organizer string, old, now []string) (added, kept, removed []string) {
+	was := map[string]bool{}
+	for _, a := range old {
+		was[a] = true
+	}
+	is := map[string]bool{}
+	for _, a := range now {
+		if a == organizer || is[a] {
+			continue
+		}
+		is[a] = true
+		if was[a] {
+			kept = append(kept, a)
+		} else {
+			added = append(added, a)
+		}
+	}
+	for _, a := range old {
+		if a != organizer && !is[a] && !contains(removed, a) {
+			removed = append(removed, a)
+		}
+	}
+	return
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// inviteAttendees keeps the invited people's calendars in step with a
+// personal event its organizer just saved: a copy appears in each new
+// guest's calendar, copies of guests still invited are updated (unless the
+// guest removed theirs — that's a decline and stays declined), and guests
+// taken off lose theirs. Best effort: a failure for one guest is logged and
+// doesn't undo the organizer's own save.
+func (s *Server) inviteAttendees(ctx context.Context, baseURL, password string, ev caldavclient.Event, oldAttendees []string) {
+	added, kept, removed := diffAttendees(ev.CreatedBy, oldAttendees, ev.Attendees)
+	for _, a := range added {
+		if path, ok := s.invitedCalendar(ctx, baseURL, password, a); ok {
+			if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
+				log.Printf("invite %s to %s: %v", a, ev.UID, err)
+			}
+		}
+	}
+	for _, a := range kept {
+		path, ok := s.invitedCalendar(ctx, baseURL, password, a)
+		if !ok {
+			continue
+		}
+		if copy, err := caldavclient.GetEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev.UID); err == nil && copy != nil {
+			if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
+				log.Printf("update %s's copy of %s: %v", a, ev.UID, err)
+			}
+		}
+	}
+	s.removeInvitations(ctx, baseURL, password, ev.UID, ev.CreatedBy, removed)
+}
+
+// removeInvitations deletes the copies of an event from the given guests'
+// calendars — only copies the organizer made, never an unrelated event that
+// happens to share an id.
+func (s *Server) removeInvitations(ctx context.Context, baseURL, password, uid, organizer string, guests []string) {
+	for _, a := range guests {
+		path, ok := s.invitedCalendar(ctx, baseURL, password, a)
+		if !ok {
+			continue
+		}
+		copy, err := caldavclient.GetEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, uid)
+		if err != nil || copy == nil || copy.CreatedBy != organizer {
+			continue
+		}
+		if err := caldavclient.DeleteEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, uid); err != nil {
+			log.Printf("remove %s's copy of %s: %v", a, uid, err)
+		}
+	}
 }
 
 func calendarPathFor(kind, username string) (path string, ok bool) {
@@ -368,6 +475,9 @@ func registerCalendar(api huma.API, s *Server) {
 		if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
 			return nil, internalError("create event", err)
 		}
+		if in.Body.Calendar == "personal" {
+			s.inviteAttendees(ctx, baseURL, password, ev, nil)
+		}
 		out := &CreateCalendarEventOutput{}
 		out.Body.UID = uid
 		return out, nil
@@ -397,7 +507,8 @@ func registerCalendar(api huma.API, s *Server) {
 		if err := cleanEventBody(&in.Body); err != nil {
 			return nil, err
 		}
-		if err := requireEventEditor(ctx, baseURL, password, in.Calendar, path, in.UID, username); err != nil {
+		existing, err := requireEventEditor(ctx, baseURL, password, in.Calendar, path, in.UID, username, false)
+		if err != nil {
 			return nil, err
 		}
 		// PUT replaces the whole resource, so the original creator has to
@@ -405,7 +516,7 @@ func registerCalendar(api huma.API, s *Server) {
 		// editing now for an event that predates this field (or one a
 		// native CalDAV client created, which never sets it at all).
 		createdBy := username
-		if existing, err := caldavclient.GetEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, in.UID); err == nil && existing != nil && existing.CreatedBy != "" {
+		if existing.CreatedBy != "" {
 			createdBy = existing.CreatedBy
 		}
 		ev := caldavclient.Event{
@@ -415,6 +526,9 @@ func registerCalendar(api huma.API, s *Server) {
 		}
 		if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
 			return nil, internalError("update event", err)
+		}
+		if in.Calendar == "personal" {
+			s.inviteAttendees(ctx, baseURL, password, ev, existing.Attendees)
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
@@ -442,11 +556,18 @@ func registerCalendar(api huma.API, s *Server) {
 		if !ok {
 			return nil, huma.Error400BadRequest(`calendar must be "company" or "personal"`)
 		}
-		if err := requireEventEditor(ctx, baseURL, password, in.Calendar, path, in.UID, username); err != nil {
+		existing, err := requireEventEditor(ctx, baseURL, password, in.Calendar, path, in.UID, username, true)
+		if err != nil {
 			return nil, err
 		}
 		if err := caldavclient.DeleteEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, in.UID); err != nil {
 			return nil, internalError("delete event", err)
+		}
+		// The organizer deleting their event takes it off the guests'
+		// calendars too; a guest removing their copy (declining) touches
+		// only their own.
+		if in.Calendar == "personal" && (existing.CreatedBy == "" || existing.CreatedBy == username) {
+			s.removeInvitations(ctx, baseURL, password, in.UID, username, existing.Attendees)
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true

@@ -36,6 +36,17 @@ const saving = ref(false)
 const error = ref('')
 const editingUID = ref<string | null>(null)
 const editingCalendar = ref<CalendarKind>('company')
+// Who set up the event being looked at. Someone else's event can't be
+// changed from here: on the company calendar only its creator can, and one
+// you were invited to is a copy of theirs — you can only remove it.
+const editingOrganizer = ref('')
+const isInvitation = computed(
+  () => !!editingUID.value && editingCalendar.value === 'personal' && !!editingOrganizer.value && editingOrganizer.value !== portal.username,
+)
+const isOthersCompanyEvent = computed(
+  () => !!editingUID.value && editingCalendar.value === 'company' && !!editingOrganizer.value && editingOrganizer.value !== portal.username,
+)
+const readOnly = computed(() => isInvitation.value || isOthersCompanyEvent.value)
 const form = reactive({
   calendar: 'company' as CalendarKind,
   title: '',
@@ -85,7 +96,10 @@ const fcEvents = computed<FCEventInput[]>(() =>
     allDay: e.all_day,
     backgroundColor: colorFor(e.calendar, e.created_by),
     borderColor: colorFor(e.calendar, e.created_by),
+    // Not draggable or resizable when it isn't yours to change.
+    editable: !e.created_by || e.created_by === portal.username,
     extendedProps: {
+      createdBy: e.created_by ?? '',
       calendar: e.calendar,
       uid: e.uid,
       description: e.description,
@@ -122,6 +136,7 @@ function addDays(d: Date, n: number) {
 }
 
 function resetForm(kind: CalendarKind, start: Date, end: Date, allDay: boolean) {
+  editingOrganizer.value = ''
   form.calendar = kind
   form.title = ''
   form.description = ''
@@ -177,6 +192,7 @@ function handleEventClick(arg: EventClickArg) {
   const uid = arg.event.extendedProps.uid as string
   editingUID.value = uid
   editingCalendar.value = kind
+  editingOrganizer.value = (arg.event.extendedProps.createdBy as string) ?? ''
   error.value = ''
   const start = arg.event.start ?? new Date()
   // Same exclusive-end correction as handleSelect — a stored all-day
@@ -293,7 +309,8 @@ function handleEventResize(arg: EventResizeDoneArg) {
 
 async function deleteEvent() {
   if (!editingUID.value) return
-  if (!confirm(`Delete "${form.title}"?`)) return
+  const prompt = isInvitation.value ? `Remove "${form.title}" from your calendar?` : `Delete "${form.title}"?`
+  if (!confirm(prompt)) return
   saving.value = true
   try {
     await calendar.deleteEvent(editingCalendar.value, editingUID.value)
@@ -407,7 +424,12 @@ function toggleAttendee(username: string) {
 
       <div v-if="showForm" class="modal-backdrop" @click.self="showForm = false">
         <form class="modal card" @submit.prevent="submitForm">
-          <h2>{{ editingUID ? 'Edit event' : 'New event' }}</h2>
+          <h2>{{ readOnly ? 'Event' : editingUID ? 'Edit event' : 'New event' }}</h2>
+          <p v-if="isInvitation" class="hint">
+            {{ editingOrganizer }} invited you to this. Only they can change it — you can remove it from your calendar.
+          </p>
+          <p v-else-if="isOthersCompanyEvent" class="hint">{{ editingOrganizer }} created this event, so only they can change or delete it.</p>
+          <fieldset class="form-fields" :disabled="readOnly">
           <label>
             Calendar
             <select v-model="form.calendar">
@@ -455,11 +477,14 @@ function toggleAttendee(username: string) {
             </div>
             <button v-else type="button" class="secondary" @click="addVideoCall">📹 Add video call</button>
           </div>
+          </fieldset>
           <p v-if="error" class="error-message">{{ error }}</p>
           <div class="modal-actions">
-            <button type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
-            <button type="button" class="secondary" @click="showForm = false">Cancel</button>
-            <button v-if="editingUID" type="button" class="danger" :disabled="saving" @click="deleteEvent">Delete</button>
+            <button v-if="!readOnly" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
+            <button type="button" class="secondary" @click="showForm = false">{{ readOnly ? 'Close' : 'Cancel' }}</button>
+            <button v-if="editingUID && !isOthersCompanyEvent" type="button" class="danger" :disabled="saving" @click="deleteEvent">
+              {{ isInvitation ? 'Remove from my calendar' : 'Delete' }}
+            </button>
           </div>
         </form>
       </div>
@@ -568,6 +593,15 @@ h1 {
   flex-direction: row;
   align-items: center;
   gap: 0.5rem;
+}
+.form-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
 }
 .attendees-field {
   display: flex;

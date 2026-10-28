@@ -234,6 +234,11 @@ func GetEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath, ui
 		ev := &Event{}
 		ev.UID, _ = child.Props.Text(ical.PropUID)
 		ev.CreatedBy, _ = child.Props.Text(propCreatedBy)
+		for _, att := range child.Props.Values(ical.PropAttendee) {
+			if cn := att.Params.Get(ical.ParamCommonName); cn != "" {
+				ev.Attendees = append(ev.Attendees, cn)
+			}
+		}
 		return ev, nil
 	}
 	return nil, nil
