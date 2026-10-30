@@ -6,6 +6,12 @@
 # directly at :5173) to avoid routing Vite's HMR websocket through it.
 # The edge nginx still runs and will route to any installed module normally.
 services:
+  # The edge nginx sends the platform's own pages to the Vite dev server
+  # here, not to the production frontend container's port 80.
+  nginx:
+    environment:
+      FRONTEND_UPSTREAM: frontend:5173
+
   backend:
     build: null
     image: golang:1.25-alpine

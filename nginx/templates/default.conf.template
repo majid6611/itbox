@@ -30,7 +30,13 @@ server {
     include /etc/nginx/conf.d/paths/*.conf;
 
     location / {
-        proxy_pass http://frontend:80;
+        # frontend:80 in a normal install; the dev setup points this at the
+        # Vite dev server instead (see docker-compose.dev.yaml).
+        proxy_pass http://${FRONTEND_UPSTREAM};
+        proxy_http_version 1.1;
+        # Vite's hot reload runs over a WebSocket on this same address.
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

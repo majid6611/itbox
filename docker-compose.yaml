@@ -32,6 +32,7 @@ services:
     restart: unless-stopped
     environment:
       BASE_DOMAIN: ${BASE_DOMAIN}
+      FRONTEND_UPSTREAM: ${FRONTEND_UPSTREAM:-frontend:80}
     ports:
       - "8000:80"
       # The platform itself is still plain-HTTP-only (see README) — this is
