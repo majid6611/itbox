@@ -10,16 +10,16 @@
  */
 :root,
 :root[data-theme='slate'] {
-  --bg: #f5f7f9;
+  --bg: #f2f5f8;
   --surface: #ffffff;
   --surface-hover: #eef2f5;
-  --border: #e2e8ed;
+  --border: #dce4eb;
   --border-strong: #c9d3da;
   --text: #16202b;
   --text-dim: #5b6b7a;
-  --text-faint: #93a3af;
+  --text-faint: #617383;
 
-  --accent: #0e7c86;
+  --accent: #08767f;
   --accent-hover: #0b646c;
   --accent-contrast: #ffffff;
   --accent-soft: #e3f1f2;
@@ -53,7 +53,7 @@
   --border-strong: #c7c1b3;
   --text: #2a2521;
   --text-dim: #6e675c;
-  --text-faint: #a79f91;
+  --text-faint: #756e62;
 
   --accent: #6b3f5e;
   --accent-hover: #55324a;
@@ -239,7 +239,10 @@ main.admin h1 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -.035em; }
 main.admin h2 { letter-spacing: -.02em; }
 main.admin button, main.admin input, main.admin select, main.admin textarea { min-height: 38px; }
 main.admin input[type='checkbox'], main.admin input[type='radio'] { min-height: auto; }
-main.admin .card { border-radius: 12px; }
+main.admin .card { border-radius: 14px; }
+main.admin .secondary { box-shadow: 0 1px 2px rgb(0 0 0 / 5%); }
+main.admin button, main.admin select { line-height: 1.35; }
+:where(main) .card { min-width: 0; }
 main.admin table { font-variant-numeric: tabular-nums; }
 main.admin th { font-weight: 600; }
 main.admin tbody tr:hover { background: var(--surface-hover); }

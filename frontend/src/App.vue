@@ -309,4 +309,39 @@ main.admin { max-width: 1440px; padding: 0 2.5rem 3rem; }
  .topbar.admin.expanded .account { display: flex; flex-basis: 100%; margin: 0; }
  main.admin { padding: 0 1rem 2rem; } .workspace-bar { height: 58px; margin-bottom: 1.5rem; } .workspace-role { display: none; }
 }
+.topbar.admin {
+  background: linear-gradient(155deg, var(--admin-nav-active-bg), var(--admin-nav-bg) 37%);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.topbar.admin .brand .icon {
+  box-sizing: content-box;
+  padding: .5rem;
+  color: var(--admin-nav-text);
+  background: var(--accent);
+  border-radius: 9px;
+}
+.topbar.admin nav a {
+  min-height: 44px;
+  transition: background-color .15s ease, color .15s ease;
+}
+.topbar.admin nav a.router-link-active .icon { color: var(--admin-nav-text); }
+.topbar.admin :focus-visible { outline-color: var(--admin-nav-text); }
+.topbar.admin .account { margin-top: auto; }
+.topbar:not(.admin) {
+  padding-inline: max(1rem, calc((100% - 72rem) / 2 + 1.75rem));
+}
+.topbar:not(.admin) .account { color: var(--text-dim); }
+.topbar:not(.admin) .account-link { overflow-wrap: anywhere; }
+.workspace-bar { height: 64px; }
+@media (max-width: 900px) {
+  .topbar:not(.admin) { flex-wrap: wrap; gap: .65rem 1rem; }
+  .topbar:not(.admin) nav { order: 3; flex-basis: 100%; overflow-x: auto; }
+  .topbar:not(.admin) .account { margin-left: auto; }
+}
+@media (max-width: 700px) {
+  .topbar.admin.expanded { max-height: 100dvh; }
+  .topbar.admin.expanded nav { overflow: visible; }
+  .workspace-bar { height: 50px; margin-bottom: 1rem; }
+}
 </style>

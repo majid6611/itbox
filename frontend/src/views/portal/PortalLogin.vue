@@ -56,8 +56,9 @@ async function submit() {
 .login-wrap {
   display: flex;
   justify-content: center;
-  padding-top: 4rem;
-  min-height: calc(100vh - 8.5rem);
+  align-items: center;
+  min-height: calc(100dvh - 6rem);
+  border-radius: 20px;
   background:
     radial-gradient(circle at 15% 0%, var(--accent-soft), transparent 45%),
     radial-gradient(circle at 100% 30%, var(--accent-soft), transparent 40%);
@@ -65,10 +66,13 @@ async function submit() {
 .login-box {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  width: 20rem;
+  gap: 1.1rem;
+  width: min(100%, 400px);
   height: fit-content;
-  padding: 2.25rem 1.85rem;
+  padding: 2.5rem;
+  border-radius: 16px;
+  border-top: 3px solid var(--accent);
+  box-shadow: 0 18px 48px -24px var(--admin-nav-bg);
 }
 .mark {
   width: 2.75rem;
@@ -82,7 +86,8 @@ async function submit() {
   margin-bottom: 0.4rem;
 }
 .login-box h1 {
-  font-size: 1.3rem;
+  font-size: 1.7rem;
+  letter-spacing: -.04em;
   margin: 0;
 }
 .hint {
@@ -101,5 +106,10 @@ label {
   color: var(--danger-text);
   font-size: 0.85rem;
   margin: 0;
+}
+input, button[type='submit'] { min-height: 44px; }
+@media (max-width: 480px) {
+  .login-wrap { min-height: calc(100dvh - 3rem); }
+  .login-box { padding: 1.75rem 1.25rem; }
 }
 </style>

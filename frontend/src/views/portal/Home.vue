@@ -141,4 +141,20 @@ h1 {
 .account-hint {
   margin-top: 2rem;
 }
+h1 { overflow-wrap: anywhere; }
+.cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.tile {
+  min-height: 6.75rem;
+  align-items: center;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.tile .icon {
+  box-sizing: content-box;
+  padding: .7rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 10px;
+}
+.tile:hover { background: var(--surface-hover); }
+.badge { display: inline-block; color: var(--accent-contrast); }
 </style>

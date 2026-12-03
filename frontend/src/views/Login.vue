@@ -116,4 +116,16 @@ h1 { font-size: 1.7rem; letter-spacing: -.04em; }
 input { min-height: 44px; margin-top: .2rem; }
 button[type='submit'] { min-height: 44px; margin-top: .25rem; }
 @media (max-width: 480px) { form { padding: 1.75rem 1.25rem; } .login { margin-top: 1rem; } }
+.login {
+  min-height: calc(100dvh - 6rem);
+  margin-top: 0;
+  border-radius: 20px;
+}
+form {
+  border-top: 3px solid var(--accent);
+  box-shadow: 0 18px 48px -24px var(--admin-nav-bg);
+}
+@media (max-width: 480px) {
+  .login { min-height: calc(100dvh - 3rem); }
+}
 </style>

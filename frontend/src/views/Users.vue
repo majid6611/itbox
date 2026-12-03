@@ -380,4 +380,38 @@ h2 {
 .users-table tr.disabled {
   opacity: 0.55;
 }
+.portal-address, .revealed { overflow-wrap: anywhere; }
+.create-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  padding: 1.2rem;
+  gap: 1rem;
+  box-shadow: var(--shadow-card);
+}
+.create-form input { min-width: 0; width: 100%; }
+.secret-field { flex-wrap: wrap; }
+.users-table {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.users-table th {
+  background: var(--surface-hover);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.users-table td {
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.users-table td > input, .users-table select { max-width: 100%; }
+.users-table tr.disabled { opacity: 1; color: var(--text-dim); }
+.users-table td.row-actions {
+  display: table-cell;
+  min-width: 14rem;
+}
+.row-actions button { margin: .15rem; font-size: .78rem; }
+@media (max-width: 1250px) {
+  .users-table { display: block; overflow-x: auto; }
+  .users-table td { min-width: 7rem; }
+}
 </style>

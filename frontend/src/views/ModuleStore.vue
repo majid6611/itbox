@@ -354,4 +354,41 @@ h1 {
   color: var(--text-dim);
   margin: 0;
 }
+.header-row { flex-wrap: wrap; }
+.grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.grid > .card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.grid > .card h2 { font-size: 1.15rem; }
+.grid > .card > .category {
+  color: var(--text-dim);
+  font-size: .72rem;
+  margin-block: .25rem 1.1rem;
+}
+.grid > .card > div:last-child { margin-top: auto; }
+.update-notice, .address-box {
+  background: var(--surface-hover);
+  border-radius: 8px;
+  padding: .75rem;
+}
+.config-form {
+  padding: .75rem;
+  background: var(--surface-hover);
+  border-radius: 8px;
+}
+.config-form input { min-width: 0; width: 100%; }
+.visibility .pill { white-space: normal; }
+.links { flex-wrap: wrap; }
+.card .error-message, .update-notice .update-failed { color: var(--danger-text); }
+@media (max-width: 540px) {
+  .header-row { gap: .25rem; margin-bottom: 1rem; }
+  .header-row .subtitle { margin-bottom: .65rem; }
+  .secret-field { flex-wrap: wrap; }
+  .secret-field input { flex-basis: 100%; }
+}
 </style>

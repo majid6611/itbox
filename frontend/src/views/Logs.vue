@@ -441,4 +441,27 @@ h1 {
   gap: 1rem;
   align-items: center;
 }
+.filters {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.filters label, .filters input, .filters select { min-width: 0; max-width: 100%; }
+.tabs { overflow-x: auto; }
+.tab { white-space: nowrap; }
+.tab:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.tab.on { color: var(--accent); border-bottom-color: var(--accent); }
+.logs-table {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.logs-table th { background: var(--surface-hover); color: var(--text-dim); }
+@media (max-width: 900px) {
+  .logs-table { display: block; overflow-x: auto; }
+  .logs-table td.message { min-width: 12rem; }
+}
 </style>
