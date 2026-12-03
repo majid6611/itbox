@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
 
 	"it-platform/backend/internal/api"
 	"it-platform/backend/internal/audit"
@@ -72,6 +73,21 @@ func main() {
 		SnapshotDir:          cfg.SnapshotDir,
 		GatewayContainerName: cfg.GatewayContainerName,
 		MonitorURL:           cfg.MonitorURL,
+	}
+	// In HTTPS mode, rewrite the nginx config at every start: picks up a
+	// changed template and renews certificates that are close to expiring.
+	if moduleManager.HTTPS() {
+		go func() {
+			if err := moduleManager.ApplyHTTPS(ctx); err != nil {
+				syslog.Error("platform", "Couldn't apply HTTPS settings at start: %v", err)
+			}
+		}()
+	}
+	// Bring back any module that should be running but isn't (after a reboot
+	// or a hand-stop). Off in the dev stack, where a laptop shouldn't start
+	// every module on each backend restart.
+	if os.Getenv("RECONCILE_MODULES") != "off" {
+		go moduleManager.ReconcileRunning(ctx)
 	}
 	go srv.SyncGatewayRoutesOnStart()
 	router := api.NewRouter(srv)

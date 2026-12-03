@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"strings"
+	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -138,6 +139,7 @@ func registerModules(api huma.API, s *Server) {
 				statuses[i].Config = redactSecretConfig(manifest, st.Config)
 			}
 		}
+		s.showRealState(ctx, statuses)
 
 		out := &ListModulesOutput{}
 		out.Body.Catalog = s.Registry.List()
@@ -318,4 +320,28 @@ func registerModules(api huma.API, s *Server) {
 		out.Body.Success = true
 		return out, nil
 	})
+}
+
+// showRealState makes what the Module Store shows match what Docker is doing.
+// The saved status means "this module should be running" (set when it was
+// installed or enabled, and relied on by health checks and other modules), so
+// it stays "running" after a reboot or a crash. For display only, a module
+// that should be running but whose containers aren't is reported as
+// "stopped" — the Store then offers Enable, which starts it again. If Docker
+// can't be asked, the saved status is left alone.
+func (s *Server) showRealState(ctx context.Context, statuses []modules.Status) {
+	var wg sync.WaitGroup
+	for i := range statuses {
+		if statuses[i].Status != "running" {
+			continue
+		}
+		wg.Add(1)
+		go func(st *modules.Status) {
+			defer wg.Done()
+			if ok, _, err := s.Modules.Health(ctx, st.ModuleID); err == nil && !ok {
+				st.Status = "stopped"
+			}
+		}(&statuses[i])
+	}
+	wg.Wait()
 }

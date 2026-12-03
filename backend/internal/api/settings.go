@@ -18,6 +18,8 @@ type GetSettingsOutput struct {
 		BaseDomain      string `json:"base_domain"`
 		Theme           string `json:"theme"`
 		PlatformVersion string `json:"platform_version"`
+		HTTPS           bool   `json:"https"`
+		AlertWebhook    string `json:"alert_webhook"`
 	}
 }
 
@@ -26,7 +28,18 @@ type UpdateSettingsInput struct {
 	Body         struct {
 		BaseDomain string `json:"base_domain"`
 		Theme      string `json:"theme"`
+		// Optional: left out, HTTPS mode stays as it is.
+		HTTPS *bool `json:"https,omitempty"`
+		// Optional too: left out, the alert address stays as it is ("" turns
+		// alerts off).
+		AlertWebhook *string `json:"alert_webhook,omitempty"`
 	}
+}
+
+type CACertOutput struct {
+	ContentType string `header:"Content-Type"`
+	Disposition string `header:"Content-Disposition"`
+	Body        []byte
 }
 
 type GetThemeOutput struct {
@@ -49,6 +62,8 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.BaseDomain = s.Modules.BaseDomain()
 		out.Body.Theme = s.Modules.Theme()
 		out.Body.PlatformVersion = version.Version
+		out.Body.HTTPS = s.Modules.HTTPS()
+		out.Body.AlertWebhook = s.alertWebhook(ctx)
 		return out, nil
 	})
 
@@ -77,11 +92,64 @@ func registerSettings(api huma.API, s *Server) {
 		if err := s.Modules.SetTheme(ctx, in.Body.Theme); err != nil {
 			return nil, internalError("save theme", err)
 		}
+		if in.Body.AlertWebhook != nil {
+			hook := strings.TrimSpace(*in.Body.AlertWebhook)
+			if err := validWebhook(hook); err != nil {
+				return nil, huma.Error400BadRequest(err.Error())
+			}
+			if _, err := s.DB.Exec(ctx, `UPDATE platform_settings SET alert_webhook = $1 WHERE id = true`, hook); err != nil {
+				return nil, internalError("save alert address", err)
+			}
+		}
+		if in.Body.HTTPS != nil && *in.Body.HTTPS != s.Modules.HTTPS() {
+			if err := s.Modules.SetHTTPS(ctx, *in.Body.HTTPS); err != nil {
+				return nil, internalError("switch https", err)
+			}
+		}
 		out := &GetSettingsOutput{}
 		out.Body.BaseDomain = domain
 		out.Body.Theme = in.Body.Theme
 		out.Body.PlatformVersion = version.Version
+		out.Body.HTTPS = s.Modules.HTTPS()
+		out.Body.AlertWebhook = s.alertWebhook(ctx)
 		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "test-alert",
+		Method:      "POST",
+		Path:        "/api/settings/test-alert",
+		Summary:     "Send a test message to the alert address",
+	}, func(ctx context.Context, in *GetSettingsInput) (*ModuleActionOutput, error) {
+		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
+			return nil, err
+		}
+		hook := s.alertWebhook(ctx)
+		if hook == "" {
+			return nil, huma.Error400BadRequest("set an alert address first")
+		}
+		if err := postWebhook(ctx, hook, "["+s.Modules.BaseDomain()+"] Test message from your IT platform — alerts are working."); err != nil {
+			return nil, huma.Error502BadGateway("the alert address didn't accept the message: " + err.Error())
+		}
+		out := &ModuleActionOutput{}
+		out.Body.Success = true
+		return out, nil
+	})
+
+	// Unauthenticated on purpose: it is the public half of the platform's
+	// certificate authority, and a device that doesn't trust the platform yet
+	// has no session to fetch it with. Nothing secret is in it.
+	huma.Register(api, huma.Operation{
+		OperationID: "get-ca-certificate",
+		Method:      "GET",
+		Path:        "/api/ca.crt",
+		Summary:     "Download the certificate to install on devices so they trust the platform's HTTPS",
+	}, func(ctx context.Context, in *struct{}) (*CACertOutput, error) {
+		pem, err := s.Modules.CACertPEM(ctx)
+		if err != nil {
+			return nil, internalError("certificate authority", err)
+		}
+		return &CACertOutput{ContentType: "application/x-x509-ca-cert", Disposition: `attachment; filename="it-platform-ca.crt"`, Body: pem}, nil
 	})
 
 	// Unauthenticated on purpose — both login screens and the employee

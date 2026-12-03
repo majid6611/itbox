@@ -90,6 +90,62 @@ func (s *Service) ValidateSession(ctx context.Context, token string) (email stri
 	return email, err
 }
 
+// MinPasswordLength is the shortest admin password accepted.
+const MinPasswordLength = 8
+
+// ChangePassword sets a new password for the admin with this email after
+// checking the current one, and signs every other session of that admin out
+// (keepToken, the caller's own, stays). Returns ErrInvalidCredentials when
+// the current password is wrong.
+func (s *Service) ChangePassword(ctx context.Context, email, current, next, keepToken string) error {
+	var id, hash string
+	err := s.db.QueryRow(ctx, `SELECT id, password_hash FROM admin_users WHERE email = $1`, email).Scan(&id, &hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrInvalidCredentials
+	}
+	if err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(current)) != nil {
+		return ErrInvalidCredentials
+	}
+	newHash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE admin_users SET password_hash = $2 WHERE id = $1`, id, string(newHash)); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE admin_user_id = $1 AND token <> $2`, id, keepToken)
+	return err
+}
+
+// knownDefaultPasswords are the placeholders shipped in .env.example and
+// docs; an admin still using one is an open door.
+var knownDefaultPasswords = []string{"change-me", "changeme", "admin", "password", "admin123"}
+
+// UsesDefaultPassword reports whether any admin account still has one of the
+// well-known placeholder passwords.
+func (s *Service) UsesDefaultPassword(ctx context.Context) (bool, error) {
+	rows, err := s.db.Query(ctx, `SELECT password_hash FROM admin_users`)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var hash string
+		if err := rows.Scan(&hash); err != nil {
+			return false, err
+		}
+		for _, p := range knownDefaultPasswords {
+			if bcrypt.CompareHashAndPassword([]byte(hash), []byte(p)) == nil {
+				return true, nil
+			}
+		}
+	}
+	return false, rows.Err()
+}
+
 func randomToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {

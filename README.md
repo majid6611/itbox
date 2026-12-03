@@ -143,8 +143,7 @@ The main platform UI is served by a static template
 envsubst-on-start) at the bare `${BASE_DOMAIN}` — its own nginx still
 proxies `/api` to the backend internally, unchanged.
 
-Production TLS isn't wired up yet — follow-on work when a real domain is
-in play.
+HTTPS is an optional mode, see "HTTPS" below.
 
 Modules currently in the catalog:
 
@@ -268,6 +267,79 @@ that extension may — Asterisk checks which account the phone logged in as).
 It lives on the `asterisk_sounds` volume, which is part of the platform
 backup. Menu keys and settings are stored in `voip_ivr_options` and
 `voip_settings`; `pbx.Render` turns them into the `[itp-ivr]` dialplan.
+
+## HTTPS
+
+Off by default (plain HTTP works on a trusted office network). Switch it with
+`POST /api/settings` `{"https": true}` (Settings screen). Turning it on:
+
+- creates the platform's own **certificate authority** (once; kept in the
+  database, so it is in every backup and survives a restore) and issues a
+  certificate from it for the platform's address and for every module's
+  address (700 days, renewed at each backend start — Apple devices reject
+  longer);
+- makes nginx listen on 443 with those certificates and send plain HTTP to
+  HTTPS — except `/api/ca.crt`, which stays reachable over HTTP;
+- session cookies become `Secure`.
+
+Devices must trust the authority once, or browsers warn: download
+`/api/ca.crt` and install it (the file is public; nothing secret is in it).
+Without HTTPS, browsers also refuse camera/microphone for video calls on any
+address other than `localhost` — video-jitsi therefore always has its own
+HTTPS listener.
+
+The main site's nginx config is rendered from a template when the nginx
+container starts; the backend restarts nginx once itself if it finds an older
+render without the `server/*.conf` include.
+
+## Keeping it running
+
+What the platform does on its own, and what it tells people:
+
+- **After a reboot:** at start the backend brings back every module that is
+  switched on but whose containers are down (`modules.ReconcileRunning`),
+  directory first, one at a time, and logs it. Off in the dev stack
+  (`RECONCILE_MODULES=off` in `docker-compose.dev.yaml`) so a laptop doesn't
+  start everything on each backend restart.
+- **What the screens show:** the Module Store and the employee portal show
+  what the containers are doing now, not just the saved "should be running"
+  status. A dead module shows as stopped (with Enable) and disappears from
+  the portal.
+- **Alerts:** set an alert address (Slack, Teams, Mattermost or Discord
+  webhook) in Settings (`alert_webhook`). When a health check turns bad or
+  warns, or recovers, one message is posted. Without one, the Dashboard and
+  the system log are the only places a problem shows.
+- **Backups:** on by default (daily) unless someone chose otherwise. The
+  Dashboard turns red when the last backup is overdue, failed, or — with
+  automatic backups off — older than a week. The default destination is the
+  Backup Storage module *on the same server*; add an AWS destination to
+  survive losing the machine.
+- **Admin password:** the admin can change it (`POST /api/auth/password`).
+  While an admin still has a placeholder password (`change-me` and a few
+  others) the Dashboard shows a red "Admin password" check.
+- **Support file:** `GET /api/diagnostics` (admin) downloads one text file —
+  versions, health, recent problems, log tails — with passwords/keys and email
+  addresses masked. Look through it before sending it on.
+- **Limits:** every service sets a memory ceiling (`mem_limit`) and a log size
+  cap, and restarts unless stopped. Every image is pinned to a version or
+  digest. `go test ./internal/modules/` fails if a module's compose file
+  breaks any of these.
+
+To move a pinned image forward: pull the new one, copy its digest
+(`docker image inspect <image> --format '{{index .RepoDigests 0}}'`) into the
+compose file, bump the module's `version`, and test an install.
+
+## Checks
+
+- `go test -p 1 ./...` in `backend/` (and `modules/{wiki,chat,voip}/service`)
+  — `-p 1` because the database tests share one database. Set
+  `TEST_DATABASE_URL` to a throwaway Postgres or they skip.
+- `scripts/smoke.sh [base-url]` — logs in and checks the running platform's
+  basics. CI (`.github/workflows/ci.yml`) runs all of it, including a smoke
+  run against the real compose stack, on every push.
+- Release: pushing a `v*` tag publishes the backend and frontend images and
+  each module's service image at the version in its manifest. Compose files
+  pull those when they exist and build from source when they don't.
 
 ## Audit log
 

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"it-platform/backend/internal/syslog"
@@ -38,12 +39,16 @@ func (s *Server) watchOnce(ctx context.Context, last map[string]string) {
 	if err != nil {
 		return
 	}
-	logChanges(checks, last)
+	if msgs := logChanges(checks, last); len(msgs) > 0 {
+		s.sendAlert(ctx, msgs...)
+	}
 }
 
 // logChanges writes the system log for checks whose status differs from the
-// last time they were seen.
-func logChanges(checks []HealthCheck, last map[string]string) {
+// last time they were seen, and returns the same changes as short messages
+// for the alert webhook (problems, and recoveries after a "bad").
+func logChanges(checks []HealthCheck, last map[string]string) []string {
+	var alerts []string
 	for _, c := range checks {
 		prev, seen := last[c.Name]
 		last[c.Name] = c.Status
@@ -53,10 +58,14 @@ func logChanges(checks []HealthCheck, last map[string]string) {
 		switch {
 		case c.Status == "bad":
 			syslog.Error("platform", "%s: %s", c.Name, c.Detail)
+			alerts = append(alerts, fmt.Sprintf("PROBLEM — %s: %s", c.Name, c.Detail))
 		case c.Status == "warn" && c.Detail != "Still installing":
 			syslog.Warn("platform", "%s: %s", c.Name, c.Detail)
+			alerts = append(alerts, fmt.Sprintf("Warning — %s: %s", c.Name, c.Detail))
 		case c.Status == "ok" && prev == "bad":
 			syslog.Info("platform", "%s is back to normal", c.Name)
+			alerts = append(alerts, fmt.Sprintf("Recovered — %s is back to normal", c.Name))
 		}
 	}
+	return alerts
 }

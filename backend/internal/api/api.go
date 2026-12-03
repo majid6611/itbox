@@ -117,6 +117,7 @@ func NewRouter(s *Server) http.Handler {
 	registerAudit(api, s)
 	registerSystemLog(api, s)
 	registerModuleLogs(api, s)
+	registerDiagnostics(api, s)
 
 	s.Audit.StartPruning(context.Background())
 	s.SystemLog.StartPruning(context.Background())

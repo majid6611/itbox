@@ -37,8 +37,10 @@ func (s *Server) getBackupConfig(ctx context.Context) (BackupConfig, error) {
 		FROM backup_config WHERE id = true
 	`).Scan(&c.Destination, &c.AWSAccessKeyID, &c.AWSSecretAccessKey, &c.AWSBucket, &c.AWSRegion, &c.Schedule)
 	if err != nil {
-		// No row yet — defaults match the migration's column defaults.
-		return BackupConfig{Destination: "local", Schedule: "off"}, nil
+		// No row yet — nobody has touched the settings. Backups are on by
+		// default (daily): a backup that has to be remembered gets forgotten.
+		// (They still need the Backup Storage module, or an AWS destination.)
+		return BackupConfig{Destination: "local", Schedule: "daily"}, nil
 	}
 	return c, nil
 }

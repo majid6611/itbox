@@ -320,21 +320,39 @@ func registerPortal(api huma.API, s *Server) {
 			if len(m.PathRoutes) == 0 {
 				continue // not a portal-facing feature module
 			}
-			status, ok, err := s.Modules.GetInstalled(ctx, m.ID)
-			out.Body.Modules[m.ID] = err == nil && ok && status.Status == "running"
+			out.Body.Modules[m.ID] = s.moduleUp(ctx, m.ID)
 		}
-		if status, ok, err := s.Modules.GetInstalled(ctx, "video-jitsi"); err == nil && ok && status.Status == "running" {
+		if s.moduleUp(ctx, "video-jitsi") {
 			// https, not http — video-jitsi is served over a real (if
 			// self-signed) TLS listener, see its manifest's needs_tls.
 			out.Body.VideoCallBaseURL = "https://" + s.Modules.Hostname("video-jitsi", "")
 		}
-		if status, ok, err := s.Modules.GetInstalled(ctx, "calendar-radicale"); err == nil && ok && status.Status == "running" {
+		if s.moduleUp(ctx, "calendar-radicale") {
 			out.Body.CalendarAvailable = true
-			out.Body.CalendarCalDAVBaseURL = "http://" + s.Modules.Hostname("calendar-radicale", "")
+			scheme := "http://"
+			if s.Modules.HTTPS() {
+				scheme = "https://"
+			}
+			out.Body.CalendarCalDAVBaseURL = scheme + s.Modules.Hostname("calendar-radicale", "")
 		}
-		if status, ok, err := s.Modules.GetInstalled(ctx, "fileshare-webdav"); err == nil && ok && status.Status == "running" {
+		if s.moduleUp(ctx, "fileshare-webdav") {
 			out.Body.FileShareHostname = s.Modules.Hostname("fileshare-webdav", "")
 		}
 		return out, nil
 	})
+}
+
+// moduleUp reports whether a module is installed, switched on and actually
+// running right now. Employees must not be offered a feature that is off or
+// whose containers have died. If Docker can't be asked, the saved status
+// decides.
+func (s *Server) moduleUp(ctx context.Context, moduleID string) bool {
+	status, ok, err := s.Modules.GetInstalled(ctx, moduleID)
+	if err != nil || !ok || status.Status != "running" {
+		return false
+	}
+	if healthy, _, err := s.Modules.Health(ctx, moduleID); err == nil && !healthy {
+		return false
+	}
+	return true
 }

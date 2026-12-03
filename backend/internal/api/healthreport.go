@@ -63,6 +63,10 @@ func (s *Server) diskHealth() HealthCheck {
 	return check
 }
 
+// backupTooOld is how old the newest backup may get, with automatic backups
+// off, before the health check calls it bad rather than a warning.
+const backupTooOld = 7 * 24 * time.Hour
+
 func (s *Server) backupHealth(ctx context.Context) HealthCheck {
 	cfg, _ := s.getBackupConfig(ctx)
 	var status string
@@ -79,12 +83,20 @@ func (s *Server) backupHealth(ctx context.Context) HealthCheck {
 	switch {
 	case status == "error":
 		return HealthCheck{Name: "Backup", Status: "bad", Detail: "The last backup failed (" + ago + ")"}
+	case cfg.Schedule == "off" && age > backupTooOld:
+		return HealthCheck{Name: "Backup", Status: "bad", Detail: "Last backup " + ago + "; automatic backups are off"}
 	case cfg.Schedule == "off":
 		return HealthCheck{Name: "Backup", Status: "warn", Detail: "Last backup " + ago + "; automatic backups are off"}
 	case age > 2*24*time.Hour && cfg.Schedule == "daily", age > 2*7*24*time.Hour:
-		return HealthCheck{Name: "Backup", Status: "warn", Detail: "Last backup " + ago + " — overdue"}
+		return HealthCheck{Name: "Backup", Status: "bad", Detail: "Last backup " + ago + " — overdue"}
 	}
-	return HealthCheck{Name: "Backup", Status: "ok", Detail: "Last backup " + ago}
+	detail := "Last backup " + ago
+	if cfg.Destination == "local" {
+		// The default destination lives on this very server: fine against a
+		// mistake, no help if the machine or its disk is lost.
+		detail += "; kept on this server — add an off-site copy (AWS) to survive losing it"
+	}
+	return HealthCheck{Name: "Backup", Status: "ok", Detail: detail}
 }
 
 // healthChecks is the whole "is everything OK?" list: every module that is
@@ -117,6 +129,9 @@ func (s *Server) healthChecks(ctx context.Context) ([]HealthCheck, error) {
 	if c, ok := s.vpnApprovalHealth(ctx); ok {
 		checks = append(checks, c)
 	}
+	if c, ok := s.adminPasswordHealth(ctx); ok {
+		checks = append(checks, c)
+	}
 	return append(checks, s.diskHealth(), s.memoryHealth(), s.backupHealth(ctx)), nil
 }
 
@@ -138,4 +153,16 @@ func registerHealthReport(api huma.API, s *Server) {
 		out.Body.Checks = checks
 		return out, nil
 	})
+}
+
+// adminPasswordHealth flags an admin account still using a placeholder
+// password (the one in .env.example). Only appears while it is true.
+func (s *Server) adminPasswordHealth(ctx context.Context) (HealthCheck, bool) {
+	if s.Auth == nil {
+		return HealthCheck{}, false
+	}
+	if weak, err := s.Auth.UsesDefaultPassword(ctx); err == nil && weak {
+		return HealthCheck{Name: "Admin password", Status: "bad", Detail: "An admin account still uses a default password — change it"}, true
+	}
+	return HealthCheck{}, false
 }

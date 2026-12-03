@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -40,6 +41,15 @@ type LogoutOutput struct {
 	SetCookie string `header:"Set-Cookie"`
 	Body      struct {
 		Success bool `json:"success"`
+	}
+}
+
+type ChangeAdminPasswordInput struct {
+	SessionToken string `cookie:"itp_session"`
+	ClientIP     string `header:"X-Real-IP"`
+	Body         struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
 	}
 }
 
@@ -107,6 +117,42 @@ func registerAuth(api huma.API, s *Server) {
 			SameSite: http.SameSiteLaxMode,
 			Expires:  time.Unix(0, 0),
 		}).String()
+		out.Body.Success = true
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "change-admin-password",
+		Method:      "POST",
+		Path:        "/api/auth/password",
+		Summary:     "Change your own admin password — needs the current one",
+	}, func(ctx context.Context, in *ChangeAdminPasswordInput) (*ModuleActionOutput, error) {
+		email, err := s.requireAuth(ctx, in.SessionToken)
+		if err != nil {
+			return nil, err
+		}
+		// Per admin, not per address: a stolen session shouldn't get
+		// unlimited guesses at the current password.
+		key := "pw:" + email
+		if !s.adminLoginLimiter.Allowed(key) {
+			return nil, huma.Error429TooManyRequests("too many wrong passwords — try again later")
+		}
+		if len(in.Body.NewPassword) < auth.MinPasswordLength {
+			return nil, huma.Error400BadRequest(fmt.Sprintf("the new password must be at least %d characters", auth.MinPasswordLength))
+		}
+		if in.Body.NewPassword == in.Body.CurrentPassword {
+			return nil, huma.Error400BadRequest("the new password is the same as the current one")
+		}
+		if err := s.Auth.ChangePassword(ctx, email, in.Body.CurrentPassword, in.Body.NewPassword, in.SessionToken); err != nil {
+			if err == auth.ErrInvalidCredentials {
+				s.adminLoginLimiter.RecordFailure(key)
+				s.Audit.Record(audit.Entry{Actor: email, ActorKind: "admin", Action: "password-change-failed", IP: in.ClientIP, Status: 400})
+				return nil, huma.Error400BadRequest("the current password is wrong")
+			}
+			return nil, internalError("change password", err)
+		}
+		s.adminLoginLimiter.Reset(key)
+		out := &ModuleActionOutput{}
 		out.Body.Success = true
 		return out, nil
 	})
