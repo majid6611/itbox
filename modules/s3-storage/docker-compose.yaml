@@ -18,7 +18,7 @@ services:
   # container starts, instead of trying to generate it in-place.
   garage-config:
     logging: *logging
-    image: busybox:latest
+    image: busybox@sha256:dc2d74b28e4cf8984fa52af1f39bc7c3d9c73760b41a74d629f5d11b1ab28616  # busybox 1.38.0, pinned (was :latest)
     restart: "no"
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -56,6 +56,9 @@ services:
     logging: *logging
     image: dxflrs/garage:v2.3.0
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 768m
     command: ["/garage", "server", "--single-node", "--default-bucket"]
     environment:
       GARAGE_DEFAULT_ACCESS_KEY: ${access_key}

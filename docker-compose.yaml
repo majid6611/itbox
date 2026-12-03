@@ -30,6 +30,9 @@ services:
     image: nginx:1.27-alpine
     container_name: itplatform-nginx
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 256m
     environment:
       BASE_DOMAIN: ${BASE_DOMAIN}
       FRONTEND_UPSTREAM: ${FRONTEND_UPSTREAM:-frontend:80}
@@ -61,6 +64,9 @@ services:
     logging: *logging
     image: postgres:16-alpine
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 1g
     environment:
       POSTGRES_USER: itplatform
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -82,8 +88,14 @@ services:
 
   backend:
     logging: *logging
+    # Pulls the released image when it exists, builds from source when not
+    # (a development checkout, or a version nobody has published yet).
     build: ./backend
+    image: majid6611/itbox-backend:${ITBOX_VERSION:-latest}
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 768m
     networks:
       default: {}
       edge:
@@ -124,7 +136,11 @@ services:
   frontend:
     logging: *logging
     build: ./frontend
+    image: majid6611/itbox-frontend:${ITBOX_VERSION:-latest}
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 256m
     depends_on:
       - backend
 
@@ -138,10 +154,13 @@ services:
   # infrastructure, alongside nginx and postgres.
   internal-gateway:
     logging: *logging
-    image: netbirdio/netbird:latest
+    image: netbirdio/netbird@sha256:66f408b0c423e9c3376deea7bc0da78024d32494dd0f957344993015b74c4451  # pinned (was :latest) — see README, Updating pinned images
     container_name: itplatform-internal-gateway
     hostname: itplatform-internal-gateway
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 256m
     cap_add:
       - NET_ADMIN
       - SYS_ADMIN

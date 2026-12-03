@@ -27,6 +27,9 @@ services:
     logging: *logging
     image: jitsi/web:stable-11031
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 192m
     environment:
       # https, not http — this image's own config template hardcodes
       # wss:// for call signaling regardless of PUBLIC_URL's scheme, so a
@@ -70,6 +73,9 @@ services:
     logging: *logging
     image: jitsi/prosody:stable-11031
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 256m
     environment:
       TZ: "UTC"
       ENABLE_XMPP_WEBSOCKET: "1"
@@ -90,6 +96,9 @@ services:
     logging: *logging
     image: jitsi/jicofo:stable-11031
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 512m
     environment:
       TZ: "UTC"
       JICOFO_AUTH_PASSWORD: ${jicofo_auth_password}
@@ -102,6 +111,9 @@ services:
     logging: *logging
     image: jitsi/jvb:stable-11031
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 1g
     environment:
       TZ: "UTC"
       JVB_AUTH_PASSWORD: ${jvb_auth_password}

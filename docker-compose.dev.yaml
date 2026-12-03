@@ -13,10 +13,12 @@ services:
       FRONTEND_UPSTREAM: frontend:5173
 
   backend:
+    # Compiling with `go run` needs more than the production ceiling.
+    mem_limit: 0
     build: null
     image: golang:1.25-alpine
     working_dir: /app
-    command: sh -c "apk add --no-cache docker-cli docker-cli-compose && go run ./cmd/server"
+    command: sh -c "apk add --no-cache docker-cli docker-cli-compose postgresql16-client && go run ./cmd/server"
     volumes:
       - ./backend:/app
       - ./modules:/app/modules:ro
@@ -25,8 +27,12 @@ services:
       - go_mod_cache:/go/pkg/mod
     environment:
       LISTEN_ADDR: ":8080"
+      # Don't start every installed module on each backend restart — a laptop
+      # hasn't the memory. (Production does, see modules.ReconcileRunning.)
+      RECONCILE_MODULES: "off"
 
   frontend:
+    mem_limit: 0
     build: null
     image: node:20-alpine
     working_dir: /app

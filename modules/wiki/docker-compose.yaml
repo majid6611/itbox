@@ -18,9 +18,14 @@ services:
     # are filled in by the platform). The version in the tag is what keeps the
     # previous version's image around for a rollback — so bump the module's
     # version in manifest.yaml whenever its code changes.
+    # The image name is the published one: pulled when that version exists,
+    # built from source above when it does not.
     build: ${MODULE_DIR}/service
-    image: it-wiki:${MODULE_VERSION}
+    image: majid6611/itbox-wiki:${MODULE_VERSION}
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 384m
     environment:
       DATABASE_URL: ${DATABASE_URL}
     networks:

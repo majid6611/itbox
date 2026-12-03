@@ -30,9 +30,14 @@ services:
     # are filled in by the platform). The version in the tag is what keeps the
     # previous version's image around for a rollback — so bump the module's
     # version in manifest.yaml whenever its code changes.
+    # The image name is the published one: pulled when that version exists,
+    # built from source above when it does not.
     build: ${MODULE_DIR}/service
-    image: it-voip:${MODULE_VERSION}
+    image: majid6611/itbox-voip:${MODULE_VERSION}
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 256m
     environment:
       DATABASE_URL: ${DATABASE_URL}
       AMI_SECRET: ${ami_secret}
@@ -47,8 +52,11 @@ services:
   asterisk:
     logging: *logging
     build: ${MODULE_DIR}/asterisk
-    image: it-asterisk:${MODULE_VERSION}
+    image: majid6611/itbox-asterisk:${MODULE_VERSION}
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 384m
     # Host networking, not published ports: SIP puts IP addresses inside
     # its own messages, and behind Docker's NAT Asterisk would hand phones
     # its container-internal address for audio — the classic "call

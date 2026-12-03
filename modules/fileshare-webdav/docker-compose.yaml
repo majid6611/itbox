@@ -21,7 +21,7 @@ services:
   # recreate wiped them back to just the admin.
   webdav-config:
     logging: *logging
-    image: busybox:latest
+    image: busybox@sha256:dc2d74b28e4cf8984fa52af1f39bc7c3d9c73760b41a74d629f5d11b1ab28616  # busybox 1.38.0, pinned (was :latest)
     restart: "no"
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -46,8 +46,11 @@ services:
 
   webdav:
     logging: *logging
-    image: ghcr.io/hacdias/webdav:latest
+    image: ghcr.io/hacdias/webdav@sha256:ec929cdb51f884a0ea826679258bbf8edd28b66c9dc93614a5a60fa71e0ada19  # pinned (was :latest)
     restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 256m
     command: ["-c", "/config/config.yml"]
     volumes:
       - webdav_config:/config
