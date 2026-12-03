@@ -149,6 +149,8 @@ export interface SettingsResponse {
   base_domain: string
   theme: ThemeName
   platform_version: string
+  https: boolean
+  alert_webhook: string
 }
 
 export interface ThemeResponse {

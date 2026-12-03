@@ -8,6 +8,8 @@ export const useSettingsStore = defineStore('settings', {
     baseDomain: '',
     theme: 'slate' as ThemeName,
     platformVersion: '',
+    https: false,
+    alertWebhook: '',
     loading: false,
   }),
   actions: {
@@ -18,6 +20,8 @@ export const useSettingsStore = defineStore('settings', {
         this.baseDomain = res.base_domain
         this.theme = res.theme
         this.platformVersion = res.platform_version
+        this.https = res.https
+        this.alertWebhook = res.alert_webhook
       } finally {
         this.loading = false
       }
@@ -28,6 +32,16 @@ export const useSettingsStore = defineStore('settings', {
       this.theme = res.theme
       // Applies to this tab immediately — no reload needed to see your own change.
       useThemeStore().apply(res.theme)
+    },
+    // The two below change one setting and leave the rest as they are (the API
+    // needs the domain and theme sent along, so send what is already saved).
+    async saveHttps(on: boolean) {
+      const res = await api.post<SettingsResponse>('/settings', { base_domain: this.baseDomain, theme: this.theme, https: on })
+      this.https = res.https
+    },
+    async saveAlertWebhook(url: string) {
+      const res = await api.post<SettingsResponse>('/settings', { base_domain: this.baseDomain, theme: this.theme, alert_webhook: url })
+      this.alertWebhook = res.alert_webhook
     },
   },
 })

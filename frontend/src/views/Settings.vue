@@ -3,6 +3,10 @@ import { onMounted, ref } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { ApiError } from '../api/client'
 import type { ThemeName } from '../api/types'
+import SettingsConnection from '../components/SettingsConnection.vue'
+import SettingsAlerts from '../components/SettingsAlerts.vue'
+import SettingsAccount from '../components/SettingsAccount.vue'
+import SettingsSupport from '../components/SettingsSupport.vue'
 
 const settings = useSettingsStore()
 const domain = ref('')
@@ -82,6 +86,13 @@ async function save() {
         <span v-if="error" class="error">{{ error }}</span>
       </div>
     </form>
+
+    <div class="more">
+      <SettingsConnection />
+      <SettingsAlerts />
+      <SettingsAccount />
+      <SettingsSupport />
+    </div>
 
     <p v-if="settings.platformVersion" class="version-line">IT Platform v{{ settings.platformVersion }}</p>
   </div>
@@ -192,5 +203,26 @@ async function save() {
   margin-top: 2rem;
   font-size: 0.78rem;
   color: var(--text-faint);
+}
+.settings-form { max-width: 48rem; gap: 1rem; }
+.field-group {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.field-label { font-size: 1rem; }
+.field-group input[type='text'] { width: 100%; margin-block: .35rem; }
+.theme-picker { margin-top: .55rem; }
+.theme-option { flex: 1 1 12rem; }
+.theme-option.active { background: var(--accent-soft); box-shadow: none; }
+.actions { flex-wrap: wrap; }
+.more {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 48rem;
+  margin-top: 1rem;
 }
 </style>

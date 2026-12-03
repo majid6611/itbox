@@ -8,6 +8,20 @@ export class ApiError extends Error {
   }
 }
 
+// The API's error body is JSON ({"detail": "..."}); this returns just the
+// sentence for showing to a person, or fallback when there isn't one.
+export function errorText(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    try {
+      const detail = JSON.parse(e.message).detail
+      if (typeof detail === 'string' && detail) return detail
+    } catch {
+      /* not JSON */
+    }
+  }
+  return fallback
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method,
