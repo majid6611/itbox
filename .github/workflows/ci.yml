@@ -1,0 +1,101 @@
+name: CI
+
+# Runs on every push and pull request: Go vet + tests (with a real Postgres,
+# so the audit/syslog/API tests actually run instead of skipping) for the
+# backend and the three modules that ship code, and the frontend type-check
+# + production build.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: go vet ./...
+        working-directory: backend
+      # -p 1: the DB tests share one database, so packages must not run in
+      # parallel (they collide on schema setup).
+      - run: go test -p 1 -count=1 ./...
+        working-directory: backend
+
+  modules:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        module: [chat, voip, wiki]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: modules/${{ matrix.module }}/service/go.mod
+          cache-dependency-path: modules/${{ matrix.module }}/service/go.sum
+      - run: go vet ./...
+        working-directory: modules/${{ matrix.module }}/service
+      - run: go test -count=1 ./...
+        working-directory: modules/${{ matrix.module }}/service
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+
+  # Starts the real stack from the compose file (building the images, as a
+  # customer's first install would without published ones) and runs the smoke
+  # checks against it. Catches what unit tests can't: a bad migration, a
+  # compose error, nginx config that won't load.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write a throwaway .env
+        run: |
+          cat > .env <<ENV
+          POSTGRES_PASSWORD=ci-postgres-password
+          BASE_DOMAIN=localhost
+          ADMIN_EMAIL=admin@example.com
+          ADMIN_PASSWORD=ci-admin-password-1
+          MODULE_UPDATE_REPO=
+          MONITOR_URL=off
+          ENV
+      - run: docker compose up -d --build
+      - name: Wait for the platform
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:8000/api/health && exit 0
+            sleep 3
+          done
+          docker compose logs --tail=80
+          exit 1
+      - run: scripts/smoke.sh
+      - name: Show logs if it failed
+        if: failure()
+        run: docker compose logs --tail=100
