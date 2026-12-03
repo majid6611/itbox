@@ -100,6 +100,23 @@ if command -v systemctl >/dev/null 2>&1; then
 fi
 
 # --- 4. Start ----------------------------------------------------------------
+# The platform serves the standard web ports. If something else already
+# listens on one, say so now instead of failing halfway through the start.
+if command -v ss >/dev/null 2>&1; then
+  busy=""
+  for port in 80 443; do
+    if ss -ltn "( sport = :$port )" 2>/dev/null | grep -q LISTEN; then
+      busy="$busy $port"
+    fi
+  done
+  if [ -n "$busy" ]; then
+    echo "Port(s)$busy on this machine are already in use, and the platform needs them"
+    echo "(80 = web, 443 = secure web). Stop whatever is using them and run this again."
+    echo "To see what: sudo ss -ltnp 'sport = :80' (or :443)"
+    exit 1
+  fi
+fi
+
 echo "Starting the platform (this pulls/builds images the first time, which"
 echo "can take a few minutes)..."
 docker compose up -d
@@ -109,7 +126,7 @@ echo -n "Waiting for it to come up"
 base_domain=$(grep -E '^BASE_DOMAIN=' "$REPO_ROOT/.env" | cut -d= -f2-)
 ready=0
 for _ in $(seq 1 60); do
-  if curl -fsS -o /dev/null "http://localhost:8000/api/health" 2>/dev/null; then
+  if curl -fsS -o /dev/null "http://localhost/api/health" 2>/dev/null; then
     ready=1
     break
   fi
@@ -120,7 +137,8 @@ echo
 
 if [ "$ready" -eq 1 ]; then
   echo "== Ready =="
-  echo "Open http://${base_domain}:8000 (or just http://localhost:8000 on this machine) and log in with the admin email/password you just set."
+  echo "Open http://${base_domain} (or just http://localhost on this machine) and log in with the admin email/password you just set."
+  echo "Settings has a switch for HTTPS when you want encrypted connections."
 else
   echo "Still starting — 'docker compose logs -f backend' to watch it, or 'docker compose ps' to check container status."
 fi

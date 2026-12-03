@@ -54,8 +54,13 @@ cp .env.example .env   # fill in real secrets, set BASE_DOMAIN
 docker compose up --build
 ```
 
-Frontend: http://localhost:8000 (Host header `localhost`, routed through the edge nginx)
-Backend health check: http://localhost:8000/api/health
+Frontend: http://localhost (Host header `localhost`, routed through the edge nginx)
+Backend health check: http://localhost/api/health
+
+The platform serves the standard ports 80 (HTTP) and 443 (HTTPS), so nothing
+else on the machine may use them. The development stack
+(`docker-compose.dev.yaml`) serves HTTP on 8000 instead, since port 80 is
+often taken on a development machine.
 
 For local development with hot reload:
 
@@ -110,7 +115,7 @@ time; the previous version's image stays behind so an update can roll back.
 ## Routing
 
 The edge nginx (`docker-compose.yaml`, container `itplatform-nginx`) is the
-single entrypoint (host port 8000 → container port 80). Unlike a
+single entrypoint (host ports 80 and 443; 8000 → 80 in the dev stack). Unlike a
 label-discovery proxy, it doesn't know about modules on its own — the
 **backend owns routing**:
 
@@ -288,6 +293,29 @@ Without HTTPS, browsers also refuse camera/microphone for video calls on any
 address other than `localhost` — video-jitsi therefore always has its own
 HTTPS listener.
 
+### Where the certificate comes from
+
+`PUT /api/settings/certificate` (Settings → Connection, once HTTPS is on)
+picks the source; all four feed the same nginx config:
+
+| `mode` | What it is | Needs |
+|---|---|---|
+| `local` | the platform's own authority (default) | each device installs `/api/ca.crt` once |
+| `upload` | a certificate + key you paste (must cover the platform address and every module address, or be a wildcard) | — |
+| `acme-dns` | Let's Encrypt via DNS challenge: one certificate with `*.domain` (and `*.<module>.domain` for modules with named sub-addresses) | a real domain, an API key from its DNS provider (Cloudflare, Route 53, DigitalOcean, DuckDNS); **no open ports** |
+| `acme-http` | Let's Encrypt via HTTP challenge, one name per installed module | a real domain resolving here, port 80 open from the internet |
+
+Let's Encrypt modes get the first certificate while you click (so a wrong key
+or closed port is reported immediately and nothing changes); renewal runs
+daily and starts when a third of the lifetime is left. A failed renewal keeps
+the current certificate and shows in the health report. Certificate, account
+and DNS credentials are stored in the database (credentials are never sent
+back to the browser). The challenge path `/.well-known/acme-challenge/` is
+served over plain HTTP on every address.
+
+Tests against a local Let's Encrypt-compatible server (Pebble):
+`scripts/test-acme.sh`.
+
 The main site's nginx config is rendered from a template when the nginx
 container starts; the backend restarts nginx once itself if it finds an older
 render without the `server/*.conf` include.
@@ -405,7 +433,7 @@ until it is recreated (a module update does that).
 `install.sh` offers to install a host firewall (`scripts/firewall.nft`,
 loaded at boot by `scripts/install-firewall.sh`). One rule: the office
 network and the VPN are trusted; the internet can only reach the ports
-remote users need — SSH, the web panel (80/443/8000), the VPN (8090,
+remote users need — SSH, the web panel (80/443), the VPN (8090,
 3478/udp) and video calls (10000/udp). Everything else, notably the phone
 system's SIP and audio ports, answers to inside addresses only.
 

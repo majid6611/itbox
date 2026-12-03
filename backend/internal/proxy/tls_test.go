@@ -97,3 +97,48 @@ func TestVhostFollowsHTTPSMode(t *testing.T) {
 }
 
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
+
+func TestMainSiteFollowsDomainAndMode(t *testing.T) {
+	dir := t.TempDir()
+	m := NewManager(noReload{}, dir, "nginx")
+	m.SetCAStore(&memStore{})
+	ctx := context.Background()
+
+	if err := m.ApplyMainSite(ctx, "it.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	names, _ := os.ReadFile(dir + "/server/names.conf")
+	if !contains(string(names), "server_name it.example.com;") {
+		t.Fatalf("names.conf: %q", names)
+	}
+	if _, err := os.Stat(dir + "/server/tls.conf"); err == nil {
+		t.Error("HTTP mode must not have an HTTPS snippet")
+	}
+
+	m.SetHTTPS(true)
+	if err := m.ApplyMainSite(ctx, "other.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	tlsConf, _ := os.ReadFile(dir + "/server/tls.conf")
+	if !contains(string(tlsConf), "listen 443 ssl;") || !contains(string(tlsConf), "http2 on;") || !contains(string(tlsConf), "/api/ca.crt") {
+		t.Fatalf("tls.conf: %s", tlsConf)
+	}
+	names, _ = os.ReadFile(dir + "/server/names.conf")
+	if !contains(string(names), "other.example.com") {
+		t.Fatalf("names.conf didn't follow the domain: %q", names)
+	}
+	if _, _, ok := m.CertExpiry(); !ok {
+		t.Error("an issued certificate should report an expiry")
+	}
+
+	m.SetHTTPS(false)
+	if err := m.ApplyMainSite(ctx, "other.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir + "/server/tls.conf"); err == nil {
+		t.Error("switching to HTTP must remove the HTTPS snippet")
+	}
+	if _, err := os.Stat(dir + "/tls/_main"); err == nil {
+		t.Error("switching to HTTP must remove the main site's certificate")
+	}
+}

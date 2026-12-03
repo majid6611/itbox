@@ -1,0 +1,8 @@
+# HTTPS defaults for every server block (module vhosts and the main site):
+# modern protocols only, and TLS sessions reused so repeat visits skip the
+# full handshake. Safe with no certificate configured — these only apply to
+# servers that listen with `ssl`.
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_session_cache shared:SSL:10m;
+ssl_session_timeout 1d;
+ssl_session_tickets off;

@@ -4,11 +4,11 @@
 # curl and python3.
 #
 # Usage: scripts/smoke.sh [base-url] [admin-email] [admin-password]
-#   defaults: http://localhost:8000, ADMIN_EMAIL / ADMIN_PASSWORD from the
+#   defaults: http://localhost, ADMIN_EMAIL / ADMIN_PASSWORD from the
 #   environment or .env
 set -uo pipefail
 
-BASE="${1:-http://localhost:8000}"
+BASE="${1:-http://localhost}"
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 EMAIL="${2:-${ADMIN_EMAIL:-}}"
 PASS="${3:-${ADMIN_PASSWORD:-}}"

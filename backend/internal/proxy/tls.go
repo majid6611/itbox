@@ -167,10 +167,43 @@ func (m *Manager) tlsDir(moduleID string) string {
 	return filepath.Join(m.confDir, "tls", moduleID)
 }
 
-// ensureCert returns the paths (as this container sees them) of a CA-issued
-// certificate + key for hostname, issuing a new one when none exists, it is
-// for another hostname or CA, or it expires soon. name is the route name
-// ("" for a module's primary route) and keeps one module's routes apart.
+// CertProvider is where the platform's HTTPS certificates come from. The
+// proxy asks it, for every vhost it writes, to make sure two files hold a
+// currently valid certificate and key for a hostname; the nginx side is the
+// same whatever the source:
+//
+//   - the local certificate authority (below; the default),
+//   - a certificate the admin uploaded (one file set, used for every name it
+//     covers),
+//   - Let's Encrypt, by DNS challenge or by an open port.
+//
+// It must be safe to call often and from several goroutines: it returns at
+// once when the files are already good, and only does work (issue, renew,
+// copy) when they aren't.
+type CertProvider interface {
+	EnsureCert(ctx context.Context, certPath, keyPath, hostname string) error
+}
+
+// SetCertProvider chooses where certificates come from. Call
+// ApplyMainSite/SetRoutes again afterwards to rewrite what is already there.
+func (m *Manager) SetCertProvider(p CertProvider) {
+	m.providerMu.Lock()
+	m.provider = p
+	m.providerMu.Unlock()
+}
+
+func (m *Manager) certProvider() CertProvider {
+	m.providerMu.RLock()
+	defer m.providerMu.RUnlock()
+	if m.provider == nil {
+		return localCerts{m}
+	}
+	return m.provider
+}
+
+// ensureCert returns the paths (as this container sees them) of a certificate
+// + key for hostname, from the chosen provider. name is the route name ("" for
+// a module's primary route) and keeps one module's routes apart.
 func (m *Manager) ensureCert(ctx context.Context, moduleID, name, hostname string) (certPath, keyPath string, err error) {
 	if name == "" {
 		name = "default"
@@ -178,25 +211,33 @@ func (m *Manager) ensureCert(ctx context.Context, moduleID, name, hostname strin
 	dir := m.tlsDir(moduleID)
 	certPath = filepath.Join(dir, name+".crt")
 	keyPath = filepath.Join(dir, name+".key")
-
-	ca, err := m.ca.get(ctx)
-	if err != nil {
-		return "", "", err
-	}
-	if certIsCurrent(certPath, keyPath, hostname, ca.cert) {
-		return certPath, keyPath, nil
-	}
-
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", "", fmt.Errorf("create tls dir: %w", err)
 	}
+	if err := m.certProvider().EnsureCert(ctx, certPath, keyPath, hostname); err != nil {
+		return "", "", err
+	}
+	return certPath, keyPath, nil
+}
+
+// localCerts issues certificates from the platform's own authority.
+type localCerts struct{ m *Manager }
+
+func (l localCerts) EnsureCert(ctx context.Context, certPath, keyPath, hostname string) error {
+	ca, err := l.m.ca.get(ctx)
+	if err != nil {
+		return err
+	}
+	if certIsCurrent(certPath, keyPath, hostname, ca.cert) {
+		return nil
+	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return "", "", fmt.Errorf("generate tls key: %w", err)
+		return fmt.Errorf("generate tls key: %w", err)
 	}
 	serial, err := randomSerial()
 	if err != nil {
-		return "", "", err
+		return err
 	}
 	template := &x509.Certificate{
 		SerialNumber: serial,
@@ -213,21 +254,33 @@ func (m *Manager) ensureCert(ctx context.Context, moduleID, name, hostname strin
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, ca.cert, &key.PublicKey, ca.key)
 	if err != nil {
-		return "", "", fmt.Errorf("create tls cert: %w", err)
+		return fmt.Errorf("create tls cert: %w", err)
 	}
 	keyDER, err := x509.MarshalECPrivateKey(key)
 	if err != nil {
-		return "", "", fmt.Errorf("encode tls key: %w", err)
+		return fmt.Errorf("encode tls key: %w", err)
 	}
 	// Server certificate first, then the CA, so a client can build the chain.
 	certPEM := append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), ca.certPEM...)
+	return writeCertFiles(certPath, keyPath, certPEM, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
+}
+
+// writeCertFiles writes a certificate and its key, but only when they differ
+// from what is there, so a daily "make sure" doesn't touch files (and nginx
+// has no reason to care) unless something changed.
+func writeCertFiles(certPath, keyPath string, certPEM, keyPEM []byte) error {
+	if old, err := os.ReadFile(certPath); err == nil && string(old) == string(certPEM) {
+		if oldKey, err := os.ReadFile(keyPath); err == nil && string(oldKey) == string(keyPEM) {
+			return nil
+		}
+	}
 	if err := os.WriteFile(certPath, certPEM, 0o644); err != nil {
-		return "", "", fmt.Errorf("write tls cert: %w", err)
+		return fmt.Errorf("write tls cert: %w", err)
 	}
-	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
-		return "", "", fmt.Errorf("write tls key: %w", err)
+	if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
+		return fmt.Errorf("write tls key: %w", err)
 	}
-	return certPath, keyPath, nil
+	return nil
 }
 
 // certIsCurrent reports whether the files hold a usable certificate for
@@ -244,4 +297,29 @@ func certIsCurrent(certPath, keyPath, hostname string, ca *x509.Certificate) boo
 	return cert.VerifyHostname(hostname) == nil &&
 		cert.CheckSignatureFrom(ca) == nil &&
 		time.Now().Add(leafRenewBefore).Before(cert.NotAfter)
+}
+
+// CertExpiry describes the certificate in use that runs out first: when, and
+// how long it was valid for in all (so a caller can judge "soon" relative to
+// its lifetime). ok is false when none is in use (HTTP mode, or none issued).
+func (m *Manager) CertExpiry() (notAfter time.Time, lifetime time.Duration, ok bool) {
+	files, _ := filepath.Glob(filepath.Join(m.confDir, "tls", "*", "*.crt"))
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		block, _ := pem.Decode(data)
+		if block == nil {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			continue
+		}
+		if !ok || cert.NotAfter.Before(notAfter) {
+			notAfter, lifetime, ok = cert.NotAfter, cert.NotAfter.Sub(cert.NotBefore), true
+		}
+	}
+	return notAfter, lifetime, ok
 }

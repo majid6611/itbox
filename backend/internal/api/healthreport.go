@@ -129,6 +129,9 @@ func (s *Server) healthChecks(ctx context.Context) ([]HealthCheck, error) {
 	if c, ok := s.vpnApprovalHealth(ctx); ok {
 		checks = append(checks, c)
 	}
+	if c, ok := s.certificateHealth(); ok {
+		checks = append(checks, c)
+	}
 	if c, ok := s.adminPasswordHealth(ctx); ok {
 		checks = append(checks, c)
 	}
@@ -165,4 +168,32 @@ func (s *Server) adminPasswordHealth(ctx context.Context) (HealthCheck, bool) {
 		return HealthCheck{Name: "Admin password", Status: "bad", Detail: "An admin account still uses a default password — change it"}, true
 	}
 	return HealthCheck{}, false
+}
+
+// certificateHealth warns before an HTTPS certificate runs out. Only appears
+// in HTTPS mode. Renewal is automatic, so a warning means it is failing.
+// "Soon" is relative to the certificate's lifetime: a sixth of it (never more
+// than 30 days) is a warning, a twentieth (never more than 7 days) is bad — so
+// a 90-day certificate warns at 15 days, a 700-day local one at 30.
+func (s *Server) certificateHealth() (HealthCheck, bool) {
+	if f := s.Modules.LetsEncryptFailure(context.Background()); f != "" {
+		return HealthCheck{Name: "HTTPS certificate", Status: "warn", Detail: "Let's Encrypt couldn't renew: " + f}, true
+	}
+	notAfter, lifetime, ok := s.Modules.CertExpiry()
+	if !ok {
+		return HealthCheck{}, false
+	}
+	left := time.Until(notAfter)
+	warnAt := min(lifetime/6, 30*24*time.Hour)
+	badAt := min(lifetime/20, 7*24*time.Hour)
+	days := int(left.Hours() / 24)
+	switch {
+	case left < 0:
+		return HealthCheck{Name: "HTTPS certificate", Status: "bad", Detail: "A certificate has expired — people see a security warning"}, true
+	case left < badAt:
+		return HealthCheck{Name: "HTTPS certificate", Status: "bad", Detail: fmt.Sprintf("A certificate expires in %d days and isn't renewing", days)}, true
+	case left < warnAt:
+		return HealthCheck{Name: "HTTPS certificate", Status: "warn", Detail: fmt.Sprintf("A certificate expires in %d days and isn't renewing", days)}, true
+	}
+	return HealthCheck{Name: "HTTPS certificate", Status: "ok", Detail: fmt.Sprintf("Valid for %d more days", days)}, true
 }

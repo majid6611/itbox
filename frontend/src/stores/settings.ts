@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { api } from '../api/client'
-import type { SettingsResponse, ThemeName } from '../api/types'
+import type { CertInfo, CertMode, DnsProvider, LetsEncryptStatus, SettingsResponse, ThemeName } from '../api/types'
 import { useThemeStore } from './theme'
 
 export const useSettingsStore = defineStore('settings', {
@@ -10,6 +10,10 @@ export const useSettingsStore = defineStore('settings', {
     platformVersion: '',
     https: false,
     alertWebhook: '',
+    certMode: 'local' as CertMode,
+    cert: undefined as CertInfo | undefined,
+    letsEncrypt: undefined as LetsEncryptStatus | undefined,
+    dnsProviders: [] as DnsProvider[],
     loading: false,
   }),
   actions: {
@@ -22,6 +26,7 @@ export const useSettingsStore = defineStore('settings', {
         this.platformVersion = res.platform_version
         this.https = res.https
         this.alertWebhook = res.alert_webhook
+        this.takeCert(res)
       } finally {
         this.loading = false
       }
@@ -38,6 +43,16 @@ export const useSettingsStore = defineStore('settings', {
     async saveHttps(on: boolean) {
       const res = await api.post<SettingsResponse>('/settings', { base_domain: this.baseDomain, theme: this.theme, https: on })
       this.https = res.https
+    },
+    takeCert(res: SettingsResponse) {
+      this.certMode = res.cert_mode
+      this.cert = res.cert
+      this.letsEncrypt = res.lets_encrypt
+      this.dnsProviders = res.dns_providers ?? []
+    },
+    async saveCertificate(body: Record<string, unknown>) {
+      const res = await api.put<SettingsResponse>('/settings/certificate', body)
+      this.takeCert(res)
     },
     async saveAlertWebhook(url: string) {
       const res = await api.post<SettingsResponse>('/settings', { base_domain: this.baseDomain, theme: this.theme, alert_webhook: url })

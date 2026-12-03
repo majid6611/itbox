@@ -11,6 +11,11 @@ services:
   nginx:
     environment:
       FRONTEND_UPSTREAM: frontend:5173
+    # HTTP on 8000 here (port 80 is often taken on a development machine);
+    # HTTPS stays on the standard 443.
+    ports: !override
+      - "8000:80"
+      - "443:443"
 
   backend:
     # Compiling with `go run` needs more than the production ceiling.

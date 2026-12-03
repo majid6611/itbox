@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"it-platform/backend/internal/api"
 	"it-platform/backend/internal/audit"
@@ -74,15 +75,22 @@ func main() {
 		GatewayContainerName: cfg.GatewayContainerName,
 		MonitorURL:           cfg.MonitorURL,
 	}
-	// In HTTPS mode, rewrite the nginx config at every start: picks up a
-	// changed template and renews certificates that are close to expiring.
-	if moduleManager.HTTPS() {
-		go func() {
+	// Bring nginx in line with the saved settings at every start (the main
+	// site's address, and in HTTPS mode every certificate), then once a day:
+	// that is what renews a certificate that is getting old.
+	go func() {
+		apply := func() {
+			// Always the full pass: in either mode every address's nginx
+			// config must be current (the Let's Encrypt challenge path, for one).
 			if err := moduleManager.ApplyHTTPS(ctx); err != nil {
-				syslog.Error("platform", "Couldn't apply HTTPS settings at start: %v", err)
+				syslog.Error("platform", "Couldn't apply the web server settings: %v", err)
 			}
-		}()
-	}
+		}
+		apply()
+		for range time.Tick(24 * time.Hour) {
+			apply()
+		}
+	}()
 	// Bring back any module that should be running but isn't (after a reboot
 	// or a hand-stop). Off in the dev stack, where a laptop shouldn't start
 	// every module on each backend restart.

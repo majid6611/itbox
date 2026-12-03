@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -29,6 +30,9 @@ type Manager struct {
 	// over HTTPS and plain HTTP just redirects.
 	ca    caHolder
 	https atomic.Bool
+
+	providerMu sync.RWMutex
+	provider   CertProvider // nil = the local authority
 }
 
 func NewManager(dockerClient nginxReloader, confDir, containerName string) *Manager {
@@ -185,11 +189,15 @@ func (m *Manager) SetRoutes(ctx context.Context, moduleID string, routes []Route
 			normal = fmt.Sprintf(`server {
     listen 80;
     server_name %[1]s;
-    return 301 https://$host$request_uri;
+`+acmeLocation+`
+    location / {
+        return 301 https://$host$request_uri;
+    }
 }
 
 server {
     listen 443 ssl;
+    http2 on;
     server_name %[1]s;
     ssl_certificate %[3]s;
     ssl_certificate_key %[4]s;
@@ -227,7 +235,7 @@ server {
 			normal = fmt.Sprintf(`server {
     listen 80;
     server_name %s;
-
+`+acmeLocation+`
     resolver 127.0.0.11 valid=10s;
 
     location / {
@@ -369,19 +377,46 @@ func (m *Manager) RemovePathRoutes(ctx context.Context, moduleID string) error {
 	return nil
 }
 
-// mainSiteTLSConf is the snippet included from inside the main site's server
-// block (nginx/templates/default.conf.template includes server/*.conf) when
-// HTTPS mode is on. Absent file = plain HTTP only.
-func (m *Manager) mainSiteTLSPath() string {
-	return filepath.Join(m.confDir, "server", "tls.conf")
-}
+// acmeWebroot is the directory Let's Encrypt's HTTP challenge tokens are
+// written into (seen from this container); nginx serves
+// /.well-known/acme-challenge/ from the same directory over plain HTTP.
+func (m *Manager) acmeWebroot() string { return filepath.Join(m.confDir, "acme") }
 
-// ApplyMainSite makes the platform's own address (domain) follow HTTPS mode:
-// on, it also listens on 443 with a CA-issued certificate and sends plain
-// HTTP to HTTPS; off, the snippet is removed. Reloads nginx.
+// ACMEWebroot is the webroot for the HTTP challenge.
+func (m *Manager) ACMEWebroot() string { return m.acmeWebroot() }
+
+// acmeLocation answers Let's Encrypt's HTTP challenge. It must be reachable
+// over plain HTTP on every address, so it sits in the main site and in each
+// module's port-80 server, ahead of any redirect to HTTPS.
+const acmeLocation = `    location ^~ /.well-known/acme-challenge/ {
+        root /etc/nginx/conf.d/acme;
+        default_type text/plain;
+    }
+`
+
+// mainSiteDir holds snippets included from inside the main site's server
+// block (nginx/templates/default.conf.template includes server/*.conf).
+func (m *Manager) mainSiteDir() string { return filepath.Join(m.confDir, "server") }
+
+func (m *Manager) mainSiteTLSPath() string   { return filepath.Join(m.mainSiteDir(), "tls.conf") }
+func (m *Manager) mainSiteNamesPath() string { return filepath.Join(m.mainSiteDir(), "names.conf") }
+
+// ApplyMainSite makes the platform's own address (domain) follow the saved
+// settings, then reloads nginx:
+//
+//   - it answers to domain (added to the name the template was rendered with,
+//     so a domain changed in Settings takes effect without recreating nginx);
+//   - in HTTPS mode it also listens on 443 with a certificate and sends plain
+//     HTTP to HTTPS; otherwise the HTTPS snippet and certificate are removed.
 func (m *Manager) ApplyMainSite(ctx context.Context, domain string) error {
 	if err := m.ensureMainSiteTemplate(ctx); err != nil {
 		return err
+	}
+	if err := os.MkdirAll(m.mainSiteDir(), 0o755); err != nil {
+		return fmt.Errorf("create nginx server dir: %w", err)
+	}
+	if err := os.WriteFile(m.mainSiteNamesPath(), []byte("    server_name "+domain+";\n"+acmeLocation), 0o644); err != nil {
+		return fmt.Errorf("write main site names: %w", err)
 	}
 	path := m.mainSiteTLSPath()
 	if !m.HTTPS() {
@@ -395,10 +430,8 @@ func (m *Manager) ApplyMainSite(ctx context.Context, domain string) error {
 		if _, _, err := m.ensureCert(ctx, "_main", "", domain); err != nil {
 			return fmt.Errorf("main site certificate: %w", err)
 		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return fmt.Errorf("create nginx server dir: %w", err)
-		}
 		conf := `    listen 443 ssl;
+    http2 on;
     ssl_certificate /etc/nginx/conf.d/tls/_main/default.crt;
     ssl_certificate_key /etc/nginx/conf.d/tls/_main/default.key;
     # Plain HTTP only ever redirects to HTTPS — except the CA certificate,
@@ -406,6 +439,9 @@ func (m *Manager) ApplyMainSite(ctx context.Context, domain string) error {
     # fetch over plain HTTP.
     set $force_https $scheme;
     if ($request_uri = /api/ca.crt) {
+        set $force_https keep;
+    }
+    if ($request_uri ~ ^/\.well-known/acme-challenge/) {
         set $force_https keep;
     }
     if ($force_https = http) {

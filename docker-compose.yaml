@@ -37,15 +37,10 @@ services:
       BASE_DOMAIN: ${BASE_DOMAIN}
       FRONTEND_UPSTREAM: ${FRONTEND_UPSTREAM:-frontend:80}
     ports:
-      - "8000:80"
-      # The platform itself is still plain-HTTP-only (see README) — this is
-      # only for video-jitsi's self-signed TLS vhost (Manifest.NeedsTLS),
-      # the one module so far that genuinely can't work without a real
-      # HTTPS/WSS listener. Standard 443, matching video-jitsi's own
-      # PUBLIC_URL, which assumes the default port rather than carrying an
-      # explicit one — unlike port 8000 above, nothing else on this
-      # platform claims 443, so there's no dev-convenience reason to
-      # offset it the way 8000 offsets 80.
+      # The standard web ports. The installer refuses to start if something
+      # else already listens on them. (The dev stack serves HTTP on 8000
+      # instead, see docker-compose.dev.yaml.)
+      - "80:80"
       - "443:443"
     volumes:
       - ./nginx/templates:/etc/nginx/templates:ro

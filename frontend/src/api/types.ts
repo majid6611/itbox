@@ -151,6 +151,33 @@ export interface SettingsResponse {
   platform_version: string
   https: boolean
   alert_webhook: string
+  cert_mode: CertMode
+  cert?: CertInfo
+  lets_encrypt?: LetsEncryptStatus
+  dns_providers: DnsProvider[]
+}
+
+export type CertMode = 'local' | 'upload' | 'acme-dns' | 'acme-http'
+
+export interface CertInfo {
+  names: string[]
+  issuer: string
+  not_after: string
+}
+
+export interface LetsEncryptStatus {
+  email: string
+  challenge: 'dns' | 'http'
+  dns_provider: string
+  saved_fields: string[]
+  last_error?: string
+  last_attempt?: string
+}
+
+export interface DnsProvider {
+  id: string
+  label: string
+  fields: { key: string; label: string; optional?: boolean }[]
 }
 
 export interface ThemeResponse {

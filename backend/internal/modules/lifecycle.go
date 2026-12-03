@@ -67,6 +67,10 @@ type Manager struct {
 	themeMu sync.RWMutex
 	theme   string
 
+	// certMode says where HTTPS certificates come from (see https.go).
+	certMu   sync.RWMutex
+	certMode string
+
 	// inFlight guards against two lifecycle operations running
 	// concurrently for the same module — e.g. a double-click, or a retry
 	// firing before the first attempt's response comes back. Without
@@ -167,7 +171,10 @@ func (m *Manager) SetBaseDomain(ctx context.Context, domain string) error {
 	m.baseDomainMu.Lock()
 	m.baseDomain = domain
 	m.baseDomainMu.Unlock()
-	return nil
+	// The platform's own address follows at once (and its certificate, in
+	// HTTPS mode). Modules already installed keep the address they were
+	// installed under — see the note above.
+	return m.ApplyMainSite(ctx)
 }
 
 // Theme returns which of the two shipped color/type directions ("slate"

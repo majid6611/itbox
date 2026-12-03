@@ -30,11 +30,11 @@ table inet itbox_fw {
 
 	# Open to the internet. To open or close a port, edit these two sets
 	# and run install-firewall.sh again.
-	#   tcp: 22 ssh, 80 + 8000 web panel, 443 https, 8090 VPN control
+	#   tcp: 22 ssh, 80 web panel, 443 https, 8090 VPN control
 	#   udp: 3478 VPN relay, 10000 video calls
 	set public_tcp {
 		type inet_service
-		elements = { 22, 80, 443, 8000, 8090 }
+		elements = { 22, 80, 443, 8090 }
 	}
 	set public_udp {
 		type inet_service
