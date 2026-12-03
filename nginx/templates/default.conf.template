@@ -29,6 +29,10 @@ server {
     # match, without needing to appear before it.
     include /etc/nginx/conf.d/paths/*.conf;
 
+    # Written by the backend when HTTPS mode is on (listen 443 + certificate
+    # + redirect from plain HTTP); absent in HTTP mode.
+    include /etc/nginx/conf.d/server/*.conf;
+
     location / {
         # frontend:80 in a normal install; the dev setup points this at the
         # Vite dev server instead (see docker-compose.dev.yaml).
@@ -40,6 +44,8 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # Lets the backend mark session cookies Secure when this was HTTPS.
+        proxy_set_header X-Forwarded-Proto $scheme;
         # Module install/enable can take minutes (large image pulls on
         # first run) — matches the backend's own operation timeout.
         proxy_read_timeout 600s;

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 )
 
 type nginxReloader interface {
@@ -22,11 +23,27 @@ type Manager struct {
 	confDir       string
 	containerName string
 	docker        nginxReloader
+
+	// ca issues the HTTPS certificates; https is the platform-wide switch
+	// (Settings): when on, every module vhost and the main site are served
+	// over HTTPS and plain HTTP just redirects.
+	ca    caHolder
+	https atomic.Bool
 }
 
 func NewManager(dockerClient nginxReloader, confDir, containerName string) *Manager {
 	return &Manager{docker: dockerClient, confDir: confDir, containerName: containerName}
 }
+
+// SetCAStore says where the certificate authority is kept.
+func (m *Manager) SetCAStore(s CAStore) { m.ca.store = s }
+
+// SetHTTPS turns HTTPS mode on or off for vhosts written from now on. Call
+// ReapplyRoutes-style code afterwards for the ones already written.
+func (m *Manager) SetHTTPS(on bool) { m.https.Store(on) }
+
+// HTTPS reports whether HTTPS mode is on.
+func (m *Manager) HTTPS() bool { return m.https.Load() }
 
 // internalGatewayIP is nginx's own fixed address on the edge network (see
 // docker-compose.yaml's edge network IPAM config) — the one address the
@@ -143,8 +160,8 @@ func (m *Manager) SetRoutes(ctx context.Context, moduleID string, routes []Route
 `, internalGatewayIP, r.PrivatePort, r.Upstream)
 		}
 		normal := ""
-		if r.TLS {
-			if _, _, err := m.ensureSelfSignedCert(moduleID, r.Hostname); err != nil {
+		if r.TLS || m.HTTPS() {
+			if _, _, err := m.ensureCert(ctx, moduleID, r.Name, r.Hostname); err != nil {
 				return fmt.Errorf("ensure tls cert for %s/%s: %w", moduleID, r.Name, err)
 			}
 			// Deliberately not the paths ensureSelfSignedCert just returned
@@ -154,10 +171,14 @@ func (m *Manager) SetRoutes(ctx context.Context, moduleID string, routes []Route
 			// fixed /etc/nginx/conf.d instead (see docker-compose.yaml).
 			// This is the path the directive below actually needs to
 			// resolve inside the container that reads it.
-			certPath := fmt.Sprintf("/etc/nginx/conf.d/tls/%s/cert.pem", moduleID)
-			keyPath := fmt.Sprintf("/etc/nginx/conf.d/tls/%s/key.pem", moduleID)
+			certName := r.Name
+			if certName == "" {
+				certName = "default"
+			}
+			certPath := fmt.Sprintf("/etc/nginx/conf.d/tls/%s/%s.crt", moduleID, certName)
+			keyPath := fmt.Sprintf("/etc/nginx/conf.d/tls/%s/%s.key", moduleID, certName)
 			// Plain :80 redirects rather than proxying — a module that
-			// needs TLS (see RouteTarget.TLS) needs it for everything, not
+			// needs TLS (see RouteTarget.TLS), or any module once HTTPS mode is on, needs it for everything, not
 			// just the connections that happen to ask for it, since e.g.
 			// video-jitsi's own JS assumes every request already got the
 			// same origin's real scheme.
@@ -344,6 +365,80 @@ func (m *Manager) RemovePathRoutes(ctx context.Context, moduleID string) error {
 	}
 	if err := m.docker.ReloadNginx(ctx, m.containerName); err != nil {
 		return fmt.Errorf("reload nginx: %w", err)
+	}
+	return nil
+}
+
+// mainSiteTLSConf is the snippet included from inside the main site's server
+// block (nginx/templates/default.conf.template includes server/*.conf) when
+// HTTPS mode is on. Absent file = plain HTTP only.
+func (m *Manager) mainSiteTLSPath() string {
+	return filepath.Join(m.confDir, "server", "tls.conf")
+}
+
+// ApplyMainSite makes the platform's own address (domain) follow HTTPS mode:
+// on, it also listens on 443 with a CA-issued certificate and sends plain
+// HTTP to HTTPS; off, the snippet is removed. Reloads nginx.
+func (m *Manager) ApplyMainSite(ctx context.Context, domain string) error {
+	if err := m.ensureMainSiteTemplate(ctx); err != nil {
+		return err
+	}
+	path := m.mainSiteTLSPath()
+	if !m.HTTPS() {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove main site tls config: %w", err)
+		}
+		if err := os.RemoveAll(m.tlsDir("_main")); err != nil {
+			return fmt.Errorf("remove main site certificate: %w", err)
+		}
+	} else {
+		if _, _, err := m.ensureCert(ctx, "_main", "", domain); err != nil {
+			return fmt.Errorf("main site certificate: %w", err)
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return fmt.Errorf("create nginx server dir: %w", err)
+		}
+		conf := `    listen 443 ssl;
+    ssl_certificate /etc/nginx/conf.d/tls/_main/default.crt;
+    ssl_certificate_key /etc/nginx/conf.d/tls/_main/default.key;
+    # Plain HTTP only ever redirects to HTTPS — except the CA certificate,
+    # which a device that doesn't trust the platform yet has to be able to
+    # fetch over plain HTTP.
+    set $force_https $scheme;
+    if ($request_uri = /api/ca.crt) {
+        set $force_https keep;
+    }
+    if ($force_https = http) {
+        return 301 https://$host$request_uri;
+    }
+`
+		if err := os.WriteFile(path, []byte(conf), 0o644); err != nil {
+			return fmt.Errorf("write main site tls config: %w", err)
+		}
+	}
+	if err := m.docker.ReloadNginx(ctx, m.containerName); err != nil {
+		return fmt.Errorf("reload nginx: %w", err)
+	}
+	return nil
+}
+
+// ensureMainSiteTemplate restarts nginx once if the main site's generated
+// config predates the "include server/*.conf" line (an install upgraded from
+// before HTTPS support): nginx renders that file from its template only when
+// the container starts, so without this the 443 snippet would never load.
+func (m *Manager) ensureMainSiteTemplate(ctx context.Context) error {
+	b, err := os.ReadFile(filepath.Join(m.confDir, "default.conf"))
+	if err != nil || strings.Contains(string(b), "conf.d/server/*.conf") {
+		return nil // not there yet, or already current
+	}
+	r, ok := m.docker.(interface {
+		RestartContainer(ctx context.Context, containerName string) error
+	})
+	if !ok {
+		return nil
+	}
+	if err := r.RestartContainer(ctx, m.containerName); err != nil {
+		return fmt.Errorf("restart nginx to load its new template: %w", err)
 	}
 	return nil
 }

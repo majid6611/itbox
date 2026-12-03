@@ -116,7 +116,11 @@ func NewManager(ctx context.Context, registry *Registry, dockerClient *docker.Cl
 		return nil, fmt.Errorf("load theme: %w", err)
 	}
 
-	return &Manager{registry: registry, docker: dockerClient, proxy: proxyManager, db: db, dataDir: dataDir, baseDomain: baseDomain, theme: theme, databaseURL: databaseURL, registryClient: registryClient}, nil
+	mgr := &Manager{registry: registry, docker: dockerClient, proxy: proxyManager, db: db, dataDir: dataDir, baseDomain: baseDomain, theme: theme, databaseURL: databaseURL, registryClient: registryClient}
+	if err := mgr.initHTTPS(ctx); err != nil {
+		return nil, err
+	}
+	return mgr, nil
 }
 
 // beginOp claims exclusive access to a module for the duration of a
