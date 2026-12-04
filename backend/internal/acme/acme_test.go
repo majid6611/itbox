@@ -247,6 +247,16 @@ func TestProviderObtainsOnceAndRenewsWhenNamesGrow(t *testing.T) {
 		t.Errorf("a new name should trigger one new certificate (asked %d times)", store.results)
 	}
 
+	// A module being installed isn't served yet, so it isn't in names — but
+	// its address is being asked for, and must get covered.
+	if err := p.EnsureCert(ctx, cert, key, "new.it.prov.test"); err != nil {
+		t.Fatalf("an address asked for but not yet listed must be added to the certificate: %v", err)
+	}
+	if store.results != 3 {
+		t.Errorf("that should trigger one new certificate (asked %d times)", store.results)
+	}
+	names = append(names, "new.it.prov.test")
+
 	// The service becomes unreachable: what we have is still served for the
 	// names it covers, the failure is recorded, and nothing errors.
 	store.cfg.DirectoryURL = "https://localhost:1/dir"

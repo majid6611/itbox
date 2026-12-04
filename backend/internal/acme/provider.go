@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -56,8 +57,8 @@ func (p *Provider) EnsureCert(ctx context.Context, certPath, keyPath, hostname s
 	if err != nil {
 		return fmt.Errorf("load certificate: %w", err)
 	}
-	if !p.good(ctx, certPEM) {
-		newCert, newKey, obtainErr := p.obtain(ctx)
+	if !p.good(ctx, certPEM, hostname) {
+		newCert, newKey, obtainErr := p.obtain(ctx, hostname)
 		switch {
 		case obtainErr == nil:
 			certPEM, keyPEM = newCert, newKey
@@ -83,14 +84,27 @@ func (p *Provider) Renew(ctx context.Context) error {
 	return err
 }
 
+// names are the served addresses plus the ones being asked for right now: a
+// module being installed isn't "running" yet, but its address needs a
+// certificate before it can start.
+func (p *Provider) names(ctx context.Context, extra ...string) []string {
+	names := slices.Clone(p.Names(ctx))
+	for _, e := range extra {
+		if e != "" && !slices.Contains(names, e) {
+			names = append(names, e)
+		}
+	}
+	return names
+}
+
 // good reports whether the stored certificate covers every name that is
 // served and isn't due for renewal.
-func (p *Provider) good(ctx context.Context, certPEM []byte) bool {
+func (p *Provider) good(ctx context.Context, certPEM []byte, hostname string) bool {
 	leaf := leafOf(certPEM)
 	if leaf == nil || dueForRenewal(leaf) {
 		return false
 	}
-	for _, n := range p.Names(ctx) {
+	for _, n := range p.names(ctx, hostname) {
 		if leaf.VerifyHostname(n) != nil {
 			return false
 		}
@@ -100,7 +114,7 @@ func (p *Provider) good(ctx context.Context, certPEM []byte) bool {
 
 // obtain asks the ACME service for a certificate for every served name, saves
 // it, and records the outcome. Callers hold p.mu.
-func (p *Provider) obtain(ctx context.Context) (certPEM, keyPEM []byte, err error) {
+func (p *Provider) obtain(ctx context.Context, extra ...string) (certPEM, keyPEM []byte, err error) {
 	defer func() {
 		if err != nil {
 			p.Store.RecordResult(ctx, err.Error())
@@ -124,7 +138,7 @@ func (p *Provider) obtain(ctx context.Context) (certPEM, keyPEM []byte, err erro
 			return nil, nil, err
 		}
 	}
-	certPEM, keyPEM, err = Obtain(ctx, account, cfg, sortedCopy(p.Names(ctx)))
+	certPEM, keyPEM, err = Obtain(ctx, account, cfg, sortedCopy(p.names(ctx, extra...)))
 	if err != nil {
 		return nil, nil, err
 	}
