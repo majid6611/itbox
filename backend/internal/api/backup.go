@@ -167,6 +167,24 @@ var backupKeepTables = []string{"backup_runs", "backup_runs_id_seq", "backup_con
 // module can't silently stop the rest being protected. The attempt is
 // recorded in backup_runs regardless of outcome so the panel can show real
 // history, not just "it's running."
+// destinationReachable fails within seconds, with a plain message, when the
+// backup storage can't be reached (its module stopped, wrong address, no
+// network). Without it rclone keeps retrying for a very long time, the run
+// stays "running" and every later run is refused.
+func (s *Server) destinationReachable(ctx context.Context, env map[string]string, root string) error {
+	i := strings.Index(root, ":")
+	if i < 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+	defer cancel()
+	if _, err := s.Docker.Rclone(ctx, webdavBackupNetwork, env, "lsd", root[:i+1],
+		"--contimeout", "10s", "--timeout", "20s", "--retries", "1", "--low-level-retries", "1"); err != nil {
+		return fmt.Errorf("can't reach the backup storage — is its module running, and are the address and keys right? (%v)", err)
+	}
+	return nil
+}
+
 func (s *Server) runBackup(ctx context.Context) {
 	finish, ok := s.startRun(ctx, "backup")
 	if !ok {
@@ -175,6 +193,10 @@ func (s *Server) runBackup(ctx context.Context) {
 
 	env, root, err := s.rcloneRemote(ctx)
 	if err != nil {
+		finish("error", err)
+		return
+	}
+	if err := s.destinationReachable(ctx, env, root); err != nil {
 		finish("error", err)
 		return
 	}
@@ -235,6 +257,10 @@ func (s *Server) runRestore(ctx context.Context) {
 		finish("error", err)
 		return
 	}
+	if err := s.destinationReachable(ctx, env, root); err != nil {
+		finish("error", err)
+		return
+	}
 
 	// --update: a file that was edited since the backup stays as it is. The
 	// point of restoring files is to get back what was lost, not to put
@@ -264,6 +290,10 @@ func (s *Server) runRestorePlatform(ctx context.Context) {
 
 	env, root, err := s.rcloneRemote(ctx)
 	if err != nil {
+		finish("error", err)
+		return
+	}
+	if err := s.destinationReachable(ctx, env, root); err != nil {
 		finish("error", err)
 		return
 	}
