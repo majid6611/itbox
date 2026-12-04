@@ -7,6 +7,7 @@
 #
 # Usage: scripts/test-voip.sh [base-url] [admin-email] [admin-password]
 #   defaults: http://localhost, ADMIN_EMAIL / ADMIN_PASSWORD from .env
+# SKIP_BUILD=1 uses an itbox-voip-test image that is already loaded.
 # Takes about a minute. The PBX needs UDP 5060 and 20000-20999 reachable from
 # this machine (so run it on the server, or on a machine on the same network).
 set -uo pipefail
@@ -33,7 +34,8 @@ PBX=$(curl -s -b "$JAR" "$BASE/api/voip/extensions" | python3 -c 'import sys,jso
 sleep 3   # let the PBX load the new extensions
 
 T0=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-docker build -q -t itbox-voip-test scripts/voip-test >/dev/null || exit 1
+# SKIP_BUILD=1: use the already-loaded image (a small server shouldn't build it).
+[ -n "${SKIP_BUILD:-}" ] || docker build -q -t itbox-voip-test scripts/voip-test >/dev/null || exit 1
 docker run --rm --network host -e PBX="$PBX" -e EXT_A=$A -e EXT_B=$B -e PW_A="$PW_A" -e PW_B="$PW_B" itbox-voip-test
 rc=$?
 
