@@ -62,6 +62,14 @@ services:
         collection: .*
         permissions: RWrw
 
+        # Calendar apps that are only given the server address start at its
+        # root to find the signed-in user's calendars. Read-only, and Radicale
+        # only lists what the user is allowed to see (their own and company).
+        [root]
+        user: .+
+        collection:
+        permissions: R
+
         [own-principal]
         user: .+
         collection: {user}
