@@ -82,6 +82,8 @@ type ListModulesOutput struct {
 		Statuses []modules.Status              `json:"statuses"`
 		Links    map[string][]ModuleLink       `json:"links"`
 		Updates  map[string]modules.UpdateInfo `json:"updates"`
+		// Fit says, per module, whether this server has room for it now.
+		Fit map[string]modules.Fit `json:"fit"`
 	}
 }
 
@@ -146,6 +148,12 @@ func registerModules(api huma.API, s *Server) {
 		out.Body.Statuses = statuses
 		out.Body.Updates = s.Modules.UpdatesSnapshot()
 		out.Body.Links = make(map[string][]ModuleLink)
+		out.Body.Fit = make(map[string]modules.Fit)
+		for _, man := range out.Body.Catalog {
+			if man.Available {
+				out.Body.Fit[man.ID] = modules.CheckFit(man)
+			}
+		}
 		for _, man := range out.Body.Catalog {
 			for _, r := range man.Routes {
 				out.Body.Links[man.ID] = append(out.Body.Links[man.ID], ModuleLink{

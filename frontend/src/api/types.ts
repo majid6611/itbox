@@ -64,11 +64,19 @@ export interface ModuleUpdate {
   message?: string
 }
 
+// Whether this server has room for a module right now.
+export interface ModuleFit {
+  needs_mb: number
+  level: 'ok' | 'warn' | 'block'
+  message?: string
+}
+
 export interface ModulesResponse {
   catalog: Manifest[]
   statuses: ModuleStatus[]
   links: Record<string, ModuleLink[]>
   updates: Record<string, ModuleUpdate>
+  fit: Record<string, ModuleFit>
 }
 
 export interface CheckUpdatesResponse {

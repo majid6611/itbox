@@ -155,7 +155,10 @@ async function applyModuleUpdate(id: string) {
           <p v-if="statusFor(m.id) === 'error'" class="error-message">
             Install failed: {{ modules.statuses[m.id]?.error_message }}
           </p>
-          <button :class="{ secondary: !m.available }" :disabled="!m.available" @click="openInstallForm(m)">
+          <p v-if="modules.fit[m.id]?.level === 'block'" class="error-message">{{ modules.fit[m.id].message }}</p>
+          <p v-else-if="modules.fit[m.id]?.level === 'warn'" class="hint">{{ modules.fit[m.id].message }}</p>
+          <p v-else-if="m.available && modules.fit[m.id]?.needs_mb" class="hint">Needs about {{ modules.fit[m.id].needs_mb }} MB of memory.</p>
+          <button :class="{ secondary: !m.available }" :disabled="!m.available || modules.fit[m.id]?.level === 'block'" @click="openInstallForm(m)">
             {{ !m.available ? 'Coming soon' : statusFor(m.id) === 'error' ? 'Retry install' : 'Install' }}
           </button>
 

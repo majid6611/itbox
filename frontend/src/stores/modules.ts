@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import type {
   CheckUpdatesResponse,
   Manifest,
+  ModuleFit,
   ModuleLink,
   ModuleStatus,
   ModulesResponse,
@@ -19,6 +20,7 @@ export const useModulesStore = defineStore('modules', {
     statuses: {} as Record<string, ModuleStatus>,
     links: {} as Record<string, ModuleLink[]>,
     updates: {} as Record<string, ModuleUpdate>,
+    fit: {} as Record<string, ModuleFit>,
     loading: false,
     checkingUpdates: false,
     updateCheckError: '',
@@ -32,6 +34,7 @@ export const useModulesStore = defineStore('modules', {
         this.statuses = Object.fromEntries(res.statuses.map((s) => [s.module_id, s]))
         this.links = res.links
         this.updates = res.updates
+        this.fit = res.fit ?? {}
       } finally {
         this.loading = false
       }

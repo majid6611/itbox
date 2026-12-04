@@ -445,6 +445,16 @@ func (m *Manager) Install(ctx context.Context, moduleID string, config map[strin
 		}
 	}
 
+	// A first install must fit the server. A module that is already
+	// installed (an update, a retry) already counts in what is used.
+	var already int
+	_ = m.db.QueryRow(ctx, `SELECT count(*) FROM installed_modules WHERE module_id = $1 AND status = 'running'`, moduleID).Scan(&already)
+	if already == 0 {
+		if fit := CheckFit(manifest); fit.Level == FitBlock {
+			return errors.New(fit.Message)
+		}
+	}
+
 	done, err := m.beginOp(moduleID)
 	if err != nil {
 		return err

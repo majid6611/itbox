@@ -27,6 +27,22 @@ else
 fi
 echo
 
+# --- Swap on small servers -----------------------------------------------------
+# A server with little memory and no swap freezes when it runs out instead of
+# just slowing down. 1 GB of swap on disk is cheap insurance; skipped when
+# there is already swap, plenty of memory, or no permission to add it.
+mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 99999)
+if [ "$mem_mb" -lt 3000 ] && [ "$(awk '/SwapTotal/ {print $2}' /proc/meminfo)" = "0" ] && [ ! -e /swapfile ]; then
+  SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+  echo "This server has little memory and no swap — adding a 1 GB swap file..."
+  if $SUDO sh -c 'fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo "/swapfile none swap sw 0 0" >> /etc/fstab' 2>/dev/null; then
+    echo "Swap added."
+  else
+    echo "Couldn't add swap (not essential) — continuing."
+  fi
+  echo
+fi
+
 # --- 2. Configuration --------------------------------------------------------
 if [ -f "$REPO_ROOT/.env" ]; then
   read -r -p ".env already exists — keep it and just (re)start? [Y/n] " keep_env
