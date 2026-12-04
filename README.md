@@ -273,6 +273,14 @@ It lives on the `asterisk_sounds` volume, which is part of the platform
 backup. Menu keys and settings are stored in `voip_ivr_options` and
 `voip_settings`; `pbx.Render` turns them into the `[itp-ivr]` dialplan.
 
+## Testing with real phones
+
+`scripts/test-voip.sh [url] [admin-email] [admin-password]` registers two
+softphones (baresip, in a container), calls between them, checks audio flows
+both ways, that a wrong password is refused and that an unanswered call lands
+in voicemail, then removes its test extensions. About a minute; run it on the
+server or on a machine on the same network as the phone system.
+
 ## HTTPS
 
 Off by default (plain HTTP works on a trusted office network). Switch it with
