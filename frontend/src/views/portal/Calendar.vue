@@ -91,8 +91,12 @@ const fcEvents = computed<FCEventInput[]>(() =>
   calendar.events.map((e) => ({
     id: `${e.calendar}:${e.uid}`,
     title: e.title,
-    start: e.start,
-    end: e.end,
+    // An all-day event is a calendar date. The server sends it as
+    // midnight UTC ("2026-12-04T00:00:00Z"); handed over like that,
+    // FullCalendar converts it to the browser's timezone and anyone west
+    // of UTC sees it on the day before. Date-only strings have no zone.
+    start: e.all_day ? e.start.slice(0, 10) : e.start,
+    end: e.all_day ? e.end.slice(0, 10) : e.end,
     allDay: e.all_day,
     backgroundColor: colorFor(e.calendar, e.created_by),
     borderColor: colorFor(e.calendar, e.created_by),
