@@ -281,7 +281,11 @@ async function applyDragChange(arg: EventDropArg | EventResizeDoneArg, confirmMe
   const kind = arg.event.extendedProps.calendar as CalendarKind
   const uid = arg.event.extendedProps.uid as string
   const start = arg.event.start ?? new Date()
-  const end = arg.event.end ?? start
+  // Dropping an all-day event onto a time slot gives it a start but no end
+  // (the calendar only draws it as one hour long); saving start == end is
+  // refused by the server, which put the event back as all-day. Give it
+  // the one hour it's shown with.
+  const end = arg.event.end ?? (arg.event.allDay ? start : new Date(start.getTime() + 60 * 60 * 1000))
   // Same floating-date handling as toISO: dragging an all-day event to a
   // new day still just picks a calendar date, not a real moment, so this
   // has to avoid toISOString()'s real timezone conversion the same way.
