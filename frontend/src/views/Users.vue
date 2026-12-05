@@ -35,6 +35,7 @@ async function submitCreate() {
   try {
     const password = await users.create({ ...form })
     revealed.value = { username: form.username, password }
+    await groups.fetchAll()
     form.username = ''
     form.email = ''
     form.name = ''
@@ -67,6 +68,7 @@ async function changeGroup(username: string, group: string) {
   busy[username] = true
   try {
     await users.changeGroup(username, group)
+    await groups.fetchAll() // the Groups table lists members too
   } finally {
     busy[username] = false
   }
@@ -86,6 +88,7 @@ async function remove(username: string) {
   busy[username] = true
   try {
     await users.remove(username)
+    await groups.fetchAll() // the removed user must leave their group's member list
   } finally {
     busy[username] = false
   }
@@ -234,6 +237,7 @@ async function removeGroup(name: string, memberCount: number) {
                 {{ (u.last_login || !u.signed_in ? timeAgo(u.last_login) : 'earlier (before tracking began)') }}
               </td>
               <td class="row-actions">
+                <span v-if="busy[u.username]" class="hint">Working…</span>
                 <button class="secondary" :disabled="busy[u.username]" @click="startEdit(u)">Edit</button>
                 <button class="secondary" :disabled="busy[u.username]" @click="resetPassword(u.username)">Reset password</button>
                 <button v-if="u.disabled" :disabled="busy[u.username]" @click="enable(u.username)">Enable</button>
