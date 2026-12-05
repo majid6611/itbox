@@ -18,10 +18,11 @@ import (
 // keep up to date. Containers rarely use their whole ceiling, so a module is
 // only refused when the free memory is under half of it; between half and the
 // whole ceiling it is allowed with a warning. Images need disk too, so a
-// fixed amount of free disk is required.
+// module's own disk figure (plus some headroom) must be free.
 const (
-	minFreeDisk = 1 << 30 // 1 GB for the images and the module's data
-	mb          = 1 << 20
+	defaultDiskMB = 1024     // what a module's images and data take, unless it says otherwise
+	diskHeadroom  = 512 * mb // kept free on top, so the disk isn't left full
+	mb            = 1 << 20
 )
 
 // Fit levels.
@@ -129,11 +130,11 @@ func humanMB(b int64) string {
 }
 
 // judge decides from the numbers; separate from the readers so it can be tested.
-func judge(name string, needs, availMem, freeDsk int64, haveMem, haveDisk bool) Fit {
+func judge(name string, needs, needsDisk, availMem, freeDsk int64, haveMem, haveDisk bool) Fit {
 	f := Fit{NeedsMB: int(needs / mb), Level: FitOK}
-	if haveDisk && freeDsk < minFreeDisk {
+	if haveDisk && freeDsk < needsDisk+diskHeadroom {
 		f.Level = FitBlock
-		f.Message = fmt.Sprintf("%s needs about %s of free disk space to install; this server has %s free.", name, humanMB(minFreeDisk), humanMB(freeDsk))
+		f.Message = fmt.Sprintf("%s needs about %s of free disk space to install; this server has %s free.", name, humanMB(needsDisk+diskHeadroom), humanMB(freeDsk))
 		return f
 	}
 	if !haveMem || needs == 0 {
@@ -154,5 +155,9 @@ func judge(name string, needs, availMem, freeDsk int64, haveMem, haveDisk bool) 
 func CheckFit(m *Manifest) Fit {
 	mem, haveMem := availableMemory()
 	disk, haveDisk := freeDisk()
-	return judge(m.Name, moduleMemory(m), mem, disk, haveMem, haveDisk)
+	needsDisk := int64(m.NeedsDiskMB) * mb
+	if needsDisk == 0 {
+		needsDisk = defaultDiskMB * mb
+	}
+	return judge(m.Name, moduleMemory(m), needsDisk, mem, disk, haveMem, haveDisk)
 }

@@ -40,14 +40,15 @@ func TestJudge(t *testing.T) {
 		{"tight", 512 * mb, 400 * mb, 5 * gb, FitWarn, "may get slow"},
 		{"too little", 2 * gb, 500 * mb, 5 * gb, FitBlock, "only 500 MB free"},
 		{"no disk", 256 * mb, 2 * gb, 200 * mb, FitBlock, "free disk"},
+		{"disk for the module but not the headroom", 256 * mb, 2 * gb, 1200 * mb, FitBlock, "1.5 GB"},
 	}
 	for _, c := range cases {
-		f := judge("Mod", c.needs, c.mem, c.disk, true, true)
+		f := judge("Mod", c.needs, 1024*mb, c.mem, c.disk, true, true)
 		if f.Level != c.level || !strings.Contains(f.Message, c.text) {
 			t.Errorf("%s: got %+v", c.name, f)
 		}
 	}
-	if f := judge("Mod", 2<<30, 0, 0, false, false); f.Level != FitOK {
+	if f := judge("Mod", 2<<30, 1024*mb, 0, 0, false, false); f.Level != FitOK {
 		t.Errorf("when the server can't be read, don't block: %+v", f)
 	}
 }

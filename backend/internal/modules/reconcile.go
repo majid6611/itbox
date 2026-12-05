@@ -7,6 +7,27 @@ import (
 	"it-platform/backend/internal/syslog"
 )
 
+// FailInterruptedInstalls marks every module still recorded as "installing"
+// as failed. An install only runs inside this process, so at start-up none is
+// really in progress: the platform was restarted (or the server rebooted, or
+// ran out of disk or memory) while it was working, and nothing would ever
+// move the module off "installing". As an error it shows a reason and the
+// Retry button. Run once at start-up, before anything new can begin.
+func (m *Manager) FailInterruptedInstalls(ctx context.Context) {
+	tag, err := m.db.Exec(ctx, `
+		UPDATE installed_modules
+		SET status = 'error', updated_at = now(),
+		    error_message = 'The install was interrupted — the platform or the server restarted while it was running. Check the server has enough free disk space and memory, then try again.'
+		WHERE status = 'installing'`)
+	if err != nil {
+		syslog.Error("platform", "Couldn't check for interrupted installs: %v", err)
+		return
+	}
+	if n := tag.RowsAffected(); n > 0 {
+		syslog.Warn("platform", "%d module install(s) were interrupted by a restart and are marked as failed — retry them from the Module Store", n)
+	}
+}
+
 // ReconcileRunning brings back every module that is switched on (saved status
 // "running") but whose containers aren't up — after a server reboot, a Docker
 // restart, or a stray `docker stop`. Docker's own restart policy covers a

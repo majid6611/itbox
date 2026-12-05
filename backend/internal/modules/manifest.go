@@ -58,6 +58,11 @@ type Manifest struct {
 	Routes           []Route          `yaml:"routes" json:"routes,omitempty"`
 	PathRoutes       []PathRoute      `yaml:"path_routes,omitempty" json:"path_routes,omitempty"`
 
+	// NeedsDiskMB is roughly the disk the module's images and data take once
+	// installed, for the free-space check before installing (default 1024).
+	// Leave it out unless the images are unusually big.
+	NeedsDiskMB int `yaml:"needs_disk_mb,omitempty" json:"-"`
+
 	// NeedsDatabase gets the module DATABASE_URL at install time (the
 	// platform's own shared Postgres) — see Manager.databaseURL's doc
 	// comment for why this exists at all despite modules normally being

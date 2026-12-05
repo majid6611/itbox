@@ -91,6 +91,8 @@ func main() {
 			apply()
 		}
 	}()
+	// No install can still be running in a freshly started process.
+	moduleManager.FailInterruptedInstalls(ctx)
 	// Bring back any module that should be running but isn't (after a reboot
 	// or a hand-stop). Off in the dev stack, where a laptop shouldn't start
 	// every module on each backend restart.

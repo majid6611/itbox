@@ -47,3 +47,5 @@ config_schema:
     type: secret
     hidden: true
 soft_dependencies: []
+
+needs_disk_mb: 1536
