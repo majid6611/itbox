@@ -56,6 +56,7 @@ const form = reactive({
   allDay: false,
   attendees: [] as string[],
   videoCallURL: '',
+  repeat: '' as '' | 'daily' | 'weekly' | 'monthly' | 'custom',
 })
 
 // Same unguessable-room-id approach as Chat's own "Start call" — a fresh
@@ -89,7 +90,8 @@ function colorFor(kind: CalendarKind, createdBy?: string) {
 
 const fcEvents = computed<FCEventInput[]>(() =>
   calendar.events.map((e) => ({
-    id: `${e.calendar}:${e.uid}`,
+    // A repeating event is one stored event listed once per date; each date needs its own id.
+    id: e.repeat ? `${e.calendar}:${e.uid}:${e.start}` : `${e.calendar}:${e.uid}`,
     title: e.title,
     // An all-day event is a calendar date. The server sends it as
     // midnight UTC ("2026-12-04T00:00:00Z"); handed over like that,
@@ -101,11 +103,15 @@ const fcEvents = computed<FCEventInput[]>(() =>
     backgroundColor: colorFor(e.calendar, e.created_by),
     borderColor: colorFor(e.calendar, e.created_by),
     // Not draggable or resizable when it isn't yours to change.
-    editable: !e.created_by || e.created_by === portal.username,
+    // (A repeating event is changed through its form, as a whole — dragging one date would move the lot.)
+    editable: !e.repeat && (!e.created_by || e.created_by === portal.username),
     extendedProps: {
       createdBy: e.created_by ?? '',
       calendar: e.calendar,
       uid: e.uid,
+      repeat: e.repeat ?? '',
+      seriesStart: e.series_start ?? '',
+      seriesEnd: e.series_end ?? '',
       description: e.description,
       attendees: e.attendees ?? [],
       videoCallURL: e.video_call_url ?? '',
@@ -145,6 +151,7 @@ function resetForm(kind: CalendarKind, start: Date, end: Date, allDay: boolean) 
   form.title = ''
   form.description = ''
   form.allDay = allDay
+  form.repeat = ''
   form.start = allDay ? toDateLocal(start) : toDateTimeLocal(start)
   form.end = allDay ? toDateLocal(end) : toDateTimeLocal(end)
   form.attendees = []
@@ -198,12 +205,22 @@ function handleEventClick(arg: EventClickArg) {
   editingCalendar.value = kind
   editingOrganizer.value = (arg.event.extendedProps.createdBy as string) ?? ''
   error.value = ''
-  const start = arg.event.start ?? new Date()
+  let start = arg.event.start ?? new Date()
   // Same exclusive-end correction as handleSelect — a stored all-day
   // event's end date is one day past the last real day of the event.
-  const rawEnd = arg.event.end ?? start
+  let rawEnd = arg.event.end ?? start
+  // A repeating event is edited as a whole, so the form shows the series'
+  // own first start and end, not the date that was clicked.
+  const repeat = (arg.event.extendedProps.repeat as string) ?? ''
+  const seriesStart = (arg.event.extendedProps.seriesStart as string) ?? ''
+  const seriesEnd = (arg.event.extendedProps.seriesEnd as string) ?? ''
+  if (repeat && seriesStart && seriesEnd) {
+    start = arg.event.allDay ? fromDateLocal(seriesStart.slice(0, 10)) : new Date(seriesStart)
+    rawEnd = arg.event.allDay ? fromDateLocal(seriesEnd.slice(0, 10)) : new Date(seriesEnd)
+  }
   const end = arg.event.allDay ? addDays(rawEnd, -1) : rawEnd
   resetForm(kind, start, end, arg.event.allDay)
+  form.repeat = repeat as typeof form.repeat
   form.title = arg.event.title
   form.description = (arg.event.extendedProps.description as string) ?? ''
   form.attendees = [...((arg.event.extendedProps.attendees as string[]) ?? [])]
@@ -252,6 +269,7 @@ async function submitForm() {
       all_day: form.allDay,
       attendees: form.attendees,
       video_call_url: form.videoCallURL,
+      repeat: form.repeat,
     }
     if (editingUID.value) {
       await calendar.updateEvent(editingCalendar.value, editingUID.value, input)
@@ -317,7 +335,11 @@ function handleEventResize(arg: EventResizeDoneArg) {
 
 async function deleteEvent() {
   if (!editingUID.value) return
-  const prompt = isInvitation.value ? `Remove "${form.title}" from your calendar?` : `Delete "${form.title}"?`
+  const prompt = isInvitation.value
+    ? `Remove "${form.title}" from your calendar?`
+    : form.repeat
+      ? `Delete "${form.title}" and every date it repeats on?`
+      : `Delete "${form.title}"?`
   if (!confirm(prompt)) return
   saving.value = true
   try {
@@ -464,6 +486,17 @@ function toggleAttendee(username: string) {
             End
             <input v-model="form.end" :type="form.allDay ? 'date' : 'datetime-local'" required />
           </label>
+          <label>
+            Repeat
+            <select v-model="form.repeat">
+              <option value="">Does not repeat</option>
+              <option value="daily">Every day</option>
+              <option value="weekly">Every week</option>
+              <option value="monthly">Every month</option>
+              <option v-if="form.repeat === 'custom'" value="custom">Custom (set in another calendar app — kept as it is)</option>
+            </select>
+          </label>
+          <p v-if="form.repeat && editingUID" class="hint">Changes apply to every date of this repeating event.</p>
           <div v-if="calendar.directoryUsers.length" class="attendees-field">
             <span class="attendees-label">Attendees</span>
             <div class="attendees-list">

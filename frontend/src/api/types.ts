@@ -320,6 +320,11 @@ export interface CalendarEvent {
   created_by?: string
   attendees?: string[]
   video_call_url?: string
+  // '' / undefined = once; custom = set up in another calendar app.
+  repeat?: '' | 'daily' | 'weekly' | 'monthly' | 'custom'
+  // For one occurrence of a repeating event: the whole series' own start/end.
+  series_start?: string
+  series_end?: string
 }
 
 export interface DirectoryUser {

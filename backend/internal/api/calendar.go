@@ -133,6 +133,11 @@ func cleanEventBody(b *CalendarEventBody) error {
 	if !validVideoCallURL(b.VideoCallURL) {
 		return huma.Error400BadRequest("video call link must be a plain http(s) URL")
 	}
+	switch b.Repeat {
+	case "", "daily", "weekly", "monthly", "custom":
+	default:
+		return huma.Error400BadRequest(`repeat must be "daily", "weekly" or "monthly", or left out`)
+	}
 	if !b.AllDay && !b.End.After(b.Start) {
 		return huma.Error400BadRequest("the event has to end after it starts")
 	}
@@ -271,6 +276,25 @@ func (s *Server) removeInvitations(ctx context.Context, baseURL, password, uid, 
 	}
 }
 
+// newRepeat is the repeat for a brand-new event: "custom" only means
+// "keep what another app set up", and there is nothing to keep yet.
+func newRepeat(r string) string {
+	if r == "custom" {
+		return ""
+	}
+	return r
+}
+
+// keptRepeat is the repeat to save when editing an event: what the form
+// chose, except that a custom repeat (set up in another calendar app) can
+// only be kept or replaced, never half-edited.
+func keptRepeat(chosen string, existing *caldavclient.Event) string {
+	if chosen == "custom" && (existing == nil || existing.Repeat != "custom") {
+		return ""
+	}
+	return chosen
+}
+
 func calendarPathFor(kind, username string) (path string, ok bool) {
 	switch kind {
 	case "company":
@@ -293,6 +317,13 @@ type CalendarEventOut struct {
 	CreatedBy    string    `json:"created_by,omitempty"`
 	Attendees    []string  `json:"attendees,omitempty"`
 	VideoCallURL string    `json:"video_call_url,omitempty"`
+	// Repeat is "" (once), "daily", "weekly", "monthly", or "custom" (set up
+	// in another calendar app). A repeating event is listed once per
+	// occurrence; SeriesStart/SeriesEnd are the whole series' own start and
+	// end, which is what editing it has to show and save.
+	Repeat      string     `json:"repeat,omitempty"`
+	SeriesStart *time.Time `json:"series_start,omitempty"`
+	SeriesEnd   *time.Time `json:"series_end,omitempty"`
 }
 
 type ListCalendarEventsInput struct {
@@ -317,6 +348,7 @@ type CalendarEventBody struct {
 	AllDay       bool      `json:"all_day"`
 	Attendees    []string  `json:"attendees,omitempty"`
 	VideoCallURL string    `json:"video_call_url,omitempty"`
+	Repeat       string    `json:"repeat,omitempty" doc:"empty (once), daily, weekly, monthly — or custom to keep a repeat set up elsewhere"`
 }
 
 type CreateCalendarEventInput struct {
@@ -432,11 +464,16 @@ func registerCalendar(api huma.API, s *Server) {
 				if !validVideoCallURL(videoCallURL) {
 					videoCallURL = ""
 				}
-				out.Body.Events = append(out.Body.Events, CalendarEventOut{
+				row := CalendarEventOut{
 					UID: ev.UID, Calendar: kind, Title: ev.Title, Description: ev.Description,
 					Start: ev.Start, End: ev.End, AllDay: ev.AllDay, CreatedBy: ev.CreatedBy,
-					Attendees: ev.Attendees, VideoCallURL: videoCallURL,
-				})
+					Attendees: ev.Attendees, VideoCallURL: videoCallURL, Repeat: ev.Repeat,
+				}
+				if ev.Repeat != "" {
+					ss, se := ev.SeriesStart, ev.SeriesEnd
+					row.SeriesStart, row.SeriesEnd = &ss, &se
+				}
+				out.Body.Events = append(out.Body.Events, row)
 			}
 		}
 		return out, nil
@@ -470,7 +507,7 @@ func registerCalendar(api huma.API, s *Server) {
 		ev := caldavclient.Event{
 			UID: uid, Title: in.Body.Title, Description: in.Body.Description,
 			Start: in.Body.Start, End: in.Body.End, AllDay: in.Body.AllDay, CreatedBy: username,
-			Attendees: in.Body.Attendees, VideoCallURL: in.Body.VideoCallURL,
+			Attendees: in.Body.Attendees, VideoCallURL: in.Body.VideoCallURL, Repeat: newRepeat(in.Body.Repeat),
 		}
 		if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
 			return nil, internalError("create event", err)
@@ -523,6 +560,7 @@ func registerCalendar(api huma.API, s *Server) {
 			UID: in.UID, Title: in.Body.Title, Description: in.Body.Description,
 			Start: in.Body.Start, End: in.Body.End, AllDay: in.Body.AllDay, CreatedBy: createdBy,
 			Attendees: in.Body.Attendees, VideoCallURL: in.Body.VideoCallURL,
+			Repeat: keptRepeat(in.Body.Repeat, existing), Recurrence: existing.Recurrence,
 		}
 		if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
 			return nil, internalError("update event", err)

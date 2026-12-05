@@ -17,6 +17,7 @@ export interface EventInput {
   all_day: boolean
   attendees: string[]
   video_call_url: string
+  repeat?: string
 }
 
 export const useCalendarStore = defineStore('calendar', {

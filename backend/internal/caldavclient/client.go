@@ -24,6 +24,7 @@ import (
 	"github.com/emersion/go-ical"
 	"github.com/emersion/go-webdav"
 	"github.com/emersion/go-webdav/caldav"
+	"github.com/teambition/rrule-go"
 )
 
 // propCreatedBy is a custom iCalendar X-property (the standard extension
@@ -54,6 +55,105 @@ type Event struct {
 	// a event's URL as a tappable link, so this needs no custom encoding
 	// either.
 	VideoCallURL string
+
+	// Repeat is how often the event repeats: "" (once), "daily", "weekly" or
+	// "monthly" — the simple repeats this platform's own form offers — or
+	// "custom" for a repeat another calendar app set up (every other
+	// Tuesday, ten times, ...). Custom ones are shown on every date and
+	// kept as they are when the portal re-saves the event, but not edited
+	// here.
+	Repeat string
+	// Recurrence holds the repeat rule and the dates removed from it
+	// (RRULE / EXDATE / RDATE) exactly as stored, so saving a custom series
+	// again doesn't lose them.
+	Recurrence []ical.Prop
+	// SeriesStart and SeriesEnd are, for one occurrence of a repeating event
+	// when listed, the start and end of the whole series (its first
+	// occurrence) — what an edit form has to show and save.
+	SeriesStart, SeriesEnd time.Time
+}
+
+// simpleRepeats are the repeats the portal offers; the value is the RRULE.
+var simpleRepeats = map[string]string{"daily": "FREQ=DAILY", "weekly": "FREQ=WEEKLY", "monthly": "FREQ=MONTHLY"}
+
+// repeatName says which repeat an RRULE is: one of ours, or "custom".
+func repeatName(rule string) string {
+	rule = strings.ToUpper(strings.TrimSpace(rule))
+	for name, r := range simpleRepeats {
+		if rule == r {
+			return name
+		}
+	}
+	return "custom"
+}
+
+// recurrenceProps picks the repeat-related properties out of a VEVENT.
+func recurrenceProps(c *ical.Component) (props []ical.Prop, repeat string) {
+	for _, name := range []string{ical.PropRecurrenceRule, ical.PropExceptionDates, ical.PropRecurrenceDates} {
+		for _, p := range c.Props.Values(name) {
+			props = append(props, p)
+		}
+	}
+	if r := c.Props.Get(ical.PropRecurrenceRule); r != nil {
+		repeat = repeatName(r.Value)
+	}
+	return props, repeat
+}
+
+// parseICalTime reads a date or date-time value (as used in EXDATE).
+func parseICalTime(v string) (time.Time, bool) {
+	v = strings.TrimSpace(v)
+	for _, layout := range []string{"20060102T150405Z", "20060102T150405", "20060102"} {
+		if t, err := time.ParseInLocation(layout, v, time.UTC); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// occurrences lists when a repeating event happens inside [from, to): its
+// own start repeated by the rule, minus the dates taken out of it. Each
+// result is the start of one occurrence.
+func occurrences(start time.Time, dur time.Duration, props []ical.Prop, from, to time.Time) []time.Time {
+	set := &rrule.Set{}
+	for _, p := range props {
+		switch p.Name {
+		case ical.PropRecurrenceRule:
+			opt, err := rrule.StrToROption(p.Value)
+			if err != nil {
+				return []time.Time{start} // a rule we can't read: show it once
+			}
+			opt.Dtstart = start
+			r, err := rrule.NewRRule(*opt)
+			if err != nil {
+				return []time.Time{start}
+			}
+			set.RRule(r)
+		case ical.PropExceptionDates:
+			for _, v := range strings.Split(p.Value, ",") {
+				if t, ok := parseICalTime(v); ok {
+					set.ExDate(t)
+				}
+			}
+		case ical.PropRecurrenceDates:
+			for _, v := range strings.Split(p.Value, ",") {
+				if t, ok := parseICalTime(v); ok {
+					set.RDate(t)
+				}
+			}
+		}
+	}
+	set.DTStart(start)
+	var out []time.Time
+	for _, t := range set.Between(from.Add(-dur), to, true) {
+		if !t.Before(to) {
+			continue // the window is up to but not including its end
+		}
+		if t.Add(dur).After(from) || dur == 0 && !t.Before(from) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func newHTTPClient(username, password string) *http.Client {
@@ -150,7 +250,7 @@ func ListEvents(ctx context.Context, baseURL, authUser, authPass, calendarPath s
 			Name: "VCALENDAR",
 			Comps: []caldav.CalendarCompRequest{{
 				Name:  "VEVENT",
-				Props: []string{"UID", "SUMMARY", "DESCRIPTION", "DTSTART", "DTEND", propCreatedBy, "ATTENDEE", "URL"},
+				Props: []string{"UID", "SUMMARY", "DESCRIPTION", "DTSTART", "DTEND", propCreatedBy, "ATTENDEE", "URL", "RRULE", "EXDATE", "RDATE"},
 			}},
 		},
 		CompFilter: caldav.CompFilter{
@@ -200,8 +300,22 @@ func ListEvents(ctx context.Context, baseURL, authUser, authPass, calendarPath s
 			}
 			ev.Start, _ = child.Props.DateTime(ical.PropDateTimeStart, time.UTC)
 			ev.End, _ = child.Props.DateTime(ical.PropDateTimeEnd, time.UTC)
-			if ev.UID != "" {
+			if ev.UID == "" {
+				continue
+			}
+			ev.Recurrence, ev.Repeat = recurrenceProps(child)
+			if ev.Repeat == "" {
 				events = append(events, ev)
+				continue
+			}
+			// A repeating event is one stored event that happens many
+			// times: list each time it happens in the window.
+			dur := ev.End.Sub(ev.Start)
+			for _, at := range occurrences(ev.Start, dur, ev.Recurrence, start, end) {
+				one := ev
+				one.SeriesStart, one.SeriesEnd = ev.Start, ev.End
+				one.Start, one.End = at, at.Add(dur)
+				events = append(events, one)
 			}
 		}
 	}
@@ -239,6 +353,7 @@ func GetEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath, ui
 				ev.Attendees = append(ev.Attendees, cn)
 			}
 		}
+		ev.Recurrence, ev.Repeat = recurrenceProps(child)
 		return ev, nil
 	}
 	return nil, nil
@@ -306,6 +421,16 @@ func PutEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath str
 		endProp := ical.NewProp(ical.PropDateTimeEnd)
 		endProp.SetDateTime(ev.End.UTC())
 		event.Props.Set(endProp)
+	}
+	if rule, ok := simpleRepeats[ev.Repeat]; ok {
+		r := ical.NewProp(ical.PropRecurrenceRule)
+		r.Value = rule
+		event.Props.Set(r)
+	} else if ev.Repeat == "custom" {
+		for _, p := range ev.Recurrence {
+			pp := p
+			event.Props.Add(&pp)
+		}
 	}
 	cal.Children = append(cal.Children, event.Component)
 
