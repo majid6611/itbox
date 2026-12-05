@@ -46,6 +46,10 @@ func registerSearch(api huma.API, s *Server) {
 			return nil, internalError("look up group", err)
 		}
 
+		// Punctuation separates words on both sides (a hyphen or a colon
+		// would otherwise be read as "not" or glue words together), so
+		// "check - 14:24" finds "check - 14:24".
+		//
 		// The visibility rule is the same one history enforces, written as a
 		// filter: your own LDAP group's channel, private groups you're a
 		// member of, and DMs you sent or received. Anything else never
@@ -54,7 +58,7 @@ func registerSearch(api huma.API, s *Server) {
 			SELECT id, sender_username, group_name, recipient_username, custom_group_id, content, created_at, edited_at, deleted_at
 			FROM chat_messages
 			WHERE deleted_at IS NULL
-			  AND to_tsvector('simple', content) @@ websearch_to_tsquery('simple', $1)
+			  AND to_tsvector('simple', regexp_replace(content, '[^[:alnum:]]+', ' ', 'g')) @@ plainto_tsquery('simple', regexp_replace($1, '[^[:alnum:]]+', ' ', 'g'))
 			  AND (
 			    (group_name IS NOT NULL AND group_name = $3)
 			    OR custom_group_id IN (SELECT group_id FROM chat_group_members WHERE username = $2)

@@ -6,7 +6,9 @@ func TestPrefixQuery(t *testing.T) {
 	cases := map[string]string{
 		"onboard":       "onboard:*",
 		"onboard guide": "onboard:* & guide:*",
-		"  a'b | c&d  ": "ab:* & cd:*",
+		"  a'b | c&d  ": "a:* & b:* & c:* & d:*",
+		"qa-routine":    "qa:* & routine:*",
+		"guides/qa-1":   "guides:* & qa:* & 1:*",
 		"!!! ???":       "",
 		"":              "",
 		"راهنما شرکت":   "راهنما:* & شرکت:*",

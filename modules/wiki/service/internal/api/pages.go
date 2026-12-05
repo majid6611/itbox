@@ -522,8 +522,8 @@ func registerWiki(api huma.API, s *Server) {
 			SELECT cur.id, cur.path, cur.title,
 			       ts_headline('simple', cur.body, q.tsq, 'StartSel=<<, StopSel=>>, MaxFragments=1, MinWords=8, MaxWords=24')
 			FROM cur, q
-			WHERE (setweight(to_tsvector('simple', cur.title), 'A') || setweight(to_tsvector('simple', cur.body), 'B')) @@ q.tsq
-			ORDER BY ts_rank(setweight(to_tsvector('simple', cur.title), 'A') || setweight(to_tsvector('simple', cur.body), 'B'), q.tsq) DESC, cur.path
+			WHERE (setweight(to_tsvector('simple', regexp_replace(cur.title, '[^[:alnum:]]+', ' ', 'g')), 'A') || setweight(to_tsvector('simple', regexp_replace(cur.body, '[^[:alnum:]]+', ' ', 'g')), 'B')) @@ q.tsq
+			ORDER BY ts_rank(setweight(to_tsvector('simple', regexp_replace(cur.title, '[^[:alnum:]]+', ' ', 'g')), 'A') || setweight(to_tsvector('simple', regexp_replace(cur.body, '[^[:alnum:]]+', ' ', 'g')), 'B'), q.tsq) DESC, cur.path
 			LIMIT 100
 		`, tsq)
 		if err != nil {
@@ -596,17 +596,13 @@ func registerWiki(api huma.API, s *Server) {
 // Anything that isn't a letter or digit is dropped from each word, so the
 // text can never be read as tsquery syntax.
 func prefixQuery(q string) string {
-	var terms []string
-	for _, word := range strings.Fields(q) {
-		clean := strings.Map(func(r rune) rune {
-			if unicode.IsLetter(r) || unicode.IsDigit(r) {
-				return r
-			}
-			return -1
-		}, word)
-		if clean != "" {
-			terms = append(terms, clean+":*")
-		}
+	// Every character that isn't a letter or digit separates words, so
+	// "qa-routine" is the two words "qa" and "routine", the way the page text
+	// is searched below.
+	words := strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	terms := make([]string, 0, len(words))
+	for _, w := range words {
+		terms = append(terms, w+":*")
 	}
 	return strings.Join(terms, " & ")
 }
