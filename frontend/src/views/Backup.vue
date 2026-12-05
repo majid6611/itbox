@@ -157,7 +157,7 @@ function formatTime(iso: string) {
       <h2>Destination</h2>
       <label class="radio">
         <input type="radio" v-model="form.destination" value="local" />
-        This platform's own backup storage (default, nothing to set up)
+        This platform's own backup storage (default — install the Backup Storage module first)
       </label>
       <label class="radio">
         <input type="radio" v-model="form.destination" value="aws" />

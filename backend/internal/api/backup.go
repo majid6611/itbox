@@ -373,9 +373,25 @@ func (s *Server) startBackupScheduler(ctx context.Context) {
 	}()
 }
 
+// backupStorageMissing is true when backups go to the platform's own storage
+// (the default) but that module isn't installed and running.
+func (s *Server) backupStorageMissing(ctx context.Context, cfg BackupConfig) bool {
+	if cfg.Destination == "aws" {
+		return false
+	}
+	st, ok, err := s.Modules.GetInstalled(ctx, "s3-storage")
+	return err == nil && (!ok || st.Status != "running")
+}
+
 func (s *Server) maybeRunScheduledBackup(ctx context.Context) {
 	cfg, err := s.getBackupConfig(ctx)
 	if err != nil || cfg.Schedule == "off" {
+		return
+	}
+	// On a fresh install the default destination (the Backup Storage module)
+	// isn't installed yet. Trying anyway would only record a failed backup and
+	// raise an alarm; the Dashboard's "no backup yet" note says what to do.
+	if s.backupStorageMissing(ctx, cfg) {
 		return
 	}
 	interval := 24 * time.Hour

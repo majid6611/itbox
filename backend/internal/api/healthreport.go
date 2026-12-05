@@ -73,6 +73,9 @@ func (s *Server) backupHealth(ctx context.Context) HealthCheck {
 	var started time.Time
 	err := s.DB.QueryRow(ctx, `SELECT status, started_at FROM backup_runs WHERE kind = 'backup' ORDER BY started_at DESC LIMIT 1`).Scan(&status, &started)
 	if err != nil {
+		if s.backupStorageMissing(ctx, cfg) {
+			return HealthCheck{Name: "Backup", Status: "warn", Detail: "No backup yet — install the Backup Storage module (or choose an AWS destination) to start automatic backups"}
+		}
 		return HealthCheck{Name: "Backup", Status: "warn", Detail: "No backup has ever run"}
 	}
 	age := time.Since(started)
