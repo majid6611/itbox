@@ -93,6 +93,10 @@ func (s *Server) bootstrapInternalGateway(ctx context.Context) {
 const (
 	internalServicesRouteID = "internal-services"
 	officeNetworkRouteID    = "office-network"
+	// Everything not otherwise routed: with this on, VPN devices send all
+	// their internet traffic out through this server.
+	internetRouteID = "internet-exit"
+	internetCIDR    = "0.0.0.0/0"
 )
 
 // syncGatewayRoutes makes NetBird's routes through the internal gateway
@@ -119,6 +123,13 @@ func (s *Server) syncGatewayRoutes(ctx context.Context) error {
 	// The office network is a NetBird "network" (see syncOfficeNetwork), not
 	// a route; a route with that name is left over from before and goes.
 	want := map[string]string{internalServicesRouteID: internalServicesCIDR}
+	var sendInternet bool
+	if err := s.DB.QueryRow(ctx, `SELECT vpn_internet FROM platform_settings WHERE id = true`).Scan(&sendInternet); err != nil {
+		return fmt.Errorf("load internet setting: %w", err)
+	}
+	if sendInternet {
+		want[internetRouteID] = internetCIDR
+	}
 
 	groupID, err := s.ensureAccessPolicy(ctx, client)
 	if err != nil {
@@ -141,7 +152,7 @@ func (s *Server) syncGatewayRoutes(ctx context.Context) error {
 	}
 	have := map[string]bool{}
 	for _, r := range routes {
-		if r.NetworkID != internalServicesRouteID && r.NetworkID != officeNetworkRouteID {
+		if r.NetworkID != internalServicesRouteID && r.NetworkID != officeNetworkRouteID && r.NetworkID != internetRouteID {
 			continue // not ours
 		}
 		if want[r.NetworkID] == r.Network && r.Peer == peerID && len(r.Groups) == 1 && r.Groups[0] == groupID && !have[r.NetworkID] {

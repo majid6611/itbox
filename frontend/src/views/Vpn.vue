@@ -35,6 +35,7 @@ onMounted(async () => {
   vpn.fetchAll()
   vpn.fetchTwoFactor().catch(() => {})
   await vpn.fetchOfficeNetwork().catch(() => {})
+  await vpn.fetchInternet().catch(() => {})
   officeEnabled.value = vpn.office.enabled
   officeNetwork.value = vpn.office.network || vpn.office.detected
   loadOfficePorts(vpn.office.ports)
@@ -53,6 +54,22 @@ function officePortList() {
   const items = officePresets.filter((p) => officeChecked.value.includes(p.key)).flatMap((p) => p.items)
   const other = officeOther.value.split(',').map((x) => x.trim()).filter(Boolean)
   return [...items, ...other].join(',')
+}
+
+const internetBusy = ref(false)
+const internetError = ref('')
+async function toggleInternet(e: Event) {
+  const box = e.target as HTMLInputElement
+  internetBusy.value = true
+  internetError.value = ''
+  try {
+    await vpn.saveInternet(box.checked)
+  } catch (err) {
+    box.checked = vpn.internet.enabled
+    internetError.value = err instanceof Error ? err.message : 'Could not save'
+  } finally {
+    internetBusy.value = false
+  }
 }
 
 async function saveOffice() {
@@ -278,6 +295,21 @@ async function disable(username: string) {
           <span v-if="officeError" class="error">{{ officeError }}</span>
         </div>
       </form>
+
+      <h2>Internet through the VPN</h2>
+      <p class="hint">
+        Off (the default): people on the VPN keep their own internet connection and their own
+        address; only company services go through the VPN. On: every approved device sends all its
+        internet traffic through this server, so websites see the server's address instead. This
+        uses this server's internet connection and bandwidth.
+      </p>
+      <label class="check">
+        <input type="checkbox" :checked="vpn.internet.enabled" :disabled="internetBusy || !vpn.internet.available" @change="toggleInternet" />
+        Send all internet traffic through the VPN
+      </label>
+      <p v-if="internetBusy" class="hint">Saving…</p>
+      <p v-else-if="vpn.internet.available" class="hint">Devices pick a change up within a minute.</p>
+      <p v-if="internetError" class="error">{{ internetError }}</p>
 
       <h2>Connected devices</h2>
       <p class="hint">

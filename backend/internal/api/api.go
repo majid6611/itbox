@@ -107,6 +107,7 @@ func NewRouter(s *Server) http.Handler {
 	registerGroups(api, s)
 	registerVpn(api, s)
 	registerOfficeNetwork(api, s)
+	registerVpnInternet(api, s)
 	registerSettings(api, s)
 	registerBackup(api, s)
 	registerComputeMesh(api, s)

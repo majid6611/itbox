@@ -12,6 +12,7 @@ export const useVpnStore = defineStore('vpn', {
     // Office LAN access through the VPN — see GET /api/vpn/office-network.
     office: { available: false, enabled: false, network: '', ports: '', detected: '' },
     twoFactor: false,
+    internet: { available: false, enabled: false },
   }),
   actions: {
     async fetchAll() {
@@ -47,6 +48,12 @@ export const useVpnStore = defineStore('vpn', {
     async saveOfficeNetwork(enabled: boolean, network: string, ports: string) {
       await api.put('/vpn/office-network', { enabled, network, ports })
       await this.fetchOfficeNetwork()
+    },
+    async fetchInternet() {
+      this.internet = await api.get<{ available: boolean; enabled: boolean }>('/vpn/internet')
+    },
+    async saveInternet(enabled: boolean) {
+      this.internet = await api.put<{ available: boolean; enabled: boolean }>('/vpn/internet', { enabled })
     },
     async approveDevice(id: string) {
       await api.post(`/vpn/devices/${id}/approve`)
