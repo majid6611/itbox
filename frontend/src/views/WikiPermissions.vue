@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useWikiAdminStore } from '../stores/wikiAdmin'
 import { useGroupsStore } from '../stores/groups'
+import { useModulesStore } from '../stores/modules'
 import type { WikiPermissionRule } from '../api/types'
 
 const wikiAdmin = useWikiAdminStore()
 const groups = useGroupsStore()
+const modules = useModulesStore()
+const wikiReady = computed(() => modules.statuses['wiki']?.status === 'running')
 const selectedPath = ref('')
 const draft = ref<WikiPermissionRule[]>([])
 const saving = ref(false)
 const saved = ref(false)
 
 onMounted(async () => {
+  await modules.fetchAll()
+  if (!wikiReady.value) return // not installed or still installing — nothing to ask it yet
   await Promise.all([wikiAdmin.fetchPages(), groups.fetchAll()])
 })
 
@@ -51,7 +56,12 @@ async function save() {
       specific groups.
     </p>
 
-    <div class="layout">
+    <p v-if="!modules.loading && !wikiReady" class="hint">
+      {{ modules.statuses['wiki']?.status === 'installing'
+        ? 'The Wiki is still installing — this page will work once it finishes.'
+        : 'The Wiki isn\'t installed yet. Install it from the Module Store first.' }}
+    </p>
+    <div v-else class="layout">
       <ul class="page-list">
         <li v-for="p in wikiAdmin.pages" :key="p.id">
           <button :class="{ active: p.path === selectedPath }" @click="selectPage(p.path)">

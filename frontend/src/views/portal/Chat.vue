@@ -249,6 +249,9 @@ async function createGroup() {
   showNewGroup.value = false
   newGroupName.value = ''
   newGroupMembers.value = new Set()
+  // Switch to the new group so the next message doesn't land in the old channel.
+  const made = chat.customGroups.filter((g) => g.name === name).sort((a, b) => b.id - a.id)[0]
+  if (made) await selectTarget('custom', made.id)
 }
 
 async function addMember() {

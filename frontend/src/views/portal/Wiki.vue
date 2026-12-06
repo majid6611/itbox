@@ -414,6 +414,8 @@ async function deletePage() {
   if (!wiki.current) return
   if (!confirm(`Delete "${wiki.current.title}" and its entire history? This can't be undone.`)) return
   await wiki.deletePage(activePath.value)
+  searchQuery.value = ''
+  searchResults.value = []
   router.push({ name: 'portal-wiki', params: { pathMatch: [] } })
 }
 
