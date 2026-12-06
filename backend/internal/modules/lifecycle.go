@@ -524,7 +524,7 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 		if err != nil {
 			log.Printf("module %s: %v — installing without it", moduleID, err)
 		}
-		resolved["HOST_IP"] = ip
+		resolved["HOST_IP"] = advertiseAddresses(ctx, ip, m.BaseDomain())
 	}
 	for _, field := range manifest.ConfigSchema {
 		v, ok := config[field.Key]
