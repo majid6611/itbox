@@ -9,6 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource-variable/outfit": "^5.3.1",
+    "@fontsource-variable/public-sans": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fullcalendar/core": "6.1.21",
     "@fullcalendar/daygrid": "6.1.21",
     "@fullcalendar/interaction": "6.1.21",

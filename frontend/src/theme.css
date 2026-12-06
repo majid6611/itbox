@@ -34,8 +34,8 @@
   --code-bg: rgba(22, 32, 43, 0.06);
   --shadow-card: 0 1px 2px rgba(16, 24, 32, 0.04), 0 8px 24px -16px rgba(16, 24, 32, 0.22);
 
-  --font-ui: 'Manrope', system-ui, sans-serif;
-  --font-body: 'Manrope', system-ui, sans-serif;
+  --font-ui: 'Manrope Variable', 'Manrope', system-ui, sans-serif;
+  --font-body: 'Manrope Variable', 'Manrope', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   --admin-nav-bg: #12202b;
@@ -70,8 +70,8 @@
   --code-bg: rgba(42, 37, 33, 0.06);
   --shadow-card: 0 1px 2px rgba(30, 24, 18, 0.05), 0 8px 24px -16px rgba(30, 24, 18, 0.24);
 
-  --font-ui: 'Outfit', system-ui, sans-serif;
-  --font-body: 'Public Sans', system-ui, sans-serif;
+  --font-ui: 'Outfit Variable', 'Outfit', system-ui, sans-serif;
+  --font-body: 'Public Sans Variable', 'Public Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   --admin-nav-bg: #2a2521;
