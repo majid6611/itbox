@@ -270,6 +270,7 @@ async function submitForm() {
       attendees: form.attendees,
       video_call_url: form.videoCallURL,
       repeat: form.repeat,
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }
     if (editingUID.value) {
       await calendar.updateEvent(editingCalendar.value, editingUID.value, input)

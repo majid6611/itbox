@@ -349,6 +349,9 @@ type CalendarEventBody struct {
 	Attendees    []string  `json:"attendees,omitempty"`
 	VideoCallURL string    `json:"video_call_url,omitempty"`
 	Repeat       string    `json:"repeat,omitempty" doc:"empty (once), daily, weekly, monthly — or custom to keep a repeat set up elsewhere"`
+	// TimeZone is the sender's zone (like America/Edmonton), so a repeating
+	// event keeps its clock time when daylight saving changes.
+	TimeZone string `json:"time_zone,omitempty"`
 }
 
 type CreateCalendarEventInput struct {
@@ -507,7 +510,7 @@ func registerCalendar(api huma.API, s *Server) {
 		ev := caldavclient.Event{
 			UID: uid, Title: in.Body.Title, Description: in.Body.Description,
 			Start: in.Body.Start, End: in.Body.End, AllDay: in.Body.AllDay, CreatedBy: username,
-			Attendees: in.Body.Attendees, VideoCallURL: in.Body.VideoCallURL, Repeat: newRepeat(in.Body.Repeat),
+			Attendees: in.Body.Attendees, VideoCallURL: in.Body.VideoCallURL, Repeat: newRepeat(in.Body.Repeat), TZ: in.Body.TimeZone,
 		}
 		if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
 			return nil, internalError("create event", err)
@@ -561,6 +564,7 @@ func registerCalendar(api huma.API, s *Server) {
 			Start: in.Body.Start, End: in.Body.End, AllDay: in.Body.AllDay, CreatedBy: createdBy,
 			Attendees: in.Body.Attendees, VideoCallURL: in.Body.VideoCallURL,
 			Repeat: keptRepeat(in.Body.Repeat, existing), Recurrence: existing.Recurrence,
+			TZ: firstNonEmpty(in.Body.TimeZone, existing.TZ),
 		}
 		if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
 			return nil, internalError("update event", err)
@@ -611,4 +615,11 @@ func registerCalendar(api huma.API, s *Server) {
 		out.Body.Success = true
 		return out, nil
 	})
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

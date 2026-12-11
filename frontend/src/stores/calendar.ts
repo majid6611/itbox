@@ -18,6 +18,7 @@ export interface EventInput {
   attendees: string[]
   video_call_url: string
   repeat?: string
+  time_zone?: string
 }
 
 export const useCalendarStore = defineStore('calendar', {

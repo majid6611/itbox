@@ -9,9 +9,13 @@ export const usePortalModulesStore = defineStore('portalModules', {
     calendarCalDAVBaseURL: '',
     fileshareHostname: '',
     checked: false,
+    // The last try couldn't reach the server — pages say so (with a Retry)
+    // instead of claiming a module isn't set up.
+    failed: false,
   }),
   actions: {
     async fetchAll() {
+      this.failed = false
       try {
         const res = await api.get<{
           modules: Record<string, boolean>
@@ -25,8 +29,13 @@ export const usePortalModulesStore = defineStore('portalModules', {
         this.calendarAvailable = res.calendar_available ?? false
         this.calendarCalDAVBaseURL = res.calendar_caldav_base_url ?? ''
         this.fileshareHostname = res.fileshare_hostname ?? ''
-      } finally {
         this.checked = true
+      } catch {
+        // A blip must not look like "nothing is installed": stay unchecked and try again shortly.
+        this.failed = true
+        setTimeout(() => {
+          if (!this.checked) this.fetchAll()
+        }, 4000)
       }
     },
   },

@@ -35,6 +35,11 @@ import (
 // property name regardless.
 const propCreatedBy = "X-ITBOX-CREATED-BY"
 
+// propTZ is the time zone a repeating event's times are meant in (for
+// example America/Edmonton). Stored times are UTC, so without it "every
+// Monday at 10:00" would slide an hour when the clocks change.
+const propTZ = "X-ITBOX-TZ"
+
 type Event struct {
 	UID         string
 	Title       string
@@ -63,6 +68,8 @@ type Event struct {
 	// kept as they are when the portal re-saves the event, but not edited
 	// here.
 	Repeat string
+	// TZ is the IANA zone a repeating event keeps its clock time in ("" = UTC).
+	TZ string
 	// Recurrence holds the repeat rule and the dates removed from it
 	// (RRULE / EXDATE / RDATE) exactly as stored, so saving a custom series
 	// again doesn't lose them.
@@ -114,7 +121,10 @@ func parseICalTime(v string) (time.Time, bool) {
 // occurrences lists when a repeating event happens inside [from, to): its
 // own start repeated by the rule, minus the dates taken out of it. Each
 // result is the start of one occurrence.
-func occurrences(start time.Time, dur time.Duration, props []ical.Prop, from, to time.Time) []time.Time {
+func occurrences(start time.Time, dur time.Duration, props []ical.Prop, from, to time.Time, loc *time.Location) []time.Time {
+	if loc != nil {
+		start = start.In(loc)
+	}
 	set := &rrule.Set{}
 	for _, p := range props {
 		switch p.Name {
@@ -150,7 +160,7 @@ func occurrences(start time.Time, dur time.Duration, props []ical.Prop, from, to
 			continue // the window is up to but not including its end
 		}
 		if t.Add(dur).After(from) || dur == 0 && !t.Before(from) {
-			out = append(out, t)
+			out = append(out, t.UTC())
 		}
 	}
 	return out
@@ -304,6 +314,7 @@ func ListEvents(ctx context.Context, baseURL, authUser, authPass, calendarPath s
 				continue
 			}
 			ev.Recurrence, ev.Repeat = recurrenceProps(child)
+			ev.TZ, _ = child.Props.Text(propTZ)
 			if ev.Repeat == "" {
 				events = append(events, ev)
 				continue
@@ -311,7 +322,7 @@ func ListEvents(ctx context.Context, baseURL, authUser, authPass, calendarPath s
 			// A repeating event is one stored event that happens many
 			// times: list each time it happens in the window.
 			dur := ev.End.Sub(ev.Start)
-			for _, at := range occurrences(ev.Start, dur, ev.Recurrence, start, end) {
+			for _, at := range occurrences(ev.Start, dur, ev.Recurrence, start, end, eventLocation(ev)) {
 				one := ev
 				one.SeriesStart, one.SeriesEnd = ev.Start, ev.End
 				one.Start, one.End = at, at.Add(dur)
@@ -354,6 +365,7 @@ func GetEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath, ui
 			}
 		}
 		ev.Recurrence, ev.Repeat = recurrenceProps(child)
+		ev.TZ, _ = child.Props.Text(propTZ)
 		return ev, nil
 	}
 	return nil, nil
@@ -422,6 +434,9 @@ func PutEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath str
 		endProp.SetDateTime(ev.End.UTC())
 		event.Props.Set(endProp)
 	}
+	if _, ok := simpleRepeats[ev.Repeat]; (ok || ev.Repeat == "custom") && !ev.AllDay && validZone(ev.TZ) {
+		event.Props.SetText(propTZ, ev.TZ)
+	}
 	if rule, ok := simpleRepeats[ev.Repeat]; ok {
 		r := ical.NewProp(ical.PropRecurrenceRule)
 		r.Value = rule
@@ -452,4 +467,23 @@ func DeleteEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath,
 		return fmt.Errorf("delete event %s: %w", uid, err)
 	}
 	return nil
+}
+
+// validZone reports whether name is a real IANA zone we can expand in.
+func validZone(name string) bool {
+	if name == "" || name == "UTC" {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
+// eventLocation is the zone a repeating timed event keeps its clock time in,
+// or nil (UTC) for all-day events and ones saved without a zone.
+func eventLocation(ev Event) *time.Location {
+	if ev.AllDay || !validZone(ev.TZ) {
+		return nil
+	}
+	loc, _ := time.LoadLocation(ev.TZ)
+	return loc
 }

@@ -11,7 +11,12 @@ const modules = usePortalModulesStore()
   <div>
     <h1>Files</h1>
     <p class="subtitle">Your company file share — connect it once and it works like a normal folder on your computer.</p>
-    <FileShareGuide v-if="modules.fileshareHostname" :hostname="modules.fileshareHostname" :username="portal.username ?? undefined" />
+    <p v-if="!modules.checked && !modules.failed" class="hint">Loading…</p>
+    <p v-else-if="!modules.checked" class="hint">
+      Couldn't reach the server — trying again…
+      <button type="button" class="secondary" @click="modules.fetchAll()">Retry now</button>
+    </p>
+    <FileShareGuide v-else-if="modules.fileshareHostname" :hostname="modules.fileshareHostname" :username="portal.username ?? undefined" />
     <p v-else class="hint">The file share isn't set up yet — ask your administrator.</p>
   </div>
 </template>
