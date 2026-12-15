@@ -24,9 +24,25 @@ export async function checkSession(path: string) {
 }
 
 const logoutKey = 'itbox:logout'
+let channel: BroadcastChannel | undefined
+try {
+  channel = new BroadcastChannel(logoutKey)
+  channel.onmessage = ({ data }) => {
+    if (typeof data === 'boolean') redirect(data)
+  }
+} catch {
+  // Older browsers can still use storage events.
+}
+
+// A frozen history entry may have missed logout or a change of account.
+window.addEventListener('pageshow', event => {
+  if (event.persisted) window.location.reload()
+})
+
 export function signedOut(employee: boolean) {
   try {
-    localStorage.setItem(logoutKey, JSON.stringify({ employee, time: Date.now() }))
+    if (channel) channel.postMessage(employee)
+    else localStorage.setItem(logoutKey, JSON.stringify({ employee, time: Date.now() }))
   } catch {
     // Storage may be disabled. Still clear this tab.
   }

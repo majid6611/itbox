@@ -126,3 +126,8 @@ Use 30 simultaneous users as the maximum test target. Run `scripts/test-browser-
 | 30 | 1200 | 15.1 ms | 28.4 ms | 38.6 ms |
 
 All tiers passed. This short API baseline excludes browser rendering, remote network latency and workloads such as file transfers, calls and chat. Keep future sustained mixed workloads within the same 30-user ceiling.
+
+## Shared browser sessions, 2026-12-15
+
+- [x] Run four Playwright cases with real cookies, PostgreSQL and OpenLDAP. Reproduced a stale admin tab when localStorage was blocked. Verified admin logout and Back navigation with both APIs enabled and each individually disabled. Employee logout clears both portal tabs while the admin session remains valid.
+- [ ] Verify actual back-forward cache restoration on supported browsers. History navigation alone does not guarantee a cached document was restored. If both cross-tab APIs are disabled, other open tabs may remain stale until a session check.
