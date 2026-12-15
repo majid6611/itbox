@@ -39,7 +39,8 @@ func ValidateEmployeeSession(ctx context.Context, db *pgxpool.Pool, token string
 		return "", ErrInvalidSession
 	}
 	err = db.QueryRow(ctx, `
-		SELECT username FROM employee_sessions WHERE token = $1 AND expires_at > now()
+		SELECT lower(s.username) FROM employee_sessions s WHERE s.token = $1 AND s.expires_at > now()
+		AND NOT EXISTS (SELECT FROM disabled_users d WHERE lower(d.username)=lower(s.username))
 	`, token).Scan(&username)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrInvalidSession

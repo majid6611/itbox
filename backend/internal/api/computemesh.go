@@ -29,7 +29,9 @@ func (s *Server) bootstrapComputeMesh(ctx context.Context) {
 			config = st.Config
 			break
 		}
-		time.Sleep(3 * time.Second)
+		if !waitForRetry(ctx, 3*time.Second) {
+			return
+		}
 	}
 	if config == nil {
 		log.Printf("compute-mesh bootstrap: module never reached running, giving up")
@@ -46,7 +48,9 @@ func (s *Server) bootstrapComputeMesh(ctx context.Context) {
 			meshID = id
 			break
 		}
-		time.Sleep(3 * time.Second)
+		if !waitForRetry(ctx, 3*time.Second) {
+			return
+		}
 	}
 	if meshID == "" {
 		log.Printf("compute-mesh bootstrap: create device group never succeeded, giving up")

@@ -4,7 +4,7 @@ import FileShareGuide from '../components/FileShareGuide.vue'
 import { useModulesStore } from '../stores/modules'
 
 const modules = useModulesStore()
-onMounted(() => modules.fetchAll())
+onMounted(() => modules.refreshStatus())
 
 const hostname = computed(() => modules.links['fileshare-webdav']?.[0]?.hostname ?? '')
 const isPrivate = computed(() => modules.statuses['fileshare-webdav']?.visibility === 'private')
@@ -19,7 +19,12 @@ const isPrivate = computed(() => modules.statuses['fileshare-webdav']?.visibilit
     <p v-if="isPrivate" class="hint">
       This module is set to <strong>Private</strong>: it works from the office network and over the VPN, not from the internet.
     </p>
-    <FileShareGuide v-if="hostname" :hostname="hostname" />
+    <div v-if="modules.loadFailed" role="alert">
+      Couldn’t load file sharing settings.
+      <button :disabled="modules.loading" @click="modules.refreshStatus()">Retry</button>
+    </div>
+    <p v-else-if="modules.loading" role="status">Loading file sharing settings…</p>
+    <FileShareGuide v-else-if="hostname" :hostname="hostname" />
     <p v-else class="hint">Install and start the File Share module first.</p>
   </div>
 </template>

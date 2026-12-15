@@ -10,12 +10,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"it-platform/backend/internal/directory"
 )
 
 var ErrInvalidCredentials = errors.New("invalid username or password")
@@ -30,27 +29,53 @@ func NewService(db *pgxpool.Pool) *Service {
 	return &Service{db: db}
 }
 
-// Login verifies the employee's own LDAP password (a real bind-as-user
-// check, not a lookup) and, if valid, issues a session token.
-func (s *Service) Login(ctx context.Context, dir *directory.Client, username, password string) (token string, err error) {
-	ok, err := dir.VerifyPassword(username, password)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
+type passwordVerifier interface {
+	VerifyPassword(username, password string) (bool, error)
+}
+
+// Serialize login and revocation for one account, including across replicas.
+// A login already checking an old LDAP password must finish before a reset
+// can declare all previously issued sessions revoked.
+func (s *Service) withAccount(ctx context.Context, username string, fn func(pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(lower($1), 141))`, username); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+func (s *Service) Login(ctx context.Context, dir passwordVerifier, username, password string) (string, error) {
+	username = strings.ToLower(strings.TrimSpace(username))
+	if username == "" || password == "" {
 		return "", ErrInvalidCredentials
 	}
-
-	token, err = randomToken()
+	token, err := randomToken()
 	if err != nil {
 		return "", err
 	}
-	// Sessions nobody will ever use again would otherwise pile up forever.
-	_, _ = s.db.Exec(ctx, `DELETE FROM employee_sessions WHERE expires_at < now()`)
-	_, err = s.db.Exec(ctx,
-		`INSERT INTO employee_sessions (token, username, expires_at) VALUES ($1, $2, $3)`,
-		token, username, time.Now().Add(sessionTTL),
-	)
+	err = s.withAccount(ctx, username, func(tx pgx.Tx) error {
+		var disabled bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM disabled_users WHERE lower(username)=$1)`, username).Scan(&disabled); err != nil {
+			return err
+		}
+		if disabled {
+			return ErrInvalidCredentials
+		}
+		ok, err := dir.VerifyPassword(username, password)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrInvalidCredentials
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM employee_sessions WHERE expires_at <= now()`); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO employee_sessions (token, username, expires_at) VALUES ($1, $2, $3)`,
+			token, username, time.Now().Add(sessionTTL))
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
@@ -68,22 +93,31 @@ func (s *Service) RecordLogin(ctx context.Context, username, ip string) error {
 	return err
 }
 
-// RevokeAll ends every session a user has. Called when an account is
-// disabled, deleted or has its password reset: without it, a session cookie
-// already in someone's browser would keep working for up to a week after
-// they had been cut off. Every module checks this same table, so one
-// delete takes access away everywhere at once.
-func (s *Service) RevokeAll(ctx context.Context, username string) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM employee_sessions WHERE username = $1`, username)
-	return err
+// Once LDAP has changed, finish revocation even if the browser disconnects.
+func (s *Service) revoke(ctx context.Context, username, keepToken string, disable bool) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	return s.withAccount(ctx, username, func(tx pgx.Tx) error {
+		if disable {
+			if _, err := tx.Exec(ctx, `INSERT INTO disabled_users(username) VALUES (lower($1)) ON CONFLICT DO NOTHING`, username); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM employee_sessions WHERE lower(username)=lower($1) AND ($2='' OR token<>$2)`, username, keepToken)
+		return err
+	})
 }
 
-// RevokeOthers ends every session a user has except the one in keepToken —
-// after changing your own password, other browsers and devices signed in
-// with the old one are signed out, but the page you are on stays signed in.
+func (s *Service) Disable(ctx context.Context, username string) error {
+	return s.revoke(ctx, username, "", true)
+}
+
+func (s *Service) RevokeAll(ctx context.Context, username string) error {
+	return s.revoke(ctx, username, "", false)
+}
+
 func (s *Service) RevokeOthers(ctx context.Context, username, keepToken string) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM employee_sessions WHERE username = $1 AND token <> $2`, username, keepToken)
-	return err
+	return s.revoke(ctx, username, keepToken, false)
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {
@@ -95,7 +129,8 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 // token.
 func (s *Service) ValidateSession(ctx context.Context, token string) (username string, err error) {
 	err = s.db.QueryRow(ctx, `
-		SELECT username FROM employee_sessions WHERE token = $1 AND expires_at > now()
+		SELECT lower(s.username) FROM employee_sessions s WHERE s.token = $1 AND s.expires_at > now()
+		AND NOT EXISTS (SELECT FROM disabled_users d WHERE lower(d.username)=lower(s.username))
 	`, token).Scan(&username)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", errors.New("session not found or expired")

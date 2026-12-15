@@ -5,6 +5,8 @@ import { usePortalStore } from './stores/portal'
 import { usePortalModulesStore } from './stores/portalModules'
 import { useChatStore } from './stores/chat'
 import { useRoute, useRouter } from 'vue-router'
+import { signedOut } from './session'
+import { sessionRetry } from './router'
 import Icon from './components/Icon.vue'
 
 const auth = useAuthStore()
@@ -56,14 +58,22 @@ watch(
   },
 )
 
+const signingOut = ref(false)
+const logoutFailed = ref(false)
 async function handleLogout() {
-  await auth.logout()
-  router.push({ name: 'login' })
-}
-
-async function handlePortalLogout() {
-  await portal.logout()
-  router.push({ name: 'portal-login' })
+  if (signingOut.value) return
+  const employee = inPortal.value
+  signingOut.value = true
+  logoutFailed.value = false
+  try {
+    if (employee) await portal.logout()
+    else await auth.logout()
+    // Discard cached messages and other account data before the next login.
+    signedOut(employee)
+  } catch {
+    signingOut.value = false
+    logoutFailed.value = true
+  }
 }
 </script>
 
@@ -95,7 +105,7 @@ async function handlePortalLogout() {
       </nav>
       <div class="account">
         <router-link :to="{ name: 'portal-account' }" class="account-link" title="Your account and password">{{ portal.username }}</router-link>
-        <button class="secondary" @click="handlePortalLogout"><Icon name="logout" :size="15" /> Log out</button>
+        <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> Log out</button>
       </div>
     </header>
     <header v-else-if="!inPortal && auth.email" class="topbar admin" :class="{ expanded: menuOpen }">
@@ -115,12 +125,19 @@ async function handlePortalLogout() {
       </nav>
       <div class="account">
         <span>{{ auth.email }}</span>
-        <button class="secondary" @click="handleLogout"><Icon name="logout" :size="15" /> Log out</button>
+        <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> Log out</button>
       </div>
     </header>
     <main id="main-content" :class="{ admin: !inPortal && auth.email }">
       <div v-if="!inPortal && auth.email" class="workspace-bar"><span>Workspace <span class="breadcrumb-divider">/</span> <strong>{{ pageTitle }}</strong></span><span class="workspace-role">Administrator</span></div>
-      <router-view />
+      <p v-if="logoutFailed" role="alert" class="error">Couldn’t confirm logout. Check your connection and try again.</p>
+      <div v-if="sessionRetry" role="alert">
+        Couldn’t check your session. Check your connection and try again.
+        <button type="button" @click="router.replace(sessionRetry)">Retry</button>
+      </div>
+      <p v-else-if="!route.matched.length && !route.name && route.path === '/'" role="status">Checking session…</p>
+      <p v-else-if="!route.matched.length">Page not found. <router-link :to="inPortal ? '/portal' : '/'">Go home</router-link></p>
+      <router-view v-else />
     </main>
   </div>
 </template>

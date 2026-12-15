@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -166,6 +167,8 @@ func registerPortal(api huma.API, s *Server) {
 		if !available {
 			return nil, huma.Error400BadRequest("the Identity module isn't installed yet")
 		}
+		// Directory usernames created by the platform are lowercase.
+		in.Body.Username = strings.ToLower(strings.TrimSpace(in.Body.Username))
 		token, err := s.Employee.Login(ctx, dirClient, in.Body.Username, in.Body.Password)
 		if err != nil {
 			s.employeeLoginLimiter.RecordFailure(key)
@@ -210,7 +213,9 @@ func registerPortal(api huma.API, s *Server) {
 		Summary:     "Employee logout",
 	}, func(ctx context.Context, in *PortalLogoutInput) (*PortalLogoutOutput, error) {
 		if in.SessionToken != "" {
-			_ = s.Employee.Logout(ctx, in.SessionToken)
+			if err := s.Employee.Logout(ctx, in.SessionToken); err != nil {
+				return nil, internalError("sign out", err)
+			}
 		}
 		out := &PortalLogoutOutput{}
 		out.SetCookie = (&http.Cookie{
@@ -286,6 +291,7 @@ func registerPortal(api huma.API, s *Server) {
 		if err != nil {
 			return nil, huma.Error400BadRequest("could not change the password", err)
 		}
+		revokeErr := s.Employee.RevokeOthers(ctx, username, in.SessionToken)
 		// Same follow-through as an admin reset: the file share and the
 		// calendar app login carry their own copy of the password.
 		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
@@ -296,8 +302,8 @@ func registerPortal(api huma.API, s *Server) {
 		if err := s.syncCalendarLogin(ctx, username, used); err != nil {
 			log.Printf("sync calendar login for %s: %v", username, err)
 		}
-		if err := s.Employee.RevokeOthers(ctx, username, in.SessionToken); err != nil {
-			log.Printf("sign out other sessions of %s: %v", username, err)
+		if revokeErr != nil {
+			return nil, internalError("password changed but session revocation failed", revokeErr)
 		}
 		s.Audit.Record(audit.Entry{Actor: username, ActorKind: "employee", Action: "portal-password-changed", IP: in.ClientIP, Status: 200})
 		out := &ModuleActionOutput{}

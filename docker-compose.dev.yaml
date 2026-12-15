@@ -39,7 +39,7 @@ services:
   frontend:
     mem_limit: 0
     build: null
-    image: node:20-alpine
+    image: node:24-alpine
     working_dir: /app
     command: sh -c "npm install && npm run dev"
     ports:

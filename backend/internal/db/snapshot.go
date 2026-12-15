@@ -6,7 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -24,22 +24,45 @@ func Snapshot(ctx context.Context, databaseURL, dir, reason string) (string, err
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create snapshot dir: %w", err)
 	}
-	path := filepath.Join(dir, fmt.Sprintf("%s-%s.dump", time.Now().UTC().Format("20060102-150405"), reason))
-	cmd := exec.CommandContext(ctx, "pg_dump", "-Fc", "--no-owner", "-f", path, databaseURL)
+	// Only publish completed dumps. A retry in the same second must never
+	// truncate or remove the previous snapshot.
+	f, err := os.CreateTemp(dir, time.Now().UTC().Format("20060102-150405.000000000")+"-"+reason+"-*.partial")
+	if err != nil {
+		return "", fmt.Errorf("create snapshot: %w", err)
+	}
+	defer os.Remove(f.Name())
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, "pg_dump", "-Fc", "--no-owner", "-f", f.Name(), databaseURL)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
 	if out, err := cmd.CombinedOutput(); err != nil {
-		os.Remove(path)
 		return "", fmt.Errorf("pg_dump: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	path := strings.TrimSuffix(f.Name(), ".partial") + ".dump"
+	if err := os.Rename(f.Name(), path); err != nil {
+		return "", fmt.Errorf("publish snapshot: %w", err)
 	}
 	pruneSnapshots(dir)
 	return path, nil
 }
 
+// Include older timestamped snapshots, but leave other dumps alone.
+var snapshotName = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}([.][0-9]{9})?-before-(upgrade|restore|update-.+)(-[0-9]+)?[.]dump$`)
+
 func pruneSnapshots(dir string) {
-	files, _ := filepath.Glob(filepath.Join(dir, "*.dump"))
-	sort.Strings(files) // timestamp-prefixed, so oldest first
-	for len(files) > keepSnapshots {
-		os.Remove(files[0])
-		files = files[1:]
+	entries, err := os.ReadDir(dir) // sorted by timestamp prefix
+	if err != nil {
+		return
+	}
+	kept := 0
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		if e.Type().IsRegular() && snapshotName.MatchString(e.Name()) {
+			kept++
+			if kept > keepSnapshots {
+				os.Remove(filepath.Join(dir, e.Name()))
+			}
+		}
 	}
 }

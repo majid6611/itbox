@@ -185,7 +185,7 @@ func registerModules(api huma.API, s *Server) {
 			// own panel uses for everything else (setup keys, peer list,
 			// routes).
 			go func() {
-				bgCtx := context.Background()
+				bgCtx := s.workerContext()
 				s.bootstrapNetbird(bgCtx)
 				// Depends on bootstrapNetbird's management token, so it
 				// can't run concurrently with it — chained, not a
@@ -198,13 +198,13 @@ func registerModules(api huma.API, s *Server) {
 			// module to actually come up, then do the one-time setup
 			// (create the device group) that has no config-time
 			// equivalent — see bootstrapComputeMesh's own doc comment.
-			go s.bootstrapComputeMesh(context.Background())
+			go s.bootstrapComputeMesh(s.workerContext())
 		}
 		if in.ID == "calendar-radicale" {
 			// Same shape again: wait for the module to come up, then seed
 			// Radicale's two internal accounts and the shared company
 			// calendar — see bootstrapCalendar's own doc comment.
-			go s.bootstrapCalendar(context.Background())
+			go s.bootstrapCalendar(s.workerContext())
 		}
 		if in.ID == "fileshare-webdav" {
 			// Every other user/group management endpoint creates a WebDAV
@@ -217,7 +217,7 @@ func registerModules(api huma.API, s *Server) {
 			// actually use, and no way to create one themselves (root is
 			// read-only by design). Back-fill everyone already in the
 			// directory once the module is actually up.
-			go s.backfillWebdavFolders(context.Background())
+			go s.backfillWebdavFolders(s.workerContext())
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true

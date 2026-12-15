@@ -28,7 +28,9 @@ func (s *Server) bootstrapNetbird(ctx context.Context) {
 			status.Config = st.Config
 			break
 		}
-		time.Sleep(5 * time.Second)
+		if !waitForRetry(ctx, 5*time.Second) {
+			return
+		}
 	}
 	if status.Config == nil {
 		log.Printf("netbird bootstrap: module never reached running, giving up")
@@ -45,7 +47,9 @@ func (s *Server) bootstrapNetbird(ctx context.Context) {
 			pat = p
 			break
 		}
-		time.Sleep(5 * time.Second)
+		if !waitForRetry(ctx, 5*time.Second) {
+			return
+		}
 	}
 	if pat == "" {
 		log.Printf("netbird bootstrap: setup never succeeded, giving up")

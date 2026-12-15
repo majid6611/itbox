@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useSettingsStore } from '../stores/settings'
-import { ApiError } from '../api/client'
+import { useUnsavedChanges } from '../utils/useUnsavedChanges'
+import { ApiError, errorText } from '../api/client'
 import type { ThemeName } from '../api/types'
 import SettingsConnection from '../components/SettingsConnection.vue'
 import SettingsAlerts from '../components/SettingsAlerts.vue'
@@ -20,21 +21,41 @@ const THEMES: { id: ThemeName; name: string; blurb: string; swatches: string[] }
   { id: 'stone', name: 'Warm Stone & Plum', blurb: 'Warm, calm, human.', swatches: ['#6B3F5E', '#EFEDE7', '#2A2521'] },
 ]
 
-onMounted(async () => {
-  await settings.fetch()
-  domain.value = settings.baseDomain
-  theme.value = settings.theme
-})
+const ready = ref(false)
+const dirty = computed(() => ready.value && (domain.value !== settings.baseDomain || theme.value !== settings.theme))
+useUnsavedChanges(dirty, busy)
+watch([domain, theme], () => {
+  saved.value = false
+  error.value = ''
+}, { flush: 'sync' })
+
+async function load() {
+  error.value = ''
+  try {
+    await settings.fetch()
+    domain.value = settings.baseDomain
+    theme.value = settings.theme
+    ready.value = true
+  } catch {
+    error.value = 'Couldn’t load settings. Check your connection and try again.'
+  }
+}
+onMounted(load)
 
 async function save() {
+  if (!ready.value || busy.value || !dirty.value) return
   busy.value = true
   saved.value = false
   error.value = ''
   try {
     await settings.save(domain.value, theme.value)
+    domain.value = settings.baseDomain
+    theme.value = settings.theme
     saved.value = true
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : 'Could not save settings'
+    error.value = e instanceof ApiError && e.status === 400
+      ? errorText(e, 'Check the domain name and theme, then try again.')
+      : 'Couldn’t confirm the save. Your edits are still here. Try again.'
   } finally {
     busy.value = false
   }
@@ -45,56 +66,63 @@ async function save() {
   <div class="settings-page">
     <h1>Settings</h1>
 
-    <form @submit.prevent="save" class="settings-form">
-      <section class="field-group">
-        <label class="field-label" for="domain">Domain name</label>
-        <input id="domain" v-model="domain" type="text" placeholder="company.example.com" required />
-        <p class="hint">
-          This is the web address people use to reach the services you install (fileshare,
-          VPN, etc.) — each one gets its own address under it, like
-          <code>fileshare.{{ domain || 'company.example.com' }}</code>. Leave it as
-          <code>localhost</code> if you're only using this on one computer. To let people
-          connect from outside, point a real domain name at this server first, then set it
-          here.
-        </p>
-        <p class="hint warning">
-          Changing this only affects services you install <strong>after</strong> saving —
-          anything already installed keeps using the old address until it's reinstalled.
-        </p>
-      </section>
-
-      <section class="field-group">
-        <span class="field-label">Theme</span>
-        <p class="hint">Applies to both the admin and employee portals, for everyone.</p>
-        <div class="theme-picker">
-          <label v-for="t in THEMES" :key="t.id" class="theme-option" :class="{ active: theme === t.id }">
-            <span class="theme-option-top">
-              <input v-model="theme" type="radio" name="theme" :value="t.id" />
-              <span class="swatches">
-                <span v-for="c in t.swatches" :key="c" class="swatch" :style="{ background: c }"></span>
-              </span>
-            </span>
-            <span class="theme-name">{{ t.name }}</span>
-            <span class="theme-blurb">{{ t.blurb }}</span>
-          </label>
-        </div>
-      </section>
-
-      <div class="actions">
-        <button type="submit" :disabled="busy || settings.loading">{{ busy ? 'Saving…' : 'Save' }}</button>
-        <span v-if="saved" class="saved">Saved.</span>
-        <span v-if="error" class="error">{{ error }}</span>
-      </div>
-    </form>
-
-    <div class="more">
-      <SettingsConnection />
-      <SettingsAlerts />
-      <SettingsAccount />
-      <SettingsSupport />
+    <p v-if="!ready && settings.loading" role="status">Loading settings…</p>
+    <div v-else-if="!ready" role="alert" class="notice">
+      {{ error }}
+      <button @click="load">Retry</button>
     </div>
+    <template v-else>
+      <form @submit.prevent="save" class="settings-form">
+        <section class="field-group">
+          <label class="field-label" for="domain">Domain name</label>
+          <input id="domain" :disabled="busy" v-model="domain" type="text" placeholder="company.example.com" required />
+          <p class="hint">
+            This is the web address people use to reach the services you install (fileshare,
+            VPN, etc.) — each one gets its own address under it, like
+            <code>fileshare.{{ domain || 'company.example.com' }}</code>. Leave it as
+            <code>localhost</code> if you're only using this on one computer. To let people
+            connect from outside, point a real domain name at this server first, then set it
+            here.
+          </p>
+          <p class="hint warning">
+            Changing this only affects services you install <strong>after</strong> saving —
+            anything already installed keeps using the old address until it's reinstalled.
+          </p>
+        </section>
 
-    <p v-if="settings.platformVersion" class="version-line">IT Platform v{{ settings.platformVersion }}</p>
+        <section class="field-group">
+          <span class="field-label">Theme</span>
+          <p class="hint">Applies to both the admin and employee portals, for everyone.</p>
+          <div class="theme-picker">
+            <label v-for="t in THEMES" :key="t.id" class="theme-option" :class="{ active: theme === t.id }">
+              <span class="theme-option-top">
+                <input v-model="theme" :disabled="busy" type="radio" name="theme" :value="t.id" />
+                <span class="swatches">
+                  <span v-for="c in t.swatches" :key="c" class="swatch" :style="{ background: c }"></span>
+                </span>
+              </span>
+              <span class="theme-name">{{ t.name }}</span>
+              <span class="theme-blurb">{{ t.blurb }}</span>
+            </label>
+          </div>
+        </section>
+
+        <div class="actions">
+          <button type="submit" :disabled="busy || !dirty">{{ busy ? 'Saving…' : 'Save' }}</button>
+          <span v-if="saved" role="status" class="saved">Saved.</span>
+          <span v-if="error" role="alert" class="error">{{ error }}</span>
+        </div>
+      </form>
+
+      <div class="more">
+        <SettingsConnection />
+        <SettingsAlerts />
+        <SettingsAccount />
+        <SettingsSupport />
+      </div>
+
+      <p v-if="settings.platformVersion" class="version-line">IT Platform v{{ settings.platformVersion }}</p>
+    </template>
   </div>
 </template>
 

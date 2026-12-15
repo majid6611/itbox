@@ -7,6 +7,7 @@ import type { BackupConfig } from '../api/types'
 const backup = useBackupStore()
 const busy = ref(false)
 const saved = ref(false)
+const ready = ref(false)
 const problem = ref('')
 
 // The API answers errors as {"detail": "..."}; show just the sentence.
@@ -37,19 +38,26 @@ const browsePath = ref('')
 const entries = ref<{ name: string; is_dir: boolean; size: number; mod_time: string }[]>([])
 const browsing = ref(false)
 const restored = ref('')
+const browseError = ref('')
+const retryPath = ref('')
+const browsed = ref(false)
 const crumbs = computed(() => {
   const parts = browsePath.value.split('/').filter(Boolean)
   return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join('/') }))
 })
 async function openFolder(path: string) {
+  if (browsing.value || busy.value) return
+  browseError.value = ''
+  retryPath.value = path
   browsing.value = true
   restored.value = ''
   try {
     const res = await backup.browse(path)
     browsePath.value = res.path
     entries.value = res.entries
+    browsed.value = true
   } catch (e) {
-    problem.value = sentence(e)
+    browseError.value = sentence(e)
   } finally {
     browsing.value = false
   }
@@ -63,7 +71,7 @@ async function restoreOne(name: string) {
   restored.value = ''
   await attempt(async () => {
     await backup.restorePath(path)
-    restored.value = `Restored "${path}".`
+    restored.value = `Restore complete for "${path}". Newer files were kept.`
   })
 }
 function size(n: number) {
@@ -79,24 +87,40 @@ const form = reactive<BackupConfig>({
   schedule: 'off',
 })
 
-onMounted(async () => {
-  await backup.fetchAll()
-  if (backup.config) Object.assign(form, backup.config)
-})
+async function load() {
+  problem.value = ''
+  try {
+    await backup.fetchAll()
+    if (backup.config) Object.assign(form, backup.config)
+    ready.value = true
+  } catch {
+    problem.value = 'Couldn’t load backup settings and history. Check your connection and try again.'
+  }
+}
+onMounted(load)
 
 const lastBackup = computed(() => backup.runs.find((r) => r.kind === 'backup'))
 
 async function save() {
+  if (busy.value || browsing.value) return
   busy.value = true
   saved.value = false
+  problem.value = ''
   try {
     await backup.saveConfig(form)
     saved.value = true
+    browsePath.value = ''
+    browseError.value = ''
+    restored.value = ''
+    entries.value = []
+    browsed.value = false
     // The server never echoes the secret back — keep whatever we just
     // sent showing in the field instead of it going blank after reload.
     const sentSecret = form.aws_secret_access_key
     if (backup.config) Object.assign(form, backup.config)
     if (sentSecret) form.aws_secret_access_key = sentSecret
+  } catch (e) {
+    problem.value = sentence(e)
   } finally {
     busy.value = false
   }
@@ -107,7 +131,7 @@ async function runNow() {
 }
 
 async function restoreNow() {
-  if (!confirm('Restore files from the backup into WebDAV? This only adds/updates files — it never deletes anything already there.')) return
+  if (!confirm('Restore files from the backup into WebDAV? Missing files will be restored and older copies updated. Newer files will be kept.')) return
   await attempt(() => backup.restoreNow())
 }
 
@@ -134,113 +158,122 @@ function formatTime(iso: string) {
       the backup bucket built into this platform (no setup needed), or your
       own AWS S3 bucket. The built-in bucket lives on this same server, so
       it protects against deleted files but not a dead disk — use AWS for
-      that. "Restore files" only adds files back; "Restore everything" is
+      that. "Restore files" recovers missing files and keeps newer copies. "Restore everything" is
       for rebuilding a fresh install after a failure.
     </p>
 
-    <div class="status-row">
-      <span v-if="!lastBackup" class="pill pill-neutral">No backups yet</span>
-      <span v-else class="pill" :class="lastBackup.status === 'success' ? 'pill-good' : lastBackup.status === 'error' ? 'pill-bad' : 'pill-warn'">
-        {{ lastBackup.status === 'running' ? 'Backing up…' : lastBackup.status === 'success' ? 'Last backup succeeded' : 'Last backup failed' }}
-      </span>
-      <span v-if="lastBackup" class="hint-inline">{{ formatTime(lastBackup.started_at) }}</span>
-      <button :disabled="busy" @click="runNow">{{ busy ? 'Working…' : 'Back up now' }}</button>
-      <button class="secondary" :disabled="busy" @click="restoreNow">Restore files</button>
-      <button class="secondary" :disabled="busy" @click="restorePlatformNow">Restore everything…</button>
-    </div>
-    <p v-if="problem" class="error-message">{{ problem }}</p>
-    <p v-if="lastBackup?.status === 'error' && lastBackup.error_message" class="error-message">
-      {{ lastBackup.error_message }}
-    </p>
+    <p v-if="problem" role="alert" class="error-message">{{ problem }}</p>
+    <p v-if="!ready && backup.loading" role="status">Loading backup settings…</p>
+    <button v-else-if="!ready" @click="load">Retry</button>
+    <template v-else>
+      <div class="status-row">
+        <span v-if="!lastBackup" class="pill pill-neutral">No backups yet</span>
+        <span v-else class="pill" :class="lastBackup.status === 'success' ? 'pill-good' : lastBackup.status === 'error' ? 'pill-bad' : 'pill-warn'">
+          {{ lastBackup.status === 'running' ? 'Backing up…' : lastBackup.status === 'success' ? 'Last backup succeeded' : 'Last backup failed' }}
+        </span>
+        <span v-if="lastBackup" class="hint-inline">{{ formatTime(lastBackup.started_at) }}</span>
+        <button :disabled="busy" @click="runNow">{{ busy ? 'Working…' : 'Back up now' }}</button>
+        <button class="secondary" :disabled="busy" @click="restoreNow">Restore files</button>
+        <button class="secondary" :disabled="busy" @click="restorePlatformNow">Restore everything…</button>
+      </div>
+      <p v-if="lastBackup?.status === 'error' && lastBackup.error_message" class="error-message">
+        {{ lastBackup.error_message }}
+      </p>
 
-    <form @submit.prevent="save" class="config-form card">
-      <h2>Destination</h2>
-      <label class="radio">
-        <input type="radio" v-model="form.destination" value="local" />
-        This platform's own backup storage (default — install the Backup Storage module first)
-      </label>
-      <label class="radio">
-        <input type="radio" v-model="form.destination" value="aws" />
-        My own AWS S3 bucket
-      </label>
-
-      <template v-if="form.destination === 'aws'">
-        <label>
-          AWS access key ID
-          <input v-model="form.aws_access_key_id" type="text" required />
+      <form @submit.prevent="save" class="config-form card">
+        <h2>Destination</h2>
+        <label class="radio">
+          <input type="radio" v-model="form.destination" value="local" />
+          This platform's own backup storage (default — install the Backup Storage module first)
         </label>
-        <label>
-          AWS secret access key
-          <input v-model="form.aws_secret_access_key" type="password" placeholder="Leave blank to keep the current one" />
+        <label class="radio">
+          <input type="radio" v-model="form.destination" value="aws" />
+          My own AWS S3 bucket
         </label>
+
+        <template v-if="form.destination === 'aws'">
+          <label>
+            AWS access key ID
+            <input v-model="form.aws_access_key_id" type="text" required />
+          </label>
+          <label>
+            AWS secret access key
+            <input v-model="form.aws_secret_access_key" type="password" placeholder="Leave blank to keep the current one" />
+          </label>
+          <label>
+            Bucket name
+            <input v-model="form.aws_bucket" type="text" required />
+          </label>
+          <label>
+            Region
+            <input v-model="form.aws_region" type="text" placeholder="e.g. us-east-1" required />
+          </label>
+        </template>
+
+        <h2>Schedule</h2>
         <label>
-          Bucket name
-          <input v-model="form.aws_bucket" type="text" required />
+          <select v-model="form.schedule">
+            <option value="off">Off (only when I click "Back up now")</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+          </select>
         </label>
-        <label>
-          Region
-          <input v-model="form.aws_region" type="text" placeholder="e.g. us-east-1" required />
-        </label>
-      </template>
 
-      <h2>Schedule</h2>
-      <label>
-        <select v-model="form.schedule">
-          <option value="off">Off (only when I click "Back up now")</option>
-          <option value="daily">Daily</option>
-          <option value="weekly">Weekly</option>
-        </select>
-      </label>
+        <button type="submit" :disabled="busy || browsing">{{ busy ? 'Saving…' : 'Save' }}</button>
+        <span v-if="saved" class="saved">Saved.</span>
+      </form>
 
-      <button type="submit" :disabled="busy">{{ busy ? 'Saving…' : 'Save' }}</button>
-      <span v-if="saved" class="saved">Saved.</span>
-    </form>
+      <h2>Restore a file or folder</h2>
+      <p class="hint">Lost one file? Find it in the last backup and put just that back. Anything you changed since the backup is left alone.</p>
+      <div class="card browse">
+        <div v-if="browseError" role="alert">
+          {{ browseError }}
+          <button :disabled="busy" @click="openFolder(retryPath)">Retry</button>
+          <button v-if="browsed" @click="browseError = ''">Back</button>
+        </div>
+        <button v-else-if="!browsed && !browsing" :disabled="busy" class="secondary" @click="openFolder('')">Browse the backup</button>
+        <template v-else>
+          <nav class="crumbs">
+            <button class="link-btn" :disabled="busy || browsing" @click="openFolder('')">Backup</button>
+            <template v-for="c in crumbs" :key="c.path">
+              <span>›</span>
+              <button class="link-btn" :disabled="busy || browsing" @click="openFolder(c.path)">{{ c.name }}</button>
+            </template>
+          </nav>
+          <p v-if="browsing" class="hint">Loading…</p>
+          <p v-else-if="!entries.length" class="hint">No backed-up files in this folder.</p>
+          <ul v-else class="browse-list">
+            <li v-for="e in entries" :key="e.name">
+              <button v-if="e.is_dir" class="link-btn" :disabled="busy || browsing" @click="openFolder(childPath(e.name))">📁 {{ e.name }}</button>
+              <span v-else>📄 {{ e.name }} <span class="hint-inline">{{ size(e.size) }}</span></span>
+              <button class="secondary small" :disabled="busy" @click="restoreOne(e.name)">Restore</button>
+            </li>
+          </ul>
+        </template>
+        <p v-if="restored" role="status" class="saved">{{ restored }}</p>
+      </div>
 
-    <h2>Restore a file or folder</h2>
-    <p class="hint">Lost one file? Find it in the last backup and put just that back. Anything you changed since the backup is left alone.</p>
-    <div class="card browse">
-      <button v-if="!entries.length && !browsePath && !browsing" class="secondary" @click="openFolder('')">Browse the backup</button>
-      <template v-else>
-        <nav class="crumbs">
-          <button class="link-btn" @click="openFolder('')">Backup</button>
-          <template v-for="c in crumbs" :key="c.path">
-            <span>›</span>
-            <button class="link-btn" @click="openFolder(c.path)">{{ c.name }}</button>
-          </template>
-        </nav>
-        <p v-if="browsing" class="hint">Loading…</p>
-        <p v-else-if="!entries.length" class="hint">Nothing here.</p>
-        <ul v-else class="browse-list">
-          <li v-for="e in entries" :key="e.name">
-            <button v-if="e.is_dir" class="link-btn" @click="openFolder(childPath(e.name))">📁 {{ e.name }}</button>
-            <span v-else>📄 {{ e.name }} <span class="hint-inline">{{ size(e.size) }}</span></span>
-            <button class="secondary small" :disabled="busy" @click="restoreOne(e.name)">Restore</button>
-          </li>
-        </ul>
-      </template>
-      <p v-if="restored" class="saved">{{ restored }}</p>
-    </div>
-
-    <h2>History</h2>
-    <table class="users-table" v-if="backup.runs.length">
-      <thead>
-        <tr>
-          <th>Started</th>
-          <th>Type</th>
-          <th>Status</th>
-          <th>Details</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="r in backup.runs" :key="r.started_at + r.kind">
-          <td>{{ formatTime(r.started_at) }}</td>
-          <td>{{ kindLabel(r.kind) }}</td>
-          <td><span class="pill" :class="r.status === 'success' ? 'pill-good' : r.status === 'error' ? 'pill-bad' : 'pill-warn'">{{ r.status }}</span></td>
-          <td>{{ r.error_message || '—' }}</td>
-        </tr>
-      </tbody>
-    </table>
-    <p v-else class="hint">No backups have run yet.</p>
+      <h2>History</h2>
+      <table class="users-table" v-if="backup.runs.length">
+        <thead>
+          <tr>
+            <th>Started</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in backup.runs" :key="r.started_at + r.kind">
+            <td>{{ formatTime(r.started_at) }}</td>
+            <td>{{ kindLabel(r.kind) }}</td>
+            <td><span class="pill" :class="r.status === 'success' ? 'pill-good' : r.status === 'error' ? 'pill-bad' : 'pill-warn'">{{ r.status }}</span></td>
+            <td>{{ r.error_message || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="hint">No backups have run yet.</p>
+    </template>
   </div>
 </template>
 

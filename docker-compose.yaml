@@ -86,6 +86,7 @@ services:
     # Pulls the released image when it exists, builds from source when not
     # (a development checkout, or a version nobody has published yet).
     build: ./backend
+    stop_grace_period: 40s
     image: majid6611/itbox-backend:${ITBOX_VERSION:-latest}
     restart: unless-stopped
     # Ceiling so one runaway module can't starve the rest of a small server
@@ -100,6 +101,8 @@ services:
         # each of the other two on different deploys.
         ipv4_address: 10.201.28.3
     environment:
+      # Leave room below the 768 MiB container limit for Docker CLI processes.
+      GOMEMLIMIT: 512MiB
       LISTEN_ADDR: ":8080"
       DATABASE_URL: postgres://itplatform:${POSTGRES_PASSWORD}@postgres:5432/itplatform?sslmode=disable
       MODULES_DIR: /app/modules

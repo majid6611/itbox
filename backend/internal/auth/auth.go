@@ -62,10 +62,16 @@ func (s *Service) Login(ctx context.Context, email, password string) (token stri
 	if err != nil {
 		return "", err
 	}
-	_, err = s.db.Exec(ctx,
-		`INSERT INTO sessions (token, admin_user_id, expires_at) VALUES ($1, $2, $3)`,
-		token, id, time.Now().Add(sessionTTL),
-	)
+	// Serialize issuance with password changes. If the password changed
+	// while bcrypt was running the old check cannot create a new session.
+	tag, err := s.db.Exec(ctx, `
+		INSERT INTO sessions (token, admin_user_id, expires_at)
+		SELECT $1, id, $3 FROM admin_users
+		WHERE id = $2 AND password_hash = $4 FOR UPDATE`,
+		token, id, time.Now().Add(sessionTTL), hash)
+	if err == nil && tag.RowsAffected() == 0 {
+		return "", ErrInvalidCredentials
+	}
 	if err != nil {
 		return "", err
 	}
@@ -113,11 +119,18 @@ func (s *Service) ChangePassword(ctx context.Context, email, current, next, keep
 	if err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(ctx, `UPDATE admin_users SET password_hash = $2 WHERE id = $1`, id, string(newHash)); err != nil {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE admin_users SET password_hash = $2
+			WHERE id = $1 AND password_hash = $3`, id, string(newHash), hash)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrInvalidCredentials
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE admin_user_id = $1 AND token <> $2`, id, keepToken)
 		return err
-	}
-	_, err = s.db.Exec(ctx, `DELETE FROM sessions WHERE admin_user_id = $1 AND token <> $2`, id, keepToken)
-	return err
+	})
 }
 
 // knownDefaultPasswords are the placeholders shipped in .env.example and

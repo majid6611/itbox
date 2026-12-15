@@ -17,9 +17,8 @@ export const useAuthStore = defineStore('auth', {
         } else {
           throw e
         }
-      } finally {
-        this.checked = true
       }
+      this.checked = true
     },
     async login(email: string, password: string) {
       const res = await api.post<{ email: string }>('/auth/login', { email, password })

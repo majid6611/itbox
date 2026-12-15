@@ -21,17 +21,17 @@ export const usePortalStore = defineStore('portal', {
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           this.username = null
+          this.group = ''
         } else {
           throw e
         }
-      } finally {
-        this.checked = true
       }
+      this.checked = true
     },
     async login(username: string, password: string) {
-      const res = await api.post<{ username: string }>('/portal/login', { username, password })
-      this.username = res.username
+      await api.post('/portal/login', { username, password })
       await this.fetchMe()
+      if (!this.username) throw new Error('Session unavailable')
     },
     async logout() {
       await api.post('/portal/logout')

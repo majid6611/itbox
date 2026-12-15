@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"it-platform/backend/internal/docker"
 )
 
 // Health reports whether every container of a module is doing what it
@@ -12,23 +14,29 @@ import (
 // steps (restart: "no") allowed to have exited cleanly. detail names the
 // offenders when it's not healthy.
 func (m *Manager) Health(ctx context.Context, moduleID string) (ok bool, detail string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	containers, err := m.docker.ProjectContainers(ctx, m.projectName(moduleID))
 	if err != nil {
 		return false, "", err
 	}
+	return containerHealth(containers)
+}
+
+func containerHealth(containers []docker.ContainerState) (bool, string, error) {
 	if len(containers) == 0 {
 		return false, "no containers", nil
 	}
 	var problems []string
 	for _, c := range containers {
 		switch {
-		case c.State == "running" && c.Health != "unhealthy":
+		case c.State == "running" && (c.Health == "" || c.Health == "healthy"):
 		case c.State == "exited" && c.ExitCode == 0 && c.OneShot:
 			// A one-shot setup step that finished, not a failure.
 		default:
 			what := c.State
 			if c.State == "running" {
-				what = "unhealthy"
+				what = c.Health
 			} else if c.State == "exited" {
 				what = fmt.Sprintf("stopped (exit %d)", c.ExitCode)
 			}

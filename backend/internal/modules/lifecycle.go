@@ -498,7 +498,7 @@ func (m *Manager) Install(ctx context.Context, moduleID string, config map[strin
 		defer done()
 		ctx, cancel := longOp()
 		defer cancel()
-		if err := m.doInstall(ctx, moduleID, manifest, config); err != nil {
+		if err := m.doInstall(ctx, moduleID, manifest, config, true); err != nil {
 			m.markError(moduleID, err)
 			return
 		}
@@ -508,7 +508,7 @@ func (m *Manager) Install(ctx context.Context, moduleID string, config map[strin
 	return nil
 }
 
-func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Manifest, config map[string]string) error {
+func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Manifest, config map[string]string, start bool) error {
 	resolved := make(map[string]string, len(manifest.ConfigSchema)+3)
 	resolved["BASE_DOMAIN"] = m.BaseDomain()
 	resolved["MODULE_ID"] = moduleID
@@ -553,22 +553,17 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 		return fmt.Errorf("render compose: %w", err)
 	}
 
-	if err := m.docker.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
-		return fmt.Errorf("compose up: %w", err)
-	}
+	// Restore and update must render the files for a later Enable without
+	// starting a service the administrator deliberately stopped.
+	status := "stopped"
+	if start {
+		status = "running"
+		if err := m.docker.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
+			return fmt.Errorf("compose up: %w", err)
+		}
 
-	if len(manifest.Routes) > 0 {
-		targets, err := m.routeTargets(ctx, moduleID, manifest.Routes, manifest.NeedsTLS)
-		if err != nil {
-			return fmt.Errorf("route module: %w", err)
-		}
-		if err := m.proxy.SetRoutes(ctx, moduleID, targets); err != nil {
-			return fmt.Errorf("route module: %w", err)
-		}
-	}
-	if len(manifest.PathRoutes) > 0 {
-		if err := m.proxy.SetPathRoutes(ctx, moduleID, m.pathRouteTargets(moduleID, manifest.PathRoutes)); err != nil {
-			return fmt.Errorf("route module: %w", err)
+		if err := m.syncRoutes(ctx, moduleID, manifest); err != nil {
+			return err
 		}
 	}
 
@@ -585,8 +580,8 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 	// management_pat). An overwrite here would silently erase that state
 	// on every update; a merge preserves it since resolved never
 	// contains those keys to begin with.
-	_, err = m.db.Exec(ctx, `UPDATE installed_modules SET status = 'running', config = config || $2::jsonb, updated_at = now() WHERE module_id = $1`,
-		moduleID, configJSON)
+	_, err = m.db.Exec(ctx, `UPDATE installed_modules SET status = $3, error_message = NULL, config = config || $2::jsonb, updated_at = now() WHERE module_id = $1`,
+		moduleID, configJSON, status)
 	if err != nil {
 		return fmt.Errorf("record install: %w", err)
 	}
@@ -635,10 +630,13 @@ func (m *Manager) Enable(_ context.Context, moduleID string) error {
 		return err
 	}
 	defer done()
-
 	ctx, cancel := longOp()
 	defer cancel()
+	return m.enableLocked(ctx, moduleID)
+}
 
+// The caller owns the module lifecycle lock.
+func (m *Manager) enableLocked(ctx context.Context, moduleID string) error {
 	manifest, ok := m.registry.Get(moduleID)
 	if !ok {
 		return fmt.Errorf("unknown module %q", moduleID)
@@ -649,23 +647,25 @@ func (m *Manager) Enable(_ context.Context, moduleID string) error {
 		return fmt.Errorf("compose up: %w", err)
 	}
 
-	if len(manifest.Routes) > 0 {
-		targets, err := m.routeTargets(ctx, moduleID, manifest.Routes, manifest.NeedsTLS)
-		if err != nil {
-			return fmt.Errorf("route module: %w", err)
-		}
-		if err := m.proxy.SetRoutes(ctx, moduleID, targets); err != nil {
-			return fmt.Errorf("route module: %w", err)
-		}
-	}
-	if len(manifest.PathRoutes) > 0 {
-		if err := m.proxy.SetPathRoutes(ctx, moduleID, m.pathRouteTargets(moduleID, manifest.PathRoutes)); err != nil {
-			return fmt.Errorf("route module: %w", err)
-		}
+	if err := m.syncRoutes(ctx, moduleID, manifest); err != nil {
+		return err
 	}
 
-	_, err = m.db.Exec(ctx, `UPDATE installed_modules SET status = 'running', error_message = NULL, updated_at = now() WHERE module_id = $1`, moduleID)
+	_, err := m.db.Exec(ctx, `UPDATE installed_modules SET status = 'running', error_message = NULL, updated_at = now() WHERE module_id = $1`, moduleID)
 	return err
+}
+
+// Empty route lists matter when the previous version exposed a hostname
+// or path that the new manifest no longer declares.
+func (m *Manager) syncRoutes(ctx context.Context, moduleID string, manifest *Manifest) error {
+	targets, err := m.routeTargets(ctx, moduleID, manifest.Routes, manifest.NeedsTLS)
+	if err != nil {
+		return fmt.Errorf("route module: %w", err)
+	}
+	if err := m.proxy.SetRoutes(ctx, moduleID, targets); err != nil {
+		return fmt.Errorf("route module: %w", err)
+	}
+	return m.proxy.SetPathRoutes(ctx, moduleID, m.pathRouteTargets(moduleID, manifest.PathRoutes))
 }
 
 // Uninstall stops the stack and forgets the install record. Named volumes

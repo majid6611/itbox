@@ -22,8 +22,12 @@ import (
 )
 
 type Server struct {
-	// runMu makes "is a backup running? / record that one started" one step.
-	runMu sync.Mutex
+	recoveryMu sync.Mutex // exclude module recovery during full database replacement
+	// One backup or restore owns the destination until it finishes.
+	runMu    sync.Mutex
+	runDone  chan struct{}
+	stopping bool
+	workers  context.Context
 
 	Auth      *auth.Service
 	Employee  *employee.Service
@@ -120,16 +124,38 @@ func NewRouter(s *Server) http.Handler {
 	registerModuleLogs(api, s)
 	registerDiagnostics(api, s)
 
-	s.Audit.StartPruning(context.Background())
-	s.SystemLog.StartPruning(context.Background())
-	s.startHealthWatch(context.Background())
-	s.startSampler(context.Background())
-	s.startReporter(context.Background())
-	s.startVpnWatch(context.Background())
-	s.startUpdateWatch(context.Background())
-	s.startBackupScheduler(context.Background())
-
 	return router
+}
+
+// StartBackground starts maintenance once, before the listener accepts
+// requests. Constructing a router alone must not run jobs or change data.
+func (s *Server) StartBackground(ctx context.Context) {
+	s.workers = ctx
+	s.startBackupScheduler(ctx)
+	s.Audit.StartPruning(ctx)
+	s.SystemLog.StartPruning(ctx)
+	s.startHealthWatch(ctx)
+	s.startSampler(ctx)
+	s.startReporter(ctx)
+	s.startVpnWatch(ctx)
+	s.startUpdateWatch(ctx)
+}
+
+// Background work survives the request that launched it but stops with the server.
+func (s *Server) workerContext() context.Context {
+	if s.workers == nil {
+		return context.Background()
+	}
+	return s.workers
+}
+
+func waitForRetry(ctx context.Context, delay time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(delay):
+		return true
+	}
 }
 
 // secureCookie reports whether a Set-Cookie response should carry the

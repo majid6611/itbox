@@ -1,0 +1,12 @@
+FROM mcr.microsoft.com/playwright:v1.49.1-noble
+COPY --from=node:24-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit && npx playwright install chromium --only-shell
+COPY src src
+COPY public public
+COPY index.html tsconfig.json vite.config.ts playwright.config.ts ./
+RUN npm run build
+COPY tests/live tests/live
+ENV VITE_API_PROXY_TARGET=http://127.0.0.1:8080 VITE_MODULES_PROXY_TARGET=http://127.0.0.1:8080 LIVE_TEST=1
+CMD ["npm", "run", "test:browser"]

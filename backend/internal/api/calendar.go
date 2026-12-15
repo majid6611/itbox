@@ -31,7 +31,9 @@ func (s *Server) bootstrapCalendar(ctx context.Context) {
 			config = st.Config
 			break
 		}
-		time.Sleep(3 * time.Second)
+		if !waitForRetry(ctx, 3*time.Second) {
+			return
+		}
 	}
 	if config == nil {
 		log.Printf("calendar bootstrap: module never reached running, giving up")

@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -15,10 +16,11 @@ func TestProjectLogsMergesStdoutAndStderr(t *testing.T) {
 		t.Skip("TEST_DOCKER not set")
 	}
 	ctx := context.Background()
-	for _, name := range []string{"itlogtest-a", "itlogtest-b"} {
-		exec.Command("docker", "rm", "-f", name).Run()
+	project := fmt.Sprintf("itlogtest-%d", time.Now().UnixNano())
+	a, b := project+"-a", project+"-b"
+	for _, name := range []string{a, b} {
 		out, err := exec.Command("docker", "run", "-d", "--name", name,
-			"--label", "com.docker.compose.project=itlogtest", "alpine",
+			"--label", "com.docker.compose.project="+project, "alpine",
 			"sh", "-c", "echo out-from-"+name+"; echo err-from-"+name+" >&2; sleep 30").CombinedOutput()
 		if err != nil {
 			t.Fatalf("%s: %s", err, out)
@@ -27,20 +29,23 @@ func TestProjectLogsMergesStdoutAndStderr(t *testing.T) {
 	}
 	time.Sleep(time.Second)
 
-	got, err := (&Client{}).ProjectLogs(ctx, "itlogtest", 100)
+	got, err := (&Client{}).ProjectLogs(ctx, project, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"[itlogtest-a] out-from-itlogtest-a", "[itlogtest-a] err-from-itlogtest-a", "[itlogtest-b] out-from-itlogtest-b"} {
+	for _, want := range []string{"[" + a + "] out-from-" + a, "[" + a + "] err-from-" + a, "[" + b + "] out-from-" + b} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
-	short, _ := (&Client{}).ProjectLogs(ctx, "itlogtest", 2)
+	short, err := (&Client{}).ProjectLogs(ctx, project, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if n := strings.Count(short, "\n"); n != 2 {
 		t.Errorf("tail=2 returned %d lines:\n%s", n, short)
 	}
-	if none, err := (&Client{}).ProjectLogs(ctx, "no-such-project", 10); err != nil || none != "" {
+	if none, err := (&Client{}).ProjectLogs(ctx, project+"-missing", 10); err != nil || none != "" {
 		t.Errorf("unknown project: %q %v", none, err)
 	}
 }

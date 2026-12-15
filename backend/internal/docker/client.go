@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -87,7 +88,7 @@ func (c *Client) ReloadNginx(ctx context.Context, containerName string) error {
 // login into WebDAV's config, which has no live API to do that).
 func (c *Client) ReadVolumeFile(ctx context.Context, volume, path string) (string, error) {
 	var out bytes.Buffer
-	var stderr bytes.Buffer
+	var stderr diagnosticTail
 	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-v", volume+":/target:ro", "busybox", "cat", "/target/"+path)
 	cmd.Env = safeEnv()
 	cmd.Stdout = &out
@@ -101,7 +102,7 @@ func (c *Client) ReadVolumeFile(ctx context.Context, volume, path string) (strin
 // WriteVolumeFile overwrites a file in a named Docker volume via a
 // throwaway busybox container.
 func (c *Client) WriteVolumeFile(ctx context.Context, volume, path, content string) error {
-	var stderr bytes.Buffer
+	var stderr diagnosticTail
 	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-i", "-v", volume+":/target", "busybox", "sh", "-c", "cat > /target/"+path)
 	cmd.Env = safeEnv()
 	cmd.Stdin = strings.NewReader(content)
@@ -178,16 +179,17 @@ func (c *Client) RunRcloneCopy(ctx context.Context, volume string, volumeWritabl
 	for k, v := range env {
 		args = append(args, "-e", k+"="+v)
 	}
-	args = append(args, "rclone/rclone:latest", "copy", src, dst, "-v")
+	args = append(args, "rclone/rclone:latest", "copy", src, dst, "--log-level", "ERROR")
 	args = append(args, extra...)
 
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Env = safeEnv()
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return string(out), fmt.Errorf("rclone copy: %w: %s", err, string(out))
+	var output diagnosticTail
+	cmd.Stdout, cmd.Stderr = &output, &output
+	if err := cmd.Run(); err != nil {
+		return output.String(), fmt.Errorf("rclone copy: %w: %s", err, output.String())
 	}
-	return string(out), nil
+	return output.String(), nil
 }
 
 // Exec runs a command inside a running container and returns its combined
@@ -209,12 +211,25 @@ func (c *Client) run(ctx context.Context, dir string, args ...string) error {
 		cmd.Dir = dir
 	}
 	cmd.Env = safeEnv()
-	var stderr bytes.Buffer
+	var stderr diagnosticTail
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("docker %v: %w: %s", args, err, stderr.String())
 	}
 	return nil
+}
+
+// Tables a restore must never touch: the history and
+// settings of the very backup system being used to restore, and the audit
+// log (a restore must never rewind the record of who did what).
+var backupKeepTables = []string{"backup_runs", "backup_runs_id_seq", "backup_config", "audit_log", "audit_log_id_seq"}
+
+func databaseDumpScript() string {
+	script := `exec pg_dump -Fc --no-owner --exclude-table-data=public.sessions --exclude-table-data=public.employee_sessions`
+	for _, t := range backupKeepTables {
+		script += " --exclude-table=" + t
+	}
+	return script + ` "$DBURL"`
 }
 
 // DumpDatabaseToRemote streams a pg_dump of the platform database straight
@@ -223,13 +238,9 @@ func (c *Client) run(ctx context.Context, dir string, args ...string) error {
 // recreates what the dump contains) can't touch them: the backup panel's
 // own history and destination settings are what the operator just used to
 // start the restore, and must survive it.
-func (c *Client) DumpDatabaseToRemote(ctx context.Context, network, databaseURL string, env map[string]string, dst string, excludeTables []string) error {
+func (c *Client) DumpDatabaseToRemote(ctx context.Context, network, databaseURL string, env map[string]string, dst string) error {
 	dump := []string{"run", "--rm", "--network", network, "-e", "DBURL=" + databaseURL, "postgres:16-alpine", "sh", "-c"}
-	script := `exec pg_dump -Fc --no-owner`
-	for _, t := range excludeTables {
-		script += " --exclude-table=" + t
-	}
-	dump = append(dump, script+` "$DBURL"`)
+	dump = append(dump, databaseDumpScript())
 	// Written under a temporary name and moved into place only once the whole
 	// dump has gone through: if pg_dump dies half-way, rclone still sees the
 	// stream end and would store the cut-off file over the last good backup.
@@ -253,22 +264,40 @@ func (c *Client) Rclone(ctx context.Context, network string, env map[string]stri
 	run = append(run, args...)
 	cmd := exec.CommandContext(ctx, "docker", run...)
 	cmd.Env = safeEnv()
-	var stdout, stderr bytes.Buffer
+	var stdout rcloneOutput
+	var stderr diagnosticTail
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("rclone %s: %w: %s", args[0], err, stderr.String())
 	}
-	return stdout.String(), nil
+	if stdout.overflow {
+		return "", ErrRcloneOutputLimit
+	}
+	return string(stdout.data), nil
 }
 
-// RestoreDatabaseFromRemote is the reverse: it streams a dump out of the
-// remote and into pg_restore, dropping and recreating every object the dump
-// contains (--clean), so the database ends up as it was at backup time.
-// Single transaction: a failure part-way rolls back instead of leaving the
-// platform with half its tables dropped.
+// pg_dump --exclude-table skips the audit trigger but still exports its
+// function. Dropping that function would break the live trigger, so omit it
+// from the restore list, including for archives made before this fix.
+// The disposable container needs scratch space for one compressed dump.
+const databaseRestoreScript = `
+set -eu
+umask 077
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cat > "$dir/db.dump"
+pg_restore --list "$dir/db.dump" > "$dir/all"
+# Old archives can contain valid tokens. Restore table definitions only.
+sed -e '/^[0-9][0-9]*; [0-9][0-9]* [0-9][0-9]* FUNCTION public audit_log_guard() /d' \
+    -e '/^[0-9][0-9]*; [0-9][0-9]* [0-9][0-9]* TABLE DATA public sessions /d' \
+    -e '/^[0-9][0-9]*; [0-9][0-9]* [0-9][0-9]* TABLE DATA public employee_sessions /d' "$dir/all" > "$dir/restore"
+pg_restore --clean --if-exists --no-owner --single-transaction --use-list="$dir/restore" -d "$DBURL" "$dir/db.dump"
+`
+
+// RestoreDatabaseFromRemote replaces platform data in one transaction.
 func (c *Client) RestoreDatabaseFromRemote(ctx context.Context, network, databaseURL string, env map[string]string, src string) error {
 	restore := []string{"run", "--rm", "-i", "--network", network, "-e", "DBURL=" + databaseURL, "postgres:16-alpine",
-		"sh", "-c", `exec pg_restore --clean --if-exists --no-owner --single-transaction -d "$DBURL"`}
+		"sh", "-c", databaseRestoreScript}
 	return c.pipe(ctx, rcloneArgs(network, env, "cat", src), restore)
 }
 
@@ -288,7 +317,7 @@ func (c *Client) pipe(ctx context.Context, from, to []string) error {
 	src := exec.CommandContext(ctx, "docker", from...)
 	dst := exec.CommandContext(ctx, "docker", to...)
 	src.Env, dst.Env = safeEnv(), safeEnv()
-	var srcErr, dstErr bytes.Buffer
+	var srcErr, dstErr diagnosticTail
 	src.Stderr, dst.Stderr = &srcErr, &dstErr
 
 	out, err := src.StdoutPipe()
@@ -304,13 +333,20 @@ func (c *Client) pipe(ctx context.Context, from, to []string) error {
 		_ = src.Wait()
 		return err
 	}
+	// The destination inherited its own read descriptor. If we keep the
+	// parent's copy open, a failed destination can leave the source blocked
+	// forever trying to write to a full pipe.
+	_ = out.Close()
 	dstWait := dst.Wait()
-	srcWait := src.Wait()
-	if srcWait != nil {
-		return fmt.Errorf("%w: %s", srcWait, srcErr.String())
-	}
 	if dstWait != nil {
-		return fmt.Errorf("%w: %s", dstWait, dstErr.String())
+		_ = src.Process.Kill()
+	}
+	srcWait := src.Wait()
+	if dstWait != nil {
+		return fmt.Errorf("destination: %w: %s (source: %s)", dstWait, dstErr.String(), srcErr.String())
+	}
+	if srcWait != nil {
+		return fmt.Errorf("source: %w: %s", srcWait, srcErr.String())
 	}
 	return nil
 }
@@ -342,8 +378,10 @@ func (c *Client) volumeTar(ctx context.Context, volume, mode, network string, en
 	args = append(args, "--entrypoint", "sh", "rclone/rclone:latest", "-c", "set -o pipefail 2>/dev/null; "+script)
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Env = safeEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("volume %s: %w: %s", volume, err, out)
+	var output diagnosticTail
+	cmd.Stdout, cmd.Stderr = &output, &output
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("volume %s: %w: %s", volume, err, output.String())
 	}
 	return nil
 }
@@ -404,19 +442,27 @@ func (c *Client) output(ctx context.Context, args ...string) (string, error) {
 // TarVolumeToFile writes a gzip tar of a volume to a file (owners and modes
 // kept) — the local safety copy taken before a module update.
 func (c *Client) TarVolumeToFile(ctx context.Context, volume, path string) error {
-	f, err := os.Create(path)
+	// Docker would otherwise create an empty volume for a missing source.
+	if err := c.run(ctx, "", "volume", "inspect", "--format", "{{.Name}}", volume); err != nil {
+		return fmt.Errorf("check volume %s: %w", volume, err)
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".volume-*.partial")
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer os.Remove(f.Name())
 	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-v", volume+":/data:ro", "busybox", "tar", "czf", "-", "-C", "/data", ".")
 	cmd.Env = safeEnv()
 	cmd.Stdout = f
-	var stderr bytes.Buffer
+	var stderr diagnosticTail
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		os.Remove(path)
+		f.Close()
 		return fmt.Errorf("tar volume %s: %w: %s", volume, err, strings.TrimSpace(stderr.String()))
 	}
-	return nil
+	if err := f.Close(); err != nil {
+		return err
+	}
+	// A collision must fail the update without replacing a completed copy.
+	return os.Link(f.Name(), path)
 }

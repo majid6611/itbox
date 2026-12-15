@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"it-platform/backend/internal/api"
@@ -22,18 +26,29 @@ import (
 )
 
 func main() {
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("config: %v", err)
 	}
 
-	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
+	pool, err := db.Connect(startup, cfg.DatabaseURL)
+	cancel()
 	if err != nil {
 		log.Fatalf("db connect: %v", err)
 	}
-	defer pool.Close()
+	defer func() {
+		closed := make(chan struct{})
+		go func() { pool.Close(); close(closed) }()
+		select {
+		case <-closed:
+		case <-time.After(5 * time.Second):
+			log.Print("database pool still busy at shutdown")
+		}
+	}()
 
 	if err := db.Migrate(ctx, pool, cfg.DatabaseURL, cfg.SnapshotDir); err != nil {
 		log.Fatalf("db migrate: %v", err)
@@ -75,6 +90,14 @@ func main() {
 		GatewayContainerName: cfg.GatewayContainerName,
 		MonitorURL:           cfg.MonitorURL,
 	}
+	listener, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		log.Fatalf("listen: %v", err)
+	}
+	router := api.NewRouter(srv)
+	moduleManager.FailInterruptedInstalls(ctx)
+	srv.StartBackground(ctx)
+
 	// Bring nginx in line with the saved settings at every start (the main
 	// site's address, and in HTTPS mode every certificate), then once a day:
 	// that is what renews a certificate that is getting old.
@@ -86,24 +109,61 @@ func main() {
 				syslog.Error("platform", "Couldn't apply the web server settings: %v", err)
 			}
 		}
-		apply()
-		for range time.Tick(24 * time.Hour) {
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		for ctx.Err() == nil {
 			apply()
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
 		}
 	}()
-	// No install can still be running in a freshly started process.
-	moduleManager.FailInterruptedInstalls(ctx)
 	// Bring back any module that should be running but isn't (after a reboot
 	// or a hand-stop). Off in the dev stack, where a laptop shouldn't start
 	// every module on each backend restart.
 	if os.Getenv("RECONCILE_MODULES") != "off" {
-		go moduleManager.ReconcileRunning(ctx)
+		go srv.RecoverModules(ctx)
 	}
-	go srv.SyncGatewayRoutesOnStart()
-	router := api.NewRouter(srv)
+	go srv.SyncGatewayRoutesOnStart(ctx)
 
-	log.Printf("listening on %s", cfg.ListenAddr)
-	if err := http.ListenAndServe(cfg.ListenAddr, router); err != nil {
-		log.Fatalf("server: %v", err)
+	log.Printf("listening on %s", listener.Addr())
+	if err := serve(ctx, listener, router, 25*time.Second); err != nil {
+		log.Printf("server: %v", err)
 	}
+	stop()
+	wait, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+	defer cancel()
+	if err := srv.WaitForTransfers(wait); err != nil {
+		log.Printf("backup or restore still stopping: %v", err)
+	}
+}
+
+// Limit incomplete headers and idle keep-alives without imposing a fixed
+// deadline on request bodies, file downloads or long-running operations.
+func serve(ctx context.Context, listener net.Listener, handler http.Handler, grace time.Duration) error {
+	server := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       90 * time.Second,
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+	}
+	log.Print("stopping HTTP server, waiting for active requests")
+	drain, cancel := context.WithTimeout(context.Background(), grace)
+	defer cancel()
+	if err := server.Shutdown(drain); err != nil {
+		_ = server.Close()
+		return err
+	}
+	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }

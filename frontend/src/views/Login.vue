@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { ApiError } from '../api/client'
+import { loginError } from '../api/client'
 import Icon from '../components/Icon.vue'
 
 const auth = useAuthStore()
@@ -14,13 +14,14 @@ const error = ref<string | null>(null)
 const loading = ref(false)
 
 async function handleSubmit() {
+  if (loading.value) return
   error.value = null
   loading.value = true
   try {
     await auth.login(email.value, password.value)
-    router.push({ name: 'dashboard' })
+    await router.replace({ name: 'dashboard' })
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : 'Login failed'
+    error.value = loginError(e)
   } finally {
     loading.value = false
   }

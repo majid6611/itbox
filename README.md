@@ -332,11 +332,22 @@ render without the `server/*.conf` include.
 
 What the platform does on its own, and what it tells people:
 
-- **After a reboot:** at start the backend brings back every module that is
-  switched on but whose containers are down (`modules.ReconcileRunning`),
-  directory first, one at a time, and logs it. Off in the dev stack
-  (`RECONCILE_MODULES=off` in `docker-compose.dev.yaml`) so a laptop doesn't
-  start everything on each backend restart.
+- **Module recovery** runs at startup and five minutes after each pass
+  finishes. It checks modules marked running, directory first, one at a time.
+  It starts missing or stopped services, leaves completed setup jobs alone,
+  and skips projects that are paused, restarting or still starting. Health
+  check failures on running containers are reported for investigation.
+  Use Disable in the admin panel to keep a module stopped. A manual Docker
+  stop can be reversed by the next pass. The development stack sets
+  `RECONCILE_MODULES=off` to opt out.
+- **Shutdown** stops new HTTP requests and gives active requests up to
+  25 seconds to finish. The backend has a 40-second Compose stop window.
+  Background transfers receive a cancellation signal. Check backup history
+  after restarting and repeat interrupted operations. Avoid planned restarts
+  during full restores or module changes.
+- **Transfers** share one slot per backend process. A second backup or
+  restore receives HTTP 409 while the first is active, even after 12 hours.
+  This deployment is designed for one backend instance.
 - **What the screens show:** the Module Store and the employee portal show
   what the containers are doing now, not just the saved "should be running"
   status. A dead module shows as stopped (with Enable) and disappears from
@@ -365,11 +376,71 @@ To move a pinned image forward: pull the new one, copy its digest
 (`docker image inspect <image> --format '{{index .RepoDigests 0}}'`) into the
 compose file, bump the module's `version`, and test an install.
 
+## Sign-in and permissions
+
+The dashboard and employee portal use separate seven-day sessions. Logging
+out of one leaves the other signed in. Changing your own password keeps your
+current session and revokes the others. An administrator resetting a user's
+password signs that employee out everywhere that checks the shared session
+table. Enable a disabled employee before resetting their password.
+
+Chat, wiki, phone and portal requests check disabled accounts when validating
+sessions. After updating the platform, update those modules too. Changes made
+directly in LDAP do not automatically revoke sessions in PostgreSQL. Use the
+Users panel for account lifecycle operations.
+
+Full platform backups omit session rows. Restoring through the Backup panel
+also ignores old session rows from previous archives. Sign in again after a
+restore. Local safety snapshots are full database dumps and include sessions.
+
 ## Checks
 
-- `go test -p 1 ./...` in `backend/` (and `modules/{wiki,chat,voip}/service`)
-  — `-p 1` because the database tests share one database. Set
-  `TEST_DATABASE_URL` to a throwaway Postgres or they skip.
+- In `frontend/` with Node 24, run `npm ci`, `npm test` and `npm run build`.
+  Install the Chromium test browser with `npx playwright install --with-deps chromium --only-shell`
+  and run `npm run test:browser`. Playwright serves the latest build on
+  `127.0.0.1:4173` and intercepts API calls with synthetic accounts.
+  Rebuild after changing frontend code. These tests cover browser behavior.
+  Use the integration and smoke checks below to exercise the actual services.
+
+- Run `go vet ./...` and `go test -race -cover -v -count=1 ./...` in
+  `backend/` and each of `modules/{wiki,chat,voip}/service`. The race
+  detector requires a C compiler. Set `TEST_DATABASE_URL` to a disposable
+  PostgreSQL 16 database for backend and module integration tests. Backend
+  tests create and remove individual schemas, so the test role needs
+  permission to create schemas. Module tests use temporary tables.
+- Run `scripts/test-browser-live.sh --load` to measure portal API reads with
+  10, 20 and 30 simultaneous employees in the disposable environment.
+- Run `scripts/test-browser-live.sh` with Docker to exercise the built UI,
+  Go server, PostgreSQL and OpenLDAP in Chromium. The script registers the
+  Identity module in a fresh database, creates a group and employee through
+  the UI, and checks login, session persistence and revocation. Vite proxies
+  the API on private loopback. No host ports or Docker socket are exposed
+  to the test services. The script removes test containers and volumes on exit.
+- From `backend/`, run `TEST_DOCKER=1 go test -count=1 -v -run '^TestDockerFileRecovery$' ./internal/api`
+  to exercise file recovery using rclone, an isolated Docker volume and
+  temporary MinIO storage. No production credentials are needed.
+- Run `scripts/test-resource-recovery.sh` with Linux Docker to exercise
+  configuration writes on a 1 MiB temporary filesystem, a simulated
+  128 MiB listing in a 64 MiB container, and backend recovery after SIGKILL
+  with a disposable PostgreSQL instance. The test publishes no ports.
+- Run `scripts/test-stateful-updates.sh` on a Linux Docker host with Compose.
+  The test uses private Compose projects and loopback HTTP ports for WebDAV
+  and Wiki. It recreates the services with new version labels and an unhealthy
+  candidate using the same application images. It verifies file contents,
+  revision history and rollback, then restores a dump into another database.
+- Run `scripts/test-ldap.sh` with Go and Docker to exercise the admin and
+  portal APIs against disposable OpenLDAP and PostgreSQL containers.
+- Set `TEST_DOCKER=1` to include the container log, module recovery and
+  PostgreSQL restore tests. They need Docker Compose and a running daemon.
+  With `TEST_DATABASE_URL` also set, run
+  `go test -count=1 -v -run '^TestDockerGateway$' ./internal/modules` from
+  `backend/` to exercise installation, upgrade, failed update rollback,
+  recovery and uninstall through Nginx. Run on the Docker host so the
+  daemon can mount the temporary Nginx configuration directory. The test
+  uses a private network and a disposable module with no published ports.
+  Run `scripts/test-acme.sh` separately
+  for the certificate tests. These integration tests skip without their
+  respective environments.
 - `scripts/smoke.sh [base-url]` — logs in and checks the running platform's
   basics. CI (`.github/workflows/ci.yml`) runs all of it, including a smoke
   run against the real compose stack, on every push.
@@ -466,7 +537,8 @@ A version change must never delete customer data. Four rules enforce it:
   before a module update that migrates the shared database, and before
   "Restore everything" replaces it), the platform saves a full `pg_dump` to
   `data/snapshots/` and refuses to continue if that fails. The last 5 are
-  kept. To go back: `pg_restore --clean --if-exists --single-transaction`
+  kept. A dump is published only after pg_dump succeeds. Failed retries
+  leave completed snapshots in place. To go back: `pg_restore --clean --if-exists --single-transaction`
   that file into the `postgres` container.
 - **All or nothing.** Every migration runs in its own transaction.
 - **No downgrades.** If the database was upgraded by a newer version, older
@@ -478,15 +550,48 @@ A version change must never delete customer data. Four rules enforce it:
   `-- allow-destructive: <why no data is lost>` line. Prefer adding columns
   and tables; keep the old ones until a later version has stopped using them.
 
-**Module updates** add three more steps. Before replacing anything the
-platform keeps a copy of the module's current files and of its data volumes
-(`data/snapshots/module-files`, `data/snapshots/volumes`), alongside the
-database snapshot. After restarting on the new version it waits for every
-container to stay healthy; if they don't, the old files are put back and
-the old version is started again, and the Module Store shows why. The
-database is **not** rolled back automatically — that would erase what users
-saved meanwhile — which is safe because migrations only add, so the old
-version runs on the newer schema. Restoring a snapshot is a manual choice.
+**Full restore** needs temporary free space on the Docker host for one
+compressed database archive. The restore container reads the archive's
+object list before applying it in a single transaction. It preserves the
+live audit trigger and its function, audit history, backup runs and backup
+settings. If a module's data transfer fails, its status becomes an error
+and restore skips starting it. Resolve the transfer failure and repeat
+the restore on a clean recovery host before using that module.
+
+**Resource limits and recovery.** Keep the generated directories under
+`data/modules/` for ITBox alone. Each contains `docker-compose.yaml` and
+`.env`. ITBox stages both files before replacing the directory with a
+Linux atomic rename. If additional files are present, move them to a safe
+location outside that directory before retrying. A failed write preserves
+the previous configuration. A forced stop may leave a private
+`.render-*` staging directory containing credentials.
+
+The backend has a 512 MiB Go memory target within its 768 MiB container
+limit. Backup browsing rejects folder listings larger than 16 MiB to bound
+memory use. The limit applies to the listing, irrespective of file sizes.
+The full **Restore files** operation streams files independently.
+
+**Module updates** validate the manifest ID, version and Compose file
+before publishing a bundle. Existing module directories are exchanged
+atomically using Linux renameat2 with RENAME_EXCHANGE. If the filesystem
+does not support this operation the update fails before replacing the
+old directory. Stopped modules stay stopped during updates and restores.
+
+Before applying a live module update, the platform saves the current module
+files under `data/snapshots/module-files` and copies the volumes listed in
+the manifest’s `backup_volumes` under `data/snapshots/volumes`. Publishing a
+volume archive requires hard-link support in the snapshot directory. A
+missing declared volume or a failed snapshot stops the update. Modules
+that use PostgreSQL also trigger a database dump.
+
+**WebDAV update snapshots cover configuration only.** Back up shared files
+separately using the file share backup feature before upgrading.
+
+If the candidate fails its health checks, the platform restores the previous
+module files and starts the previous version. The database and named volumes
+retain their current contents so that writes made during the update survive.
+Migrations must remain compatible with the previous version. If a faulty
+release changes data, recovery from a snapshot is a separate manual step.
 
 Never bump the pinned `postgres:16` image casually: a major Postgres
 version can't open the previous version's data directory.

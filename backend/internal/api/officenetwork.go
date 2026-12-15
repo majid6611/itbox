@@ -111,9 +111,8 @@ func validOfficeNetwork(s string) (netip.Prefix, bool) {
 // SyncGatewayRoutesOnStart runs syncGatewayRoutes once at backend start,
 // retrying while the VPN module's own containers finish coming up — see
 // syncGatewayRoutes for why this needs to happen on every start.
-func (s *Server) SyncGatewayRoutesOnStart() {
-	ctx := context.Background()
-	for attempt := 0; attempt < 20; attempt++ {
+func (s *Server) SyncGatewayRoutesOnStart(ctx context.Context) {
+	for attempt := 0; attempt < 20 && ctx.Err() == nil; attempt++ {
 		err := s.syncGatewayRoutes(ctx)
 		if err == nil {
 			return
@@ -122,7 +121,9 @@ func (s *Server) SyncGatewayRoutesOnStart() {
 			log.Printf("gateway routes: giving up at startup: %v", err)
 			return
 		}
-		time.Sleep(15 * time.Second)
+		if !waitForRetry(ctx, 15*time.Second) {
+			return
+		}
 	}
 }
 

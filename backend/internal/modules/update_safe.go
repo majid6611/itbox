@@ -10,6 +10,8 @@ import (
 	"sort"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"it-platform/backend/internal/db"
 )
 
@@ -31,7 +33,34 @@ const updateHealthTimeout = 90 * time.Second
 // erase whatever users saved since the update began. Migrations only add
 // (see TestMigrationsDontDestroyData), so the old version runs fine on the
 // newer schema. Restoring a snapshot stays a manual, explicit decision.
-func (m *Manager) applyBundle(ctx context.Context, moduleID string, bundle []byte) error {
+func (m *Manager) applyBundle(ctx context.Context, moduleID, version string, bundle []byte) error {
+	if !filepath.IsLocal(moduleID) || moduleID == "." || filepath.Base(moduleID) != moduleID {
+		return fmt.Errorf("invalid module ID %q", moduleID)
+	}
+	// Stage a complete replacement on the same filesystem. The outer
+	// directory has no manifest, so catalog scans ignore it.
+	work, err := os.MkdirTemp(m.registry.modulesDir, ".update-*")
+	if err != nil {
+		return fmt.Errorf("stage update: %w", err)
+	}
+	defer os.RemoveAll(work)
+	candidate := filepath.Join(work, "candidate")
+	if err := extractBundle(bundle, candidate); err != nil {
+		return fmt.Errorf("extract module bundle: %w", err)
+	}
+	manifest, err := LoadManifest(candidate)
+	if err != nil {
+		return err
+	}
+	if manifest.ID != moduleID || manifest.Version != version || version == "" {
+		return fmt.Errorf("expected %s version %s, got %s version %s", moduleID, version, manifest.ID, manifest.Version)
+	}
+	if manifest.Available {
+		info, err := os.Stat(filepath.Join(candidate, manifest.ComposeFile))
+		if !filepath.IsLocal(manifest.ComposeFile) || err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("invalid or missing compose file %q", manifest.ComposeFile)
+		}
+	}
 	destDir := filepath.Join(m.registry.modulesDir, moduleID)
 	old, hadOld := m.registry.Get(moduleID)
 	status, installed, err := m.GetInstalled(ctx, moduleID)
@@ -40,9 +69,11 @@ func (m *Manager) applyBundle(ctx context.Context, moduleID string, bundle []byt
 	}
 	live := hadOld && installed && status.Status != "not_installed"
 
-	var keepDir string
 	if live {
-		if old.NeedsDatabase {
+		if !manifest.Available {
+			return fmt.Errorf("installed module needs a compose file")
+		}
+		if old.NeedsDatabase || manifest.NeedsDatabase {
 			if _, err := db.Snapshot(ctx, m.databaseURL, m.SnapshotDir, "before-update-"+moduleID); err != nil {
 				return fmt.Errorf("not updating: couldn't take a safety snapshot of the database first: %w", err)
 			}
@@ -50,32 +81,40 @@ func (m *Manager) applyBundle(ctx context.Context, moduleID string, bundle []byt
 		if err := m.snapshotVolumes(ctx, moduleID); err != nil {
 			return fmt.Errorf("not updating: couldn't save a copy of the module's data first: %w", err)
 		}
-		keepDir = filepath.Join(m.SnapshotDir, "module-files", moduleID, old.Version)
-		os.RemoveAll(keepDir)
+		parent := filepath.Join(m.SnapshotDir, "module-files", moduleID)
+		if err := os.MkdirAll(parent, 0700); err != nil {
+			return err
+		}
+		keepDir, err := os.MkdirTemp(parent, old.Version+"-*")
+		if err != nil {
+			return err
+		}
 		if err := copyDir(destDir, keepDir); err != nil {
 			return fmt.Errorf("not updating: couldn't keep a copy of the current version: %w", err)
 		}
 	}
 
-	if err := extractBundle(bundle, destDir); err != nil {
-		if keepDir != "" {
-			m.restoreFiles(destDir, keepDir)
-		}
-		return fmt.Errorf("extract module bundle: %w", err)
+	// Exchange directories atomically on the Linux Docker host. A failure
+	// (including unsupported filesystems) leaves the current tree in place.
+	if hadOld {
+		err = unix.Renameat2(unix.AT_FDCWD, candidate, unix.AT_FDCWD, destDir, unix.RENAME_EXCHANGE)
+	} else {
+		err = os.Rename(candidate, destDir)
 	}
-	if err := m.registry.Reload(); err != nil {
-		return fmt.Errorf("reload catalog: %w", err)
+	if err != nil {
+		return fmt.Errorf("publish module: %w", err)
 	}
-	manifest, ok := m.registry.Get(moduleID)
-	if !ok {
-		return fmt.Errorf("module %q missing from catalog after extracting its bundle", moduleID)
-	}
+	manifest.Dir = destDir
+	m.registry.mu.Lock()
+	m.registry.byID[moduleID] = manifest
+	m.registry.mu.Unlock()
 	if !live {
 		return nil // a newly fetched module nobody has installed yet
 	}
 
-	err = m.doInstall(ctx, moduleID, manifest, status.Config)
-	if err == nil {
+	start := status.Status != "stopped"
+	err = m.doInstall(ctx, moduleID, manifest, status.Config, start)
+	if err == nil && start {
 		err = m.WaitHealthy(ctx, moduleID, updateHealthTimeout)
 	}
 	if err == nil {
@@ -83,27 +122,27 @@ func (m *Manager) applyBundle(ctx context.Context, moduleID string, bundle []byt
 	}
 
 	// Failed: back to the version that was working.
-	m.restoreFiles(destDir, keepDir)
-	if rerr := m.registry.Reload(); rerr != nil {
-		return fmt.Errorf("update to %s failed (%v) and the old version couldn't be reloaded: %w", manifest.Version, err, rerr)
+	if rerr := unix.Renameat2(unix.AT_FDCWD, candidate, unix.AT_FDCWD, destDir, unix.RENAME_EXCHANGE); rerr != nil {
+		m.markError(moduleID, rerr)
+		return fmt.Errorf("update failed (%v); restoring previous module files failed: %w", err, rerr)
 	}
-	restored, ok := m.registry.Get(moduleID)
-	if !ok {
-		return fmt.Errorf("update to %s failed (%v) and the old version is missing", manifest.Version, err)
-	}
-	if rerr := m.doInstall(ctx, moduleID, restored, status.Config); rerr != nil {
+	m.registry.mu.Lock()
+	m.registry.byID[moduleID] = old
+	m.registry.mu.Unlock()
+	// The update deadline may have expired. Rollback needs its own budget.
+	ctx, cancel := longOp()
+	defer cancel()
+	if rerr := m.doInstall(ctx, moduleID, old, status.Config, start); rerr != nil {
 		m.markError(moduleID, rerr)
 		return fmt.Errorf("update to %s failed (%v) and starting version %s again also failed: %w", manifest.Version, err, old.Version, rerr)
 	}
-	if rerr := m.WaitHealthy(ctx, moduleID, updateHealthTimeout); rerr != nil {
-		return fmt.Errorf("update to %s failed (%v); restored version %s but it isn't healthy either: %w", manifest.Version, err, old.Version, rerr)
+	if start {
+		if rerr := m.WaitHealthy(ctx, moduleID, updateHealthTimeout); rerr != nil {
+			m.markError(moduleID, rerr)
+			return fmt.Errorf("update to %s failed (%v); restored version %s but it isn't healthy either: %w", manifest.Version, err, old.Version, rerr)
+		}
 	}
-	return fmt.Errorf("update to %s failed and was rolled back to %s; no data was changed: %w", manifest.Version, old.Version, err)
-}
-
-func (m *Manager) restoreFiles(destDir, keepDir string) {
-	os.RemoveAll(destDir)
-	_ = copyDir(keepDir, destDir)
+	return fmt.Errorf("update to %s failed and was rolled back to %s: %w", manifest.Version, old.Version, err)
 }
 
 // snapshotVolumes saves a tar of each volume the module opted in to
@@ -117,7 +156,7 @@ func (m *Manager) snapshotVolumes(ctx context.Context, moduleID string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	stamp := time.Now().UTC().Format("20060102-150405")
+	stamp := time.Now().UTC().Format("20060102-150405.000000000")
 	for key, volume := range vols {
 		if err := m.docker.TarVolumeToFile(ctx, volume, filepath.Join(dir, fmt.Sprintf("%s-%s-%s.tar.gz", stamp, moduleID, key))); err != nil {
 			return err

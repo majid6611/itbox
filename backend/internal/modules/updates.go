@@ -165,7 +165,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, moduleID string) error {
 		if err != nil {
 			err = fmt.Errorf("download module bundle: %w", err)
 		} else {
-			err = m.applyBundle(ctx, moduleID, bundle)
+			err = m.applyBundle(ctx, moduleID, entry.LatestVersion, bundle)
 		}
 		if err != nil {
 			log.Printf("module update %s: %v", moduleID, err)

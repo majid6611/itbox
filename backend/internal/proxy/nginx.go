@@ -79,6 +79,29 @@ type RouteTarget struct {
 	TLS bool
 }
 
+// Stage outside the *.conf include pattern. An interrupted write or full
+// disk must leave the last complete snippet available for the next boot.
+func writeConfig(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".nginx-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.Write(data); err == nil {
+		err = f.Chmod(0644)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
 func (m *Manager) confPath(moduleID, routeName string) string {
 	if routeName == "" {
 		routeName = "default"
@@ -99,7 +122,7 @@ func (m *Manager) pathRouteConfPath(moduleID string) string {
 	return filepath.Join(m.pathsDir(), moduleID+".conf")
 }
 
-// SetRoutes writes (or overwrites) a module's vhosts, one per RouteTarget,
+// SetRoutes replaces the complete set of vhosts for one module,
 // then reloads nginx once.
 //
 // A module route always gets a plain HTTP/1.1 vhost here — that's not a
@@ -129,6 +152,7 @@ const internalOnlyACL = `    allow 10.0.0.0/8;
 `
 
 func (m *Manager) SetRoutes(ctx context.Context, moduleID string, routes []RouteTarget) error {
+	keep := make(map[string]bool, len(routes))
 	for _, r := range routes {
 		var conf string
 		if r.PrivatePort != 0 {
@@ -272,9 +296,16 @@ server {
 		}
 		conf += normal
 
-		if err := os.WriteFile(m.confPath(moduleID, r.Name), []byte(conf), 0o644); err != nil {
+		keep[m.confPath(moduleID, r.Name)] = true
+		if err := writeConfig(m.confPath(moduleID, r.Name), []byte(conf)); err != nil {
 			return fmt.Errorf("write nginx vhost for %s/%s: %w", moduleID, r.Name, err)
 		}
+	}
+	// An update can drop a hostname. A rollback can also drop a new
+	// candidate's hostname. Neither should route to the surviving service.
+	removed, err := m.pruneVhosts(moduleID, keep)
+	if err != nil || (!removed && len(routes) == 0) {
+		return err
 	}
 	if err := m.docker.ReloadNginx(ctx, m.containerName); err != nil {
 		return fmt.Errorf("reload nginx: %w", err)
@@ -293,22 +324,33 @@ func (m *Manager) RemoveRoutes(ctx context.Context, moduleID string) error {
 		return fmt.Errorf("remove tls cert dir for %s: %w", moduleID, err)
 	}
 
-	matches, err := filepath.Glob(filepath.Join(m.confDir, moduleID+"__*.conf"))
+	return m.SetRoutes(ctx, moduleID, nil)
+}
+
+func (m *Manager) pruneVhosts(moduleID string, keep map[string]bool) (bool, error) {
+	entries, err := os.ReadDir(m.confDir)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
 	if err != nil {
-		return fmt.Errorf("list nginx vhosts for %s: %w", moduleID, err)
+		return false, fmt.Errorf("list nginx vhosts for %s: %w", moduleID, err)
 	}
-	if len(matches) == 0 {
-		return nil
-	}
-	for _, f := range matches {
-		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("remove nginx vhost %s: %w", f, err)
+	removed := false
+	for _, entry := range entries {
+		owner, _, ok := strings.Cut(entry.Name(), "__")
+		if !ok || owner != moduleID || entry.IsDir() || !strings.HasSuffix(entry.Name(), ".conf") {
+			continue
 		}
+		path := filepath.Join(m.confDir, entry.Name())
+		if keep[path] {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return false, fmt.Errorf("remove nginx vhost %s: %w", path, err)
+		}
+		removed = true
 	}
-	if err := m.docker.ReloadNginx(ctx, m.containerName); err != nil {
-		return fmt.Errorf("reload nginx: %w", err)
-	}
-	return nil
+	return removed, nil
 }
 
 // PathRouteTarget is one URL-path-prefix -> upstream mapping for a
@@ -323,6 +365,9 @@ type PathRouteTarget struct {
 // snippet — a location block per path prefix, included from inside the
 // main site's server block — then reloads nginx.
 func (m *Manager) SetPathRoutes(ctx context.Context, moduleID string, targets []PathRouteTarget) error {
+	if len(targets) == 0 {
+		return m.RemovePathRoutes(ctx, moduleID)
+	}
 	if err := os.MkdirAll(m.pathsDir(), 0o755); err != nil {
 		return fmt.Errorf("create nginx paths dir: %w", err)
 	}
@@ -352,7 +397,7 @@ func (m *Manager) SetPathRoutes(ctx context.Context, moduleID string, targets []
     }
 `, t.Path, t.Upstream)
 	}
-	if err := os.WriteFile(m.pathRouteConfPath(moduleID), []byte(conf), 0o644); err != nil {
+	if err := writeConfig(m.pathRouteConfPath(moduleID), []byte(conf)); err != nil {
 		return fmt.Errorf("write nginx path routes for %s: %w", moduleID, err)
 	}
 	if err := m.docker.ReloadNginx(ctx, m.containerName); err != nil {
@@ -415,7 +460,7 @@ func (m *Manager) ApplyMainSite(ctx context.Context, domain string) error {
 	if err := os.MkdirAll(m.mainSiteDir(), 0o755); err != nil {
 		return fmt.Errorf("create nginx server dir: %w", err)
 	}
-	if err := os.WriteFile(m.mainSiteNamesPath(), []byte("    server_name "+domain+";\n"+acmeLocation), 0o644); err != nil {
+	if err := writeConfig(m.mainSiteNamesPath(), []byte("    server_name "+domain+";\n"+acmeLocation)); err != nil {
 		return fmt.Errorf("write main site names: %w", err)
 	}
 	path := m.mainSiteTLSPath()
@@ -448,7 +493,7 @@ func (m *Manager) ApplyMainSite(ctx context.Context, domain string) error {
         return 301 https://$host$request_uri;
     }
 `
-		if err := os.WriteFile(path, []byte(conf), 0o644); err != nil {
+		if err := writeConfig(path, []byte(conf)); err != nil {
 			return fmt.Errorf("write main site tls config: %w", err)
 		}
 	}

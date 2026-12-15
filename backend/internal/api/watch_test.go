@@ -6,24 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"it-platform/backend/internal/syslog"
+	"it-platform/backend/internal/testdb"
 )
 
 func TestLogChangesWritesOnlyChanges(t *testing.T) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL not set")
-	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
+	pool := testdb.New(t)
 	sql, _ := os.ReadFile("../db/migrations/0018_system_log.sql")
-	pool.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
 	if _, err := pool.Exec(ctx, string(sql)); err != nil {
 		t.Fatal(err)
 	}

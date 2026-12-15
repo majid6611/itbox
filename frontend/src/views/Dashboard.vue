@@ -44,23 +44,24 @@ function sparkPoints(key: 'disk' | 'mem' | 'load', max: number) {
 
 const query = ref('')
 const moduleFilter = ref('all')
-const loadError = ref('')
+const peopleUnavailable = ref(false)
+const historyUnavailable = ref(false)
 const refreshing = ref(false)
 const healthUnavailable = ref(false)
 const visibleModules = computed(() => modules.catalog.filter(m =>
-  (moduleFilter.value === 'all' || (moduleFilter.value === 'installed' ? statusFor(m.id) !== 'not_installed' : ['stopped', 'error'].includes(statusFor(m.id)))) &&
+  (moduleFilter.value === 'all' || (moduleFilter.value === 'installed' ? statusFor(m.id) !== 'not_installed' : needsAttention(m.id))) &&
   `${m.name} ${m.description}`.toLowerCase().includes(query.value.toLowerCase().trim()),
 ))
 async function refresh() {
+  if (refreshing.value) return
   refreshing.value = true
-  loadError.value = ''
   const results = await Promise.allSettled([
     modules.fetchAll(), users.fetchAll(),
     api.get<{ checks: HealthCheck[] }>('/health/report'),
     api.get<{ samples: Sample[] }>('/health/history'),
   ])
-  if (results[0].status === 'rejected') loadError.value = 'Could not load services. Try refreshing.'
-  if (results[1].status === 'rejected') loadError.value += ' People data is currently unavailable.'
+  peopleUnavailable.value = results[1].status === 'rejected'
+  historyUnavailable.value = results[3].status === 'rejected'
   const health = results[2]
   checks.value = health.status === 'fulfilled' ? health.value.checks ?? [] : null
   healthUnavailable.value = health.status === 'rejected'
@@ -73,9 +74,27 @@ function statusFor(id: string) {
   return modules.statuses[id]?.status ?? 'not_installed'
 }
 
+// Disabled services are intentionally stopped. A running service may
+// still fail a live health check or have a failed update.
+function needsAttention(id: string) {
+  return statusFor(id) === 'error' || modules.updates[id]?.status === 'failed' || serviceFault(id)
+}
+
+function serviceFault(id: string) {
+  const name = modules.catalog.find(m => m.id === id)?.name
+  return statusFor(id) === 'running' && problems.value.some(p => p.name === name && p.status === 'bad')
+}
+
+function serviceLabel(id: string) {
+  if (serviceFault(id)) return 'Health check failed'
+  if (modules.updates[id]?.status === 'failed') return 'Update failed'
+  if (statusFor(id) === 'stopped') return 'Disabled'
+  return statusFor(id).replaceAll('_', ' ')
+}
+
 function pillClass(status: string) {
   if (status === 'running') return 'pill-good'
-  if (status === 'stopped' || status === 'installing') return 'pill-warn'
+  if (status === 'installing') return 'pill-warn'
   if (status === 'error') return 'pill-bad'
   return 'pill-neutral'
 }
@@ -84,28 +103,30 @@ function pillClass(status: string) {
 // the rest of the catalog is "not yet part of this deployment," not a
 // problem to flag alongside real running/stopped services.
 const installed = computed(() => modules.catalog.filter((m) => statusFor(m.id) !== 'not_installed'))
-const runningCount = computed(() => installed.value.filter((m) => statusFor(m.id) === 'running').length)
-const attentionCount = computed(() => installed.value.filter((m) => ['stopped', 'error'].includes(statusFor(m.id))).length)
+const runningCount = computed(() => installed.value.filter((m) => statusFor(m.id) === 'running' && !serviceFault(m.id)).length)
+const attentionCount = computed(() => modules.catalog.filter((m) => needsAttention(m.id)).length)
 </script>
 
 <template>
   <div>
     <div class="page-heading">
       <div><span class="eyebrow">YOUR WORKSPACE AT A GLANCE</span><h1>Overview</h1>
-      <p class="subtitle">Your services, your people. Everything in one place.</p></div>
+      <p class="subtitle">Check service health and employee sign-ins.</p></div>
       <button class="secondary refresh" :disabled="refreshing" @click="refresh">{{ refreshing ? 'Refreshing…' : 'Refresh overview' }}</button>
     </div>
-    <p v-if="loadError" class="notice" role="alert">{{ loadError }}</p>
-    <p v-if="healthUnavailable" class="hint" role="status">Health report is currently unavailable.</p>
+    <p v-if="healthUnavailable" class="notice" role="alert">Couldn’t check system health. Refresh the overview to try again.</p>
+    <p v-if="historyUnavailable" class="hint" role="status">Usage history is unavailable. Refresh the overview to try again.</p>
 
     <div v-if="checks" class="card health" :class="{ 'health-bad': problems.some((p) => p.status === 'bad') }">
-      <p v-if="checks.length > 0 && problems.length === 0" class="health-ok"><span class="pill pill-good">Healthy</span><strong>All health checks passed</strong><span class="hint">No issues reported by your deployment.</span></p>
+      <p v-if="checks.length > 0 && problems.length === 0" class="health-ok"><span class="pill pill-good">Healthy</span><strong>All health checks passed</strong></p>
       <p v-else-if="checks.length === 0" class="hint">No health checks reported yet.</p>
       <template v-else>
         <p class="health-title">Needs attention</p>
         <p v-for="p in problems" :key="p.name" class="health-row">
           <span class="pill" :class="p.status === 'bad' ? 'pill-bad' : 'pill-warn'">{{ p.name }}</span>
           {{ p.detail }}
+          <router-link v-if="p.name === 'Backup'" to="/backup">Review backups</router-link>
+          <router-link v-else-if="modules.catalog.some(m => m.name === p.name)" to="/modules">Review service</router-link>
         </p>
       </template>
       <div v-if="trends.length" class="trends" aria-label="Last 7 days">
@@ -117,7 +138,8 @@ const attentionCount = computed(() => installed.value.filter((m) => ['stopped', 
       </div>
     </div>
 
-    <p v-if="modules.loading" class="hint">Loading…</p>
+    <p v-if="modules.loading" role="status" class="hint">Loading services…</p>
+    <p v-else-if="modules.loadFailed" class="notice" role="alert">Couldn’t load services. Refresh the overview to try again.</p>
     <template v-else>
       <div class="stats">
         <div class="stat card">
@@ -144,44 +166,45 @@ const attentionCount = computed(() => installed.value.filter((m) => ['stopped', 
         <router-link
           v-for="m in visibleModules"
           :key="m.id"
-          :to="statusFor(m.id) === 'running' && m.internal_panel ? m.internal_panel : '/modules'"
+          :to="!needsAttention(m.id) && statusFor(m.id) === 'running' && m.internal_panel ? m.internal_panel : '/modules'"
           class="row"
         >
           <span class="service-icon"><Icon name="modules" :size="20" /></span><span class="service-copy"><span class="row-name">{{ m.name }}</span><span class="service-description">{{ m.description }}</span></span>
-          <span class="pill" :class="pillClass(statusFor(m.id))">{{ statusFor(m.id).replaceAll('_', ' ') }}</span>
+          <span class="pill" :class="pillClass(needsAttention(m.id) ? 'error' : statusFor(m.id))">{{ serviceLabel(m.id) }}</span>
         </router-link>
       </div>
-      <p v-if="!visibleModules.length" class="empty-state">{{ query || moduleFilter !== 'all' ? 'No services match your filters.' : 'Your workspace is ready for its first service.' }} <router-link v-if="!modules.catalog.length" to="/modules">Browse modules</router-link></p>
+      <p v-if="!visibleModules.length" class="empty-state">{{ query.trim() ? 'No services match your search.' : moduleFilter === 'attention' ? 'No services need attention.' : moduleFilter === 'installed' ? 'No services installed yet.' : 'No services in the catalog.' }} <router-link v-if="!modules.catalog.length" to="/modules">Browse modules</router-link></p>
       </section>
-      <div v-if="users.available && people.length" class="card people">
-        <div class="people-head">
-          <h2>People</h2>
-          <span class="hint">{{ signedInCount }} signed in · <router-link to="/users">Manage users</router-link></span>
-        </div>
-        <table class="people-table">
-          <thead>
-            <tr><th>Person</th><th>Group</th><th>Last sign-in</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="u in people" :key="u.username">
-              <td>
-                <strong>{{ u.name || u.username }}</strong> <span class="uname">{{ u.username }}</span>
-                <span v-if="u.signed_in" class="pill pill-good">signed in</span>
-              </td>
-              <td>{{ u.group || '—' }}</td>
-              <td :title="u.last_login ? new Date(u.last_login).toLocaleString() + (u.last_login_ip ? ' from ' + u.last_login_ip : '') : ''">
-                {{ (u.last_login || !u.signed_in ? timeAgo(u.last_login) : 'earlier (before tracking began)') }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="hint small">
-          Counts sign-ins to the employee portal. "Signed in" means an open session (they stay signed in for up to a
-          week), not that someone is using it this minute.
-        </p>
-      </div>
       <router-link to="/modules" class="manage-link"><Icon name="modules" :size="15" /> Manage modules</router-link>
     </template>
+    <p v-if="peopleUnavailable" role="alert" class="notice">Couldn’t load employee sign-ins. Refresh the overview to try again.</p>
+    <div v-else-if="!users.loading && users.available && people.length" class="card people">
+      <div class="people-head">
+        <h2>People</h2>
+        <span class="hint">{{ signedInCount }} signed in · <router-link to="/users">Manage users</router-link></span>
+      </div>
+      <table class="people-table">
+        <thead>
+          <tr><th>Person</th><th>Group</th><th>Last sign-in</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="u in people" :key="u.username">
+            <td>
+              <strong>{{ u.name || u.username }}</strong> <span class="uname">{{ u.username }}</span>
+              <span v-if="u.signed_in" class="pill pill-good">signed in</span>
+            </td>
+            <td>{{ u.group || '—' }}</td>
+            <td :title="u.last_login ? new Date(u.last_login).toLocaleString() + (u.last_login_ip ? ' from ' + u.last_login_ip : '') : ''">
+              {{ (u.last_login || !u.signed_in ? timeAgo(u.last_login) : 'earlier (before tracking began)') }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="hint small">
+        Counts sign-ins to the employee portal. "Signed in" means an open session (they stay signed in for up to a
+        week), not that someone is using it this minute.
+      </p>
+    </div>
   </div>
 </template>
 

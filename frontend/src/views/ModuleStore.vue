@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorText } from '../api/client'
 import { onMounted, reactive } from 'vue'
 import { useModulesStore } from '../stores/modules'
 import type { Manifest } from '../api/types'
@@ -8,11 +9,30 @@ const openForms = reactive<Record<string, boolean>>({})
 const formValues = reactive<Record<string, Record<string, string>>>({})
 const busy = reactive<Record<string, boolean>>({})
 
-onMounted(async () => {
-  await modules.fetchAll()
-  // Look for updates on every visit; no internet just means no badges.
-  modules.checkForUpdates()
-})
+const actionErrors = reactive<Record<string, string>>({})
+
+async function load() {
+  await modules.refreshStatus()
+  if (!modules.loadFailed) await modules.checkForUpdates()
+}
+onMounted(load)
+
+function pending(id: string) {
+  return busy[id] || modules.updates[id]?.status === 'updating'
+}
+
+async function perform(id: string, action: () => Promise<void>) {
+  if (pending(id)) return
+  busy[id] = true
+  actionErrors[id] = ''
+  try {
+    await action()
+  } catch (e) {
+    actionErrors[id] = errorText(e, 'Couldn’t confirm the change. Check the module status before retrying.')
+  } finally {
+    busy[id] = false
+  }
+}
 
 function statusFor(id: string) {
   return modules.statuses[id]?.status ?? 'not_installed'
@@ -33,13 +53,8 @@ function isPrivate(id: string) {
   return modules.statuses[id]?.visibility === 'private'
 }
 
-async function toggleVisibility(id: string) {
-  busy[id] = true
-  try {
-    await modules.setVisibility(id, isPrivate(id) ? 'public' : 'private')
-  } finally {
-    busy[id] = false
-  }
+function toggleVisibility(id: string) {
+  return perform(id, () => modules.setVisibility(id, isPrivate(id) ? 'public' : 'private'))
 }
 
 function visibleFields(m: Manifest) {
@@ -74,25 +89,20 @@ function generateSecret(moduleId: string, key: string) {
   formValues[moduleId][key] = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function submitInstall(id: string) {
-  busy[id] = true
-  try {
+function submitInstall(id: string) {
+  return perform(id, async () => {
     await modules.install(id, formValues[id] ?? {})
     openForms[id] = false
-  } finally {
-    busy[id] = false
-  }
+    delete formValues[id]
+  })
 }
 
-async function run(id: string, action: 'enable' | 'disable' | 'uninstall') {
-  busy[id] = true
-  try {
-    if (action === 'enable') await modules.enable(id)
-    if (action === 'disable') await modules.disable(id)
-    if (action === 'uninstall') await modules.uninstall(id)
-  } finally {
-    busy[id] = false
+function run(id: string, action: 'enable' | 'disable' | 'uninstall') {
+  if (action === 'uninstall') {
+    const name = modules.catalog.find(m => m.id === id)?.name ?? id
+    if (!confirm(`Uninstall ${name}? The service will stop and users will lose access. Stored data volumes will be kept for reinstallation.`)) return
   }
+  return perform(id, () => modules[action](id))
 }
 
 function severityPillClass(severity: string) {
@@ -101,19 +111,8 @@ function severityPillClass(severity: string) {
   return 'pill-neutral'
 }
 
-async function applyModuleUpdate(id: string) {
-  busy[id] = true
-  try {
-    await modules.applyUpdate(id)
-    // The update runs in the background (safety copies, restart, health
-    // check, and a rollback if it doesn't come up); follow it to the end.
-    while (modules.updates[id]?.status === 'updating') {
-      await new Promise((r) => setTimeout(r, 3000))
-      await modules.fetchAll()
-    }
-  } finally {
-    busy[id] = false
-  }
+function applyModuleUpdate(id: string) {
+  return perform(id, () => modules.applyUpdate(id))
 }
 </script>
 
@@ -129,9 +128,15 @@ async function applyModuleUpdate(id: string) {
       </button>
     </div>
     <p v-if="modules.updateCheckError" class="subtitle">{{ modules.updateCheckError }}</p>
-    <div class="grid">
+    <div v-if="modules.loadFailed" role="alert">
+      Couldn’t load the module list.
+      <button :disabled="modules.loading" @click="load">Retry</button>
+    </div>
+    <p v-else-if="modules.loading && !modules.catalog.length" role="status">Loading modules…</p>
+    <div v-else class="grid">
       <div v-for="m in modules.catalog" :key="m.id" class="card">
         <h2>{{ m.name }}</h2>
+        <p v-if="actionErrors[m.id]" role="alert" class="error-message">{{ actionErrors[m.id] }}</p>
         <p>{{ m.description }}</p>
         <p class="category">{{ m.category }} · v{{ m.version }}</p>
 
@@ -140,7 +145,7 @@ async function applyModuleUpdate(id: string) {
             {{ modules.updates[m.id].severity }} update
           </span>
           <p class="changelog">{{ modules.updates[m.id].changelog }}</p>
-          <button class="secondary" :disabled="busy[m.id]" @click="applyModuleUpdate(m.id)">
+          <button class="secondary" :disabled="pending(m.id)" @click="applyModuleUpdate(m.id)">
             {{ busy[m.id] || modules.updates[m.id].status === 'updating' ? 'Updating…' : `Update to ${modules.updates[m.id].latest_version}` }}
           </button>
           <p v-if="modules.updates[m.id].status === 'failed'" class="update-failed">{{ modules.updates[m.id].message }}</p>
@@ -175,15 +180,15 @@ async function applyModuleUpdate(id: string) {
               </div>
               <input v-else v-model="formValues[m.id][f.key]" type="text" />
             </label>
-            <button type="submit" :disabled="busy[m.id]">{{ busy[m.id] ? 'Starting…' : 'Confirm install' }}</button>
+            <button type="submit" :disabled="pending(m.id)">{{ busy[m.id] ? 'Starting…' : 'Confirm install' }}</button>
           </form>
         </div>
 
         <div v-else class="actions">
           <span class="pill" :class="statusFor(m.id) === 'running' ? 'pill-good' : 'pill-warn'">{{ statusFor(m.id) }}</span>
-          <button v-if="statusFor(m.id) === 'stopped'" :disabled="busy[m.id]" @click="run(m.id, 'enable')">Enable</button>
-          <button v-if="statusFor(m.id) === 'running'" class="secondary" :disabled="busy[m.id]" @click="run(m.id, 'disable')">Disable</button>
-          <button class="secondary" :disabled="busy[m.id]" @click="run(m.id, 'uninstall')">Uninstall</button>
+          <button v-if="statusFor(m.id) === 'stopped'" :disabled="pending(m.id)" @click="run(m.id, 'enable')">Enable</button>
+          <button v-if="statusFor(m.id) === 'running'" class="secondary" :disabled="pending(m.id)" @click="run(m.id, 'disable')">Disable</button>
+          <button class="secondary" :disabled="pending(m.id)" @click="run(m.id, 'uninstall')">Uninstall</button>
 
           <ul v-if="statusFor(m.id) === 'running' && (modules.links[m.id]?.length || m.internal_panel)" class="links">
             <li v-if="m.internal_panel">
@@ -203,7 +208,7 @@ async function applyModuleUpdate(id: string) {
             <span class="pill" :class="isPrivate(m.id) ? 'pill-neutral' : 'pill-warn'">
               {{ isPrivate(m.id) ? 'Private (office network and VPN only)' : 'Public (anyone who can reach this server, including the internet)' }}
             </span>
-            <button class="secondary" :disabled="busy[m.id]" @click="toggleVisibility(m.id)">
+            <button class="secondary" :disabled="pending(m.id)" @click="toggleVisibility(m.id)">
               {{ isPrivate(m.id) ? 'Make public' : 'Make private' }}
             </button>
             <p v-if="isPrivate(m.id) && modules.statuses[m.id]?.private_port" class="hint">

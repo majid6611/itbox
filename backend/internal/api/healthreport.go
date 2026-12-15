@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"syscall"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 )
 
 // HealthCheck is one line of the "is everything OK?" report.
@@ -68,11 +70,17 @@ func (s *Server) diskHealth() HealthCheck {
 const backupTooOld = 7 * 24 * time.Hour
 
 func (s *Server) backupHealth(ctx context.Context) HealthCheck {
-	cfg, _ := s.getBackupConfig(ctx)
+	cfg, err := s.getBackupConfig(ctx)
+	if err != nil {
+		return HealthCheck{Name: "Backup", Status: "warn", Detail: "Could not read backup settings"}
+	}
 	var status string
 	var started time.Time
-	err := s.DB.QueryRow(ctx, `SELECT status, started_at FROM backup_runs WHERE kind = 'backup' ORDER BY started_at DESC LIMIT 1`).Scan(&status, &started)
+	err = s.DB.QueryRow(ctx, `SELECT status, started_at FROM backup_runs WHERE kind = 'backup' ORDER BY started_at DESC LIMIT 1`).Scan(&status, &started)
 	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return HealthCheck{Name: "Backup", Status: "warn", Detail: "Could not read backup history"}
+		}
 		if s.backupStorageMissing(ctx, cfg) {
 			return HealthCheck{Name: "Backup", Status: "warn", Detail: "No backup yet — install the Backup Storage module (or choose an AWS destination) to start automatic backups"}
 		}
@@ -84,6 +92,8 @@ func (s *Server) backupHealth(ctx context.Context) HealthCheck {
 		ago = fmt.Sprintf("%.0f days ago", age.Hours()/24)
 	}
 	switch {
+	case status == "running":
+		return HealthCheck{Name: "Backup", Status: "warn", Detail: "Backup in progress"}
 	case status == "error":
 		return HealthCheck{Name: "Backup", Status: "bad", Detail: "The last backup failed (" + ago + ")"}
 	case cfg.Schedule == "off" && age > backupTooOld:
@@ -132,7 +142,7 @@ func (s *Server) healthChecks(ctx context.Context) ([]HealthCheck, error) {
 	if c, ok := s.vpnApprovalHealth(ctx); ok {
 		checks = append(checks, c)
 	}
-	if c, ok := s.certificateHealth(); ok {
+	if c, ok := s.certificateHealth(ctx); ok {
 		checks = append(checks, c)
 	}
 	if c, ok := s.adminPasswordHealth(ctx); ok {
@@ -178,8 +188,8 @@ func (s *Server) adminPasswordHealth(ctx context.Context) (HealthCheck, bool) {
 // "Soon" is relative to the certificate's lifetime: a sixth of it (never more
 // than 30 days) is a warning, a twentieth (never more than 7 days) is bad — so
 // a 90-day certificate warns at 15 days, a 700-day local one at 30.
-func (s *Server) certificateHealth() (HealthCheck, bool) {
-	if f := s.Modules.LetsEncryptFailure(context.Background()); f != "" {
+func (s *Server) certificateHealth(ctx context.Context) (HealthCheck, bool) {
+	if f := s.Modules.LetsEncryptFailure(ctx); f != "" {
 		return HealthCheck{Name: "HTTPS certificate", Status: "warn", Detail: "Let's Encrypt couldn't renew: " + f}, true
 	}
 	notAfter, lifetime, ok := s.Modules.CertExpiry()

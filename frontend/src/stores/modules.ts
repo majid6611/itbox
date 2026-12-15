@@ -12,7 +12,7 @@ import type {
 
 const POLL_INTERVAL_MS = 3000
 
-let pollTimer: ReturnType<typeof setInterval> | undefined
+let pollTimer: ReturnType<typeof setTimeout> | undefined
 
 export const useModulesStore = defineStore('modules', {
   state: () => ({
@@ -22,6 +22,7 @@ export const useModulesStore = defineStore('modules', {
     updates: {} as Record<string, ModuleUpdate>,
     fit: {} as Record<string, ModuleFit>,
     loading: false,
+    loadFailed: false,
     checkingUpdates: false,
     updateCheckError: '',
   }),
@@ -35,43 +36,46 @@ export const useModulesStore = defineStore('modules', {
         this.links = res.links
         this.updates = res.updates
         this.fit = res.fit ?? {}
+        this.loadFailed = false
+      } catch (e) {
+        this.loadFailed = true
+        throw e
       } finally {
         this.loading = false
+        this.ensurePolling()
       }
-      this.ensurePolling()
     },
-    // Installs run in the background on the server (they can take minutes
-    // pulling images on a slow connection) — keep re-fetching status while
-    // anything is still "installing" so the UI reflects the real state
-    // without the user needing to refresh. Self-stops once nothing is.
+    // Schedule after completion so slow requests never overlap with the next poll.
     ensurePolling() {
-      const anyInstalling = Object.values(this.statuses).some((s) => s.status === 'installing')
-      if (anyInstalling && !pollTimer) {
-        pollTimer = setInterval(() => this.fetchAll(), POLL_INTERVAL_MS)
-      } else if (!anyInstalling && pollTimer) {
-        clearInterval(pollTimer)
-        pollTimer = undefined
+      clearTimeout(pollTimer)
+      if (Object.values(this.statuses).some(s => s.status === 'installing') ||
+          Object.values(this.updates).some(u => u.status === 'updating')) {
+        pollTimer = setTimeout(() => this.refreshStatus(), POLL_INTERVAL_MS)
       }
+    },
+    async refreshStatus() {
+      // The action succeeded. A failed status read is shown separately via loadFailed.
+      await this.fetchAll().catch(() => {})
     },
     async install(id: string, config: Record<string, string>) {
       await api.post(`/modules/${id}/install`, config)
-      await this.fetchAll()
+      await this.refreshStatus()
     },
     async enable(id: string) {
       await api.post(`/modules/${id}/enable`)
-      await this.fetchAll()
+      await this.refreshStatus()
     },
     async disable(id: string) {
       await api.post(`/modules/${id}/disable`)
-      await this.fetchAll()
+      await this.refreshStatus()
     },
     async uninstall(id: string) {
       await api.delete(`/modules/${id}`)
-      await this.fetchAll()
+      await this.refreshStatus()
     },
     async setVisibility(id: string, visibility: 'public' | 'private') {
       await api.post(`/modules/${id}/visibility`, { visibility })
-      await this.fetchAll()
+      await this.refreshStatus()
     },
     async checkForUpdates() {
       this.checkingUpdates = true
@@ -83,7 +87,7 @@ export const useModulesStore = defineStore('modules', {
         // already loaded — refresh it so it shows up without a manual
         // page reload.
         if (res.updates.some((u) => u.new)) {
-          await this.fetchAll()
+          await this.refreshStatus()
         }
       } catch {
         this.updateCheckError = "Couldn't reach GitHub to look for updates. Check this server's internet connection."
@@ -93,7 +97,7 @@ export const useModulesStore = defineStore('modules', {
     },
     async applyUpdate(id: string) {
       await api.post(`/modules/${id}/update`)
-      await this.fetchAll()
+      await this.refreshStatus()
     },
   },
 })

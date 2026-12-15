@@ -40,30 +40,44 @@ func (m *Manager) InstalledIDs(ctx context.Context) ([]string, error) {
 	return ids, rows.Err()
 }
 
-// Reinstall re-renders a module from its stored config and brings it up,
-// waiting for it to finish — unlike Install, which returns immediately.
-// Used after a platform restore, where the install records came back from
-// a backup but the module's files and containers don't exist on this host.
-func (m *Manager) Reinstall(ctx context.Context, moduleID string) error {
-	manifest, ok := m.registry.Get(moduleID)
-	if !ok {
-		return fmt.Errorf("unknown module %q", moduleID)
-	}
+// RestoreModule holds the lifecycle lock while restoring data and starting
+// the module from its saved configuration.
+func (m *Manager) RestoreModule(ctx context.Context, moduleID string, restoreData func() error) (err error) {
 	done, err := m.beginOp(moduleID)
 	if err != nil {
 		return err
 	}
 	defer done()
 
+	// A restored row may still say "running". Do not let startup
+	// reconciliation launch the module with incomplete data.
 	var raw []byte
-	if err := m.db.QueryRow(ctx, `SELECT config FROM installed_modules WHERE module_id = $1`, moduleID).Scan(&raw); err != nil {
-		return fmt.Errorf("load config: %w", err)
+	var stopped bool
+	if err := m.db.QueryRow(ctx, `WITH prior AS (
+		SELECT module_id, status FROM installed_modules WHERE module_id=$1 FOR UPDATE
+	)
+	UPDATE installed_modules AS m SET status='installing',
+		error_message=NULL, updated_at=now() FROM prior WHERE m.module_id=prior.module_id
+		RETURNING m.config, prior.status='stopped'`, moduleID).Scan(&raw, &stopped); err != nil {
+		return fmt.Errorf("start module restore: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			m.markError(moduleID, err)
+		}
+	}()
+	manifest, ok := m.registry.Get(moduleID)
+	if !ok {
+		return fmt.Errorf("unknown module %q", moduleID)
 	}
 	config := map[string]string{}
 	if err := json.Unmarshal(raw, &config); err != nil {
 		return fmt.Errorf("parse config: %w", err)
 	}
-	return m.doInstall(ctx, moduleID, manifest, config)
+	if err := restoreData(); err != nil {
+		return fmt.Errorf("restore data before starting module: %w", err)
+	}
+	return m.doInstall(ctx, moduleID, manifest, config, !stopped)
 }
 
 // ReloadSettings re-reads the settings NewManager cached at startup, for

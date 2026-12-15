@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -20,6 +21,8 @@ func registerHealth(api huma.API, s *Server) {
 		Path:        "/api/health",
 		Summary:     "Health check",
 	}, func(ctx context.Context, _ *struct{}) (*HealthOutput, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
 		out := &HealthOutput{}
 		out.Body.Status = "ok"
 		out.Body.Docker = s.Docker.Ping(ctx) == nil

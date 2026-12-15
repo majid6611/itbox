@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePortalStore } from '../../stores/portal'
-import { ApiError } from '../../api/client'
+import { loginError } from '../../api/client'
 import Icon from '../../components/Icon.vue'
 
 const portal = usePortalStore()
@@ -12,13 +12,14 @@ const busy = ref(false)
 const error = ref('')
 
 async function submit() {
+  if (busy.value) return
   busy.value = true
   error.value = ''
   try {
     await portal.login(form.username, form.password)
-    router.push({ name: 'portal-home' })
+    await router.replace({ name: 'portal-home' })
   } catch (e) {
-    error.value = e instanceof ApiError ? 'Wrong username or password.' : 'Login failed.'
+    error.value = loginError(e)
   } finally {
     busy.value = false
   }
@@ -39,7 +40,7 @@ async function submit() {
         Password
         <input v-model="form.password" type="password" autocomplete="current-password" required />
       </label>
-      <p v-if="error" class="error-message">{{ error }}</p>
+      <p v-if="error" role="alert" class="error-message">{{ error }}</p>
       <button type="submit" :disabled="busy">{{ busy ? 'Logging in…' : 'Log in' }}</button>
       <p class="other-login">Administrator? <router-link to="/login">Admin sign-in</router-link></p>
     </form>

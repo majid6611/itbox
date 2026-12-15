@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 
 export const usePortalModulesStore = defineStore('portalModules', {
   state: () => ({
@@ -9,12 +9,17 @@ export const usePortalModulesStore = defineStore('portalModules', {
     calendarCalDAVBaseURL: '',
     fileshareHostname: '',
     checked: false,
+    loading: false,
+    retry: undefined as ReturnType<typeof setTimeout> | undefined,
     // The last try couldn't reach the server — pages say so (with a Retry)
     // instead of claiming a module isn't set up.
     failed: false,
   }),
   actions: {
     async fetchAll() {
+      if (this.loading) return
+      clearTimeout(this.retry)
+      this.loading = true
       this.failed = false
       try {
         const res = await api.get<{
@@ -30,12 +35,14 @@ export const usePortalModulesStore = defineStore('portalModules', {
         this.calendarCalDAVBaseURL = res.calendar_caldav_base_url ?? ''
         this.fileshareHostname = res.fileshare_hostname ?? ''
         this.checked = true
-      } catch {
+      } catch (e) {
         // A blip must not look like "nothing is installed": stay unchecked and try again shortly.
         this.failed = true
-        setTimeout(() => {
-          if (!this.checked) this.fetchAll()
-        }, 4000)
+        if (!this.checked && !(e instanceof ApiError && e.status === 401)) {
+          this.retry = setTimeout(() => this.fetchAll(), 4000)
+        }
+      } finally {
+        this.loading = false
       }
     },
   },

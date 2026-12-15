@@ -106,7 +106,9 @@ func registerAuth(api huma.API, s *Server) {
 		Path:        "/api/auth/logout",
 		Summary:     "Log out",
 	}, func(ctx context.Context, in *LogoutInput) (*LogoutOutput, error) {
-		_ = s.Auth.Logout(ctx, in.SessionToken)
+		if err := s.Auth.Logout(ctx, in.SessionToken); err != nil {
+			return nil, internalError("sign out", err)
+		}
 		out := &LogoutOutput{}
 		out.SetCookie = (&http.Cookie{
 			Name:     sessionCookieName,

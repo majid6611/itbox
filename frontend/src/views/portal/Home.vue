@@ -15,13 +15,16 @@ const chat = useChatStore()
 // for a feature that isn't there.
 // VPN is offered only to people the admin has turned it on for.
 const vpn = ref<{ available: boolean; key_expires_at?: string; key_expired: boolean } | null>(null)
-onMounted(async () => {
+const vpnFailed = ref(false)
+async function loadVpn() {
+  vpnFailed.value = false
   try {
     vpn.value = await api.get('/portal/vpn')
   } catch {
-    vpn.value = null
+    vpnFailed.value = true
   }
-})
+}
+onMounted(loadVpn)
 const vpnKeyUntil = computed(() => (vpn.value?.key_expires_at ? new Date(vpn.value.key_expires_at).toLocaleString() : ''))
 
 const cards = computed(() => {
@@ -56,7 +59,11 @@ const cards = computed(() => {
     <h1>Welcome, {{ portal.username }}</h1>
     <p class="subtitle">Everything your company has set up for you.</p>
 
-    <p v-if="!portalModules.checked" class="hint">Loading…</p>
+    <div v-if="portalModules.failed && !portalModules.checked" role="alert">
+      Couldn’t load your services.
+      <button type="button" @click="portalModules.fetchAll()">Retry now</button>
+    </div>
+    <p v-else-if="!portalModules.checked" class="hint">Loading…</p>
     <div v-else-if="cards.length" class="cards">
       <router-link v-for="c in cards" :key="c.title" :to="c.to" class="card tile">
         <Icon :name="c.icon" :size="22" />
@@ -67,8 +74,13 @@ const cards = computed(() => {
         </div>
       </router-link>
     </div>
-    <p v-else-if="!vpn?.available" class="notice">Nothing has been switched on for employees yet — ask your admin.</p>
+    <p v-else-if="vpn && !vpn.available" class="notice">Nothing has been switched on for employees yet — ask your admin.</p>
 
+    <div v-if="vpnFailed" role="alert">
+      Couldn’t check VPN access.
+      <button @click="loadVpn">Retry VPN check</button>
+    </div>
+    <p v-else-if="!vpn" role="status">Checking VPN access…</p>
     <div v-if="vpn?.available" class="card vpn">
       <h2>Work from home (VPN)</h2>
       <p v-if="vpn.key_expired" class="hint">Your setup key has expired. Ask your admin for a new one.</p>

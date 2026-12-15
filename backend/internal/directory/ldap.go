@@ -8,6 +8,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net"
+	"time"
 
 	"github.com/go-ldap/ldap/v3"
 )
@@ -102,11 +104,12 @@ func (c *Client) ListUsers() ([]User, error) {
 // directory lookups and management. Uses its own connection, never the
 // admin one, so a failed login can't disturb anything else.
 func (c *Client) VerifyPassword(username, password string) (bool, error) {
-	conn, err := ldap.DialURL("ldap://" + c.addr)
+	conn, err := ldap.DialURL("ldap://"+c.addr, ldap.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}))
 	if err != nil {
 		return false, fmt.Errorf("dial ldap: %w", err)
 	}
 	defer conn.Close()
+	conn.SetTimeout(5 * time.Second)
 
 	if err := conn.Bind(c.userDN(username), password); err != nil {
 		if ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {

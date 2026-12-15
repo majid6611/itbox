@@ -1,3 +1,14 @@
+import { checkSession } from '../session'
+
+export function loginError(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.status === 401) return 'Incorrect account or password.'
+    if (e.status === 429) return 'Too many login attempts. Try again later.'
+    if (e.status === 400) return errorText(e, 'Check your login details.')
+  }
+  return 'Sign-in is temporarily unavailable. Check your connection and try again.'
+}
+
 const BASE = '/api'
 
 export class ApiError extends Error {
@@ -25,12 +36,14 @@ export function errorText(e: unknown, fallback: string): string {
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method,
+    signal: path === '/auth/me' || path === '/portal/me' ? AbortSignal.timeout(15000) : undefined,
     credentials: 'include',
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
 
   if (!res.ok) {
+    if (res.status === 401) void checkSession(path)
     const text = await res.text().catch(() => res.statusText)
     throw new ApiError(res.status, text || res.statusText)
   }
@@ -48,6 +61,7 @@ async function upload<T>(path: string, form: FormData): Promise<T> {
     body: form,
   })
   if (!res.ok) {
+    if (res.status === 401) void checkSession(path)
     const text = await res.text().catch(() => res.statusText)
     throw new ApiError(res.status, text || res.statusText)
   }

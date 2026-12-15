@@ -1,0 +1,3 @@
+# Long named routes combine a service name, module ID and customer domain.
+# Keep space for a full DNS name and the nginx hash entry overhead.
+server_names_hash_bucket_size 512;

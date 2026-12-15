@@ -15,10 +15,18 @@ const busy = reactive<Record<string, boolean>>({})
 const editing = reactive<Record<string, { email: string; name: string }>>({})
 const revealed = ref<{ username: string; password: string } | null>(null)
 
-onMounted(() => {
-  users.fetchAll()
-  groups.fetchAll()
-})
+const loadingDirectory = ref(true)
+const directoryError = ref('')
+async function loadDirectory() {
+  loadingDirectory.value = true
+  directoryError.value = ''
+  const [accounts, memberships] = await Promise.allSettled([users.fetchAll(), groups.fetchAll()])
+  if (accounts.status === 'rejected' || memberships.status === 'rejected') {
+    directoryError.value = 'Couldn’t load users and groups. Check the Identity service and try again.'
+  }
+  loadingDirectory.value = false
+}
+onMounted(loadDirectory)
 
 function randomHex(bytes: number) {
   const b = new Uint8Array(bytes)
@@ -85,6 +93,7 @@ async function resetPassword(username: string) {
 }
 
 async function remove(username: string) {
+  if (!confirm(`Permanently remove the account "${username}"? To suspend access temporarily, choose Disable instead.`)) return
   busy[username] = true
   try {
     await users.remove(username)
@@ -150,7 +159,12 @@ async function removeGroup(name: string, memberCount: number) {
       <button type="button" @click="revealed = null">Dismiss</button>
     </div>
 
-    <div v-if="!users.loading && !users.available" class="notice">
+    <p v-if="loadingDirectory" role="status">Loading users and groups…</p>
+    <div v-else-if="directoryError" role="alert" class="notice">
+      {{ directoryError }}
+      <button @click="loadDirectory">Retry</button>
+    </div>
+    <div v-else-if="!users.available" class="notice">
       The Identity module isn't installed yet, so there are no company user
       accounts to manage. Install it from the
       <router-link to="/modules">Module Store</router-link>
@@ -239,7 +253,7 @@ async function removeGroup(name: string, memberCount: number) {
               <td class="row-actions">
                 <span v-if="busy[u.username]" class="hint">Working…</span>
                 <button class="secondary" :disabled="busy[u.username]" @click="startEdit(u)">Edit</button>
-                <button class="secondary" :disabled="busy[u.username]" @click="resetPassword(u.username)">Reset password</button>
+                <button v-if="!u.disabled" class="secondary" :disabled="busy[u.username]" @click="resetPassword(u.username)">Reset password</button>
                 <button v-if="u.disabled" :disabled="busy[u.username]" @click="enable(u.username)">Enable</button>
                 <button v-else class="secondary" :disabled="busy[u.username]" @click="disable(u.username)">Disable</button>
                 <button class="secondary" :disabled="busy[u.username]" @click="remove(u.username)">Remove</button>

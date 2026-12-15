@@ -69,3 +69,17 @@ func logChanges(checks []HealthCheck, last map[string]string) []string {
 	}
 	return alerts
 }
+
+// RecoverModules checks immediately and waits between completed passes.
+// Recovery and platform restore must never operate on the same containers.
+func (s *Server) RecoverModules(ctx context.Context) {
+	for ctx.Err() == nil {
+		if s.recoveryMu.TryLock() {
+			s.Modules.ReconcileRunning(ctx)
+			s.recoveryMu.Unlock()
+		}
+		if !waitForRetry(ctx, 5*time.Minute) {
+			return
+		}
+	}
+}

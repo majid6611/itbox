@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { usePortalStore } from '../stores/portal'
@@ -55,12 +56,21 @@ const router = createRouter({
 // The employee portal has its own login and session, entirely separate
 // from the admin's — so it gets its own guard, scoped to /portal/*, that
 // never touches or is touched by the admin auth store.
+export const sessionRetry = ref('')
 router.beforeEach(async (to) => {
+  sessionRetry.value = ''
+  const session = to.path.startsWith('/portal') ? usePortalStore() : useAuthStore()
+  if (!session.checked) {
+    try {
+      await session.fetchMe()
+    } catch {
+      sessionRetry.value = to.fullPath
+      return false
+    }
+  }
   if (to.path.startsWith('/portal')) {
     const portal = usePortalStore()
-    if (!portal.checked) {
-      await portal.fetchMe()
-    }
+
     if (to.name !== 'portal-login' && !portal.username) {
       return { name: 'portal-login' }
     }
@@ -71,9 +81,7 @@ router.beforeEach(async (to) => {
   }
 
   const auth = useAuthStore()
-  if (!auth.checked) {
-    await auth.fetchMe()
-  }
+
   if (to.name !== 'login' && !auth.email) {
     return { name: 'login' }
   }

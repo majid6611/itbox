@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"path"
@@ -10,8 +11,10 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 
 	"it-platform/backend/internal/db"
+	"it-platform/backend/internal/docker"
 	"it-platform/backend/internal/syslog"
 )
 
@@ -36,13 +39,13 @@ func (s *Server) getBackupConfig(ctx context.Context) (BackupConfig, error) {
 		SELECT destination, aws_access_key_id, aws_secret_access_key, aws_bucket, aws_region, schedule
 		FROM backup_config WHERE id = true
 	`).Scan(&c.Destination, &c.AWSAccessKeyID, &c.AWSSecretAccessKey, &c.AWSBucket, &c.AWSRegion, &c.Schedule)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		// No row yet — nobody has touched the settings. Backups are on by
 		// default (daily): a backup that has to be remembered gets forgotten.
 		// (They still need the Backup Storage module, or an AWS destination.)
 		return BackupConfig{Destination: "local", Schedule: "daily"}, nil
 	}
-	return c, nil
+	return c, err
 }
 
 func (s *Server) saveBackupConfig(ctx context.Context, c BackupConfig) error {
@@ -99,74 +102,84 @@ func (s *Server) rcloneRemote(ctx context.Context) (env map[string]string, remot
 	}
 }
 
-// runStaleAfter is how long a run still marked "running" is believed. A
-// backup of a large file share can take hours; past this the record is
-// presumed left over from a crash and no longer blocks a new run.
-const runStaleAfter = 12 * time.Hour
-
-// errRunInProgress is returned when a backup or restore is already going.
-var errRunInProgress = fmt.Errorf("a backup or restore is already running — wait for it to finish")
-
-// runInProgress reports whether a backup or restore is currently running.
-func (s *Server) runInProgress(ctx context.Context) bool {
-	var busy bool
-	err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backup_runs WHERE status = 'running' AND started_at > now() - $1::interval)`,
-		fmt.Sprintf("%d seconds", int(runStaleAfter.Seconds()))).Scan(&busy)
-	return err == nil && busy
-}
-
-func (s *Server) startRun(ctx context.Context, kind string) (finish func(status string, cause error), ok bool) {
-	// Two runs at once would fight over the same files and the same dump:
-	// a second "Back up now" click, a scheduled run landing on a manual one,
-	// or a restore started while a backup is still going.
+// reserveRun protects even very long transfers and single-file restores.
+// Reserve before acknowledging the HTTP request, not inside the goroutine.
+func (s *Server) reserveRun() (func(), error) {
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
-	if s.runInProgress(ctx) {
-		log.Printf("%s: not started — %v", kind, errRunInProgress)
-		return nil, false
+	if s.stopping || (s.workers != nil && s.workers.Err() != nil) {
+		return nil, huma.Error503ServiceUnavailable("the platform is stopping")
 	}
-	var runID int
-	err := s.DB.QueryRow(ctx, `INSERT INTO backup_runs (kind, status) VALUES ($1, 'running') RETURNING id`, kind).Scan(&runID)
+	if s.runDone != nil {
+		return nil, huma.Error409Conflict("a backup or restore is already running — wait for it to finish")
+	}
+	s.runDone = make(chan struct{})
+	return func() {
+		s.runMu.Lock()
+		defer s.runMu.Unlock()
+		close(s.runDone)
+		s.runDone = nil
+	}, nil
+}
+
+// WaitForTransfers prevents new runs while the last job records its outcome.
+func (s *Server) WaitForTransfers(ctx context.Context) error {
+	s.runMu.Lock()
+	s.stopping = true
+	done := s.runDone
+	s.runMu.Unlock()
+	if done == nil {
+		return nil
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Server) startRun(ctx context.Context, kind string, run func(context.Context) error) error {
+	release, err := s.reserveRun()
 	if err != nil {
-		log.Printf("%s: record run start: %v", kind, err)
-		return nil, false
+		return err
 	}
-	return func(status string, cause error) {
-		msg := ""
+	var id int
+	if err := s.DB.QueryRow(ctx, `INSERT INTO backup_runs (kind, status) VALUES ($1, 'running') RETURNING id`, kind).Scan(&id); err != nil {
+		release()
+		return internalError("record run start", err)
+	}
+	worker := s.workerContext()
+	go func() {
+		defer release()
+		cause := run(worker)
+		status, msg := "success", ""
 		if cause != nil {
-			msg = cause.Error()
+			status = "error"
+			msg = strings.ToValidUTF8(cause.Error(), "?")
 			if len(msg) > 2000 {
-				msg = msg[:2000] // rclone -v output can be long; keep it readable
+				msg = strings.ToValidUTF8(msg[:2000], "")
 			}
+		}
+		// Cancellation ends the transfer, but its outcome still needs saving.
+		finish, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := s.DB.Exec(finish, `UPDATE backup_runs SET finished_at=now(), status=$2, error_message=$3 WHERE id=$1`, id, status, msg); err != nil {
+			log.Printf("%s: record run finish: %v", kind, err)
 		}
 		if cause != nil {
 			syslog.Error("platform", "%s finished with status %s: %s", kind, status, msg)
 		} else {
 			syslog.Info("platform", "%s finished: %s", kind, status)
 		}
-		if _, err := s.DB.Exec(ctx, `UPDATE backup_runs SET finished_at = now(), status = $2, error_message = $3 WHERE id = $1`, runID, status, msg); err != nil {
-			log.Printf("%s: record run finish: %v", kind, err)
-		}
-	}, true
+	}()
+	return nil
 }
 
 // platformDumpPath is where the Postgres dump lives under the remote root;
 // module volumes sit beside it at platform/<module>/<volume key>.
 const platformDumpPath = "/platform/db.dump"
 
-// Tables a restore must never touch: the history and
-// settings of the very backup system being used to restore, and the audit
-// log (a restore must never rewind the record of who did what).
-var backupKeepTables = []string{"backup_runs", "backup_runs_id_seq", "backup_config", "audit_log", "audit_log_id_seq"}
-
-// runBackup copies everything worth keeping to the destination: the WebDAV
-// files, a dump of the platform database, and the data volumes modules
-// opted in to. Always `copy`, never sync — see docker.Client.RunRcloneCopy
-// for why. Each part is attempted even if an earlier one failed, and the
-// run is recorded as an error listing what didn't make it, so one broken
-// module can't silently stop the rest being protected. The attempt is
-// recorded in backup_runs regardless of outcome so the panel can show real
-// history, not just "it's running."
 // destinationReachable fails within seconds, with a plain message, when the
 // backup storage can't be reached (its module stopped, wrong address, no
 // network). Without it rclone keeps retrying for a very long time, the run
@@ -185,33 +198,29 @@ func (s *Server) destinationReachable(ctx context.Context, env map[string]string
 	return nil
 }
 
-func (s *Server) runBackup(ctx context.Context) {
-	finish, ok := s.startRun(ctx, "backup")
-	if !ok {
-		return
-	}
-
+// runBackup tries each independent part and reports all failures.
+func (s *Server) runBackup(ctx context.Context) error {
 	env, root, err := s.rcloneRemote(ctx)
 	if err != nil {
-		finish("error", err)
-		return
+		return err
 	}
 	if err := s.destinationReachable(ctx, env, root); err != nil {
-		finish("error", err)
-		return
+		return err
 	}
 
 	var failures []string
 	fail := func(what string, err error) { failures = append(failures, what+": "+err.Error()) }
 
-	if st, ok, err := s.Modules.GetInstalled(ctx, "fileshare-webdav"); err == nil && ok && st.Status == "running" {
+	if st, ok, err := s.Modules.GetInstalled(ctx, "fileshare-webdav"); err != nil {
+		fail("check file storage", err)
+	} else if ok && st.Status != "not_installed" {
 		volume := s.Modules.VolumeName("fileshare-webdav", "webdav_data")
 		if _, err := s.Docker.RunRcloneCopy(ctx, volume, false, webdavBackupNetwork, env, "/data", root+"/webdav"); err != nil {
 			fail("files", err)
 		}
 	}
 
-	if err := s.Docker.DumpDatabaseToRemote(ctx, webdavBackupNetwork, s.DatabaseURL, env, root+platformDumpPath, backupKeepTables); err != nil {
+	if err := s.Docker.DumpDatabaseToRemote(ctx, webdavBackupNetwork, s.DatabaseURL, env, root+platformDumpPath); err != nil {
 		fail("database", err)
 	}
 
@@ -228,10 +237,9 @@ func (s *Server) runBackup(ctx context.Context) {
 	}
 
 	if len(failures) > 0 {
-		finish("error", fmt.Errorf("%s", strings.Join(failures, "\n")))
-		return
+		return fmt.Errorf("%s", strings.Join(failures, "\n"))
 	}
-	finish("success", nil)
+	return nil
 }
 
 // runRestore copies the other direction, S3 -> WebDAV, and is
@@ -239,40 +247,83 @@ func (s *Server) runBackup(ctx context.Context) {
 // destination, so restoring can never delete something already in
 // WebDAV that isn't in the backup (e.g. a file created since the last
 // backup ran) — safe to click without a "this will wipe X" warning.
-func (s *Server) runRestore(ctx context.Context) {
-	finish, ok := s.startRun(ctx, "restore")
-	if !ok {
-		return
-	}
-
+func (s *Server) runRestore(ctx context.Context) error {
 	webdavStatus, ok, err := s.Modules.GetInstalled(ctx, "fileshare-webdav")
 	if err != nil || !ok || webdavStatus.Status != "running" {
-		finish("error", fmt.Errorf("install the fileshare (WebDAV) module first"))
-		return
+		return fmt.Errorf("install the fileshare (WebDAV) module first")
 	}
 	webdavVolume := s.Modules.VolumeName("fileshare-webdav", "webdav_data")
 
 	env, root, err := s.rcloneRemote(ctx)
 	if err != nil {
-		finish("error", err)
-		return
+		return err
 	}
 	if err := s.destinationReachable(ctx, env, root); err != nil {
-		finish("error", err)
-		return
+		return err
 	}
 
 	// --update: a file that was edited since the backup stays as it is. The
 	// point of restoring files is to get back what was lost, not to put
 	// yesterday's version over today's work.
-	if _, err := s.Docker.RunRcloneCopy(ctx, webdavVolume, true, webdavBackupNetwork, env, root+"/webdav", "/data", "--update"); err != nil {
-		finish("error", err)
-		return
+	if err := s.restoreFiles(ctx, webdavVolume, webdavBackupNetwork, env, root+"/webdav", ""); err != nil {
+		return err
 	}
 	// Empty folders don't survive a backup, and every user and group needs
 	// theirs to exist before they can save anything.
 	s.backfillWebdavFolders(ctx)
-	finish("success", nil)
+	return nil
+}
+
+var errBackupEntryMissing = errors.New("backup entry missing")
+
+func (s *Server) listBackup(ctx context.Context, network string, env map[string]string, root, dir string) ([]BackupFileEntry, error) {
+	raw, err := s.Docker.Rclone(ctx, network, env, "lsjson", "--no-mimetype", path.Join(root, dir))
+	if err != nil {
+		return nil, err
+	}
+	var listed []struct {
+		Name    string
+		IsDir   bool
+		Size    int64
+		ModTime string
+	}
+	if err := json.Unmarshal([]byte(raw), &listed); err != nil {
+		return nil, err
+	}
+	entries := make([]BackupFileEntry, 0, len(listed))
+	for _, e := range listed {
+		entries = append(entries, BackupFileEntry{Name: e.Name, IsDir: e.IsDir, Size: e.Size, ModTime: e.ModTime})
+	}
+	return entries, nil
+}
+
+// A blank target restores the whole share. For selections, resolve the
+// destination from a fresh listing before allowing rclone to write anything.
+func (s *Server) restoreFiles(ctx context.Context, volume, network string, env map[string]string, root, target string) error {
+	dst := path.Join("/data", target)
+	if target != "" {
+		entries, err := s.listBackup(ctx, network, env, root, path.Dir(target))
+		if err != nil {
+			return err
+		}
+		found := false
+		for _, e := range entries {
+			if e.Name == path.Base(target) {
+				if found {
+					return fmt.Errorf("ambiguous backup entry %q", target)
+				}
+				found = true
+				if !e.IsDir {
+					dst = path.Dir(dst)
+				}
+			}
+		}
+		if !found {
+			return errBackupEntryMissing
+		}
+	}
+	_, err := s.Docker.RunRcloneCopy(ctx, volume, true, network, env, path.Join(root, target), dst, "--update")
+	return err
 }
 
 // runRestorePlatform is disaster recovery: rebuild this platform from the
@@ -282,73 +333,71 @@ func (s *Server) runRestore(ctx context.Context) {
 // reinstalled from its restored config with its data volumes put back
 // before it starts. The Backup Storage module is skipped: it holds the
 // backup itself and has no data volumes to restore.
-func (s *Server) runRestorePlatform(ctx context.Context) {
-	finish, ok := s.startRun(ctx, "restore-platform")
-	if !ok {
-		return
-	}
-
+func (s *Server) runRestorePlatform(ctx context.Context) error {
+	s.recoveryMu.Lock()
+	defer s.recoveryMu.Unlock()
 	env, root, err := s.rcloneRemote(ctx)
 	if err != nil {
-		finish("error", err)
-		return
+		return err
 	}
 	if err := s.destinationReachable(ctx, env, root); err != nil {
-		finish("error", err)
-		return
+		return err
 	}
 
 	// The restore replaces the whole database; keep a way back to what's
 	// there now, and don't proceed without one.
 	if path, err := db.Snapshot(ctx, s.DatabaseURL, s.SnapshotDir, "before-restore"); err != nil {
-		finish("error", fmt.Errorf("not restoring: couldn't take a safety snapshot of the current data first: %w", err))
-		return
+		return fmt.Errorf("not restoring: couldn't take a safety snapshot of the current data first: %w", err)
 	} else {
 		log.Printf("restore: safety snapshot of current data saved to %s", path)
 	}
 
 	if err := s.Docker.RestoreDatabaseFromRemote(ctx, webdavBackupNetwork, s.DatabaseURL, env, root+platformDumpPath); err != nil {
-		finish("error", fmt.Errorf("restore database: %w", err))
-		return
+		return fmt.Errorf("restore database: %w", err)
 	}
 
 	// The restore swapped the settings under the running process.
 	if err := s.Modules.ReloadSettings(ctx); err != nil {
-		log.Printf("restore: reload settings: %v", err)
+		return fmt.Errorf("restore: reload settings: %w", err)
 	}
 
 	ids, err := s.Modules.InstalledIDs(ctx)
 	if err != nil {
-		finish("error", err)
-		return
+		return err
 	}
 	var failures []string
+	filesRestored := false
 	for _, id := range ids {
 		if id == "s3-storage" {
 			continue
 		}
-		for key, volume := range s.Modules.BackupVolumes(id) {
-			// Creates the volume if the module has never run on this host.
-			if err := s.Docker.RestoreVolume(ctx, volume, webdavBackupNetwork, env, root+"/platform/"+id+"/"+key+".tar.gz"); err != nil {
-				failures = append(failures, id+" "+key+": "+err.Error())
+		err := s.Modules.RestoreModule(ctx, id, func() error {
+			for key, volume := range s.Modules.BackupVolumes(id) {
+				if err := s.Docker.RestoreVolume(ctx, volume, webdavBackupNetwork, env, root+"/platform/"+id+"/"+key+".tar.gz"); err != nil {
+					return fmt.Errorf("%s: %w", key, err)
+				}
 			}
-		}
-		if id == "fileshare-webdav" {
-			volume := s.Modules.VolumeName(id, "webdav_data")
-			if _, err := s.Docker.RunRcloneCopy(ctx, volume, true, webdavBackupNetwork, env, root+"/webdav", "/data"); err != nil {
-				failures = append(failures, "files: "+err.Error())
+			if id == "fileshare-webdav" {
+				volume := s.Modules.VolumeName(id, "webdav_data")
+				if _, err := s.Docker.RunRcloneCopy(ctx, volume, true, webdavBackupNetwork, env, root+"/webdav", "/data"); err != nil {
+					return fmt.Errorf("files: %w", err)
+				}
 			}
-		}
-		if err := s.Modules.Reinstall(ctx, id); err != nil {
+			return nil
+		})
+		if err != nil {
 			failures = append(failures, id+": "+err.Error())
+		} else if id == "fileshare-webdav" {
+			filesRestored = true
 		}
 	}
-	s.backfillWebdavFolders(ctx)
-	if len(failures) > 0 {
-		finish("error", fmt.Errorf("%s", strings.Join(failures, "\n")))
-		return
+	if filesRestored {
+		s.backfillWebdavFolders(ctx)
 	}
-	finish("success", nil)
+	if len(failures) > 0 {
+		return fmt.Errorf("%s", strings.Join(failures, "\n"))
+	}
+	return nil
 }
 
 // startBackupScheduler checks once an hour whether a scheduled backup is
@@ -363,11 +412,18 @@ func (s *Server) startBackupScheduler(ctx context.Context) {
 	}
 	// Also check shortly after startup: a server that is restarted often, or
 	// only switched on part of the day, might never live to see an hourly tick.
-	time.AfterFunc(2*time.Minute, func() { s.maybeRunScheduledBackup(ctx) })
-	ticker := time.NewTicker(1 * time.Hour)
 	go func() {
+		first := time.NewTimer(2 * time.Minute)
+		defer first.Stop()
+		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
-		for range ticker.C {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-first.C:
+			case <-ticker.C:
+			}
 			s.maybeRunScheduledBackup(ctx)
 		}
 	}()
@@ -404,7 +460,13 @@ func (s *Server) maybeRunScheduledBackup(ctx context.Context) {
 	if err == nil && time.Since(lastRun) < interval {
 		return
 	}
-	go s.runBackup(context.Background())
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		log.Printf("backup: check last run: %v", err)
+		return
+	}
+	if err := s.startRun(ctx, "backup", s.runBackup); err != nil {
+		log.Printf("scheduled backup: %v", err)
+	}
 }
 
 type GetBackupConfigInput struct {
@@ -477,9 +539,10 @@ func registerBackup(api huma.API, s *Server) {
 		// round-trip it otherwise.
 		if in.Body.Destination == "aws" && in.Body.AWSSecretAccessKey == "" {
 			existing, err := s.getBackupConfig(ctx)
-			if err == nil {
-				in.Body.AWSSecretAccessKey = existing.AWSSecretAccessKey
+			if err != nil {
+				return nil, internalError("load existing backup settings", err)
 			}
+			in.Body.AWSSecretAccessKey = existing.AWSSecretAccessKey
 		}
 		if err := s.saveBackupConfig(ctx, in.Body); err != nil {
 			return nil, internalError("save backup config", err)
@@ -498,10 +561,9 @@ func registerBackup(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
-		if s.runInProgress(ctx) {
-			return nil, huma.Error409Conflict(errRunInProgress.Error())
+		if err := s.startRun(ctx, "backup", s.runBackup); err != nil {
+			return nil, err
 		}
-		go s.runBackup(context.Background())
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
 		return out, nil
@@ -516,10 +578,9 @@ func registerBackup(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
-		if s.runInProgress(ctx) {
-			return nil, huma.Error409Conflict(errRunInProgress.Error())
+		if err := s.startRun(ctx, "restore", s.runRestore); err != nil {
+			return nil, err
 		}
-		go s.runRestore(context.Background())
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
 		return out, nil
@@ -534,10 +595,9 @@ func registerBackup(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
-		if s.runInProgress(ctx) {
-			return nil, huma.Error409Conflict(errRunInProgress.Error())
+		if err := s.startRun(ctx, "restore-platform", s.runRestorePlatform); err != nil {
+			return nil, err
 		}
-		go s.runRestorePlatform(context.Background())
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
 		return out, nil
@@ -560,30 +620,16 @@ func registerBackup(api huma.API, s *Server) {
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
-		raw, err := s.Docker.Rclone(ctx, webdavBackupNetwork, env, "lsjson", root+"/webdav/"+dir)
+		entries, err := s.listBackup(ctx, webdavBackupNetwork, env, root+"/webdav", dir)
+		if errors.Is(err, docker.ErrRcloneOutputLimit) {
+			return nil, huma.Error400BadRequest("This folder is too large to display. Use Restore files to recover the full share.")
+		}
 		if err != nil {
-			// A folder that isn't in the backup (or no backup yet) reads the
-			// same as an empty one.
-			return &BrowseBackupOutput{Body: struct {
-				Path    string            `json:"path"`
-				Entries []BackupFileEntry `json:"entries"`
-			}{Path: dir, Entries: []BackupFileEntry{}}}, nil
-		}
-		var listed []struct {
-			Name    string
-			IsDir   bool
-			Size    int64
-			ModTime string
-		}
-		if err := json.Unmarshal([]byte(raw), &listed); err != nil {
-			return nil, internalError("read backup listing", err)
+			return nil, internalError("Couldn’t read the backup. Check storage access and try again.", err)
 		}
 		out := &BrowseBackupOutput{}
 		out.Body.Path = dir
-		out.Body.Entries = []BackupFileEntry{}
-		for _, e := range listed {
-			out.Body.Entries = append(out.Body.Entries, BackupFileEntry{Name: e.Name, IsDir: e.IsDir, Size: e.Size, ModTime: e.ModTime})
-		}
+		out.Body.Entries = entries
 		return out, nil
 	})
 
@@ -603,9 +649,11 @@ func registerBackup(api huma.API, s *Server) {
 		if target == "" {
 			return nil, huma.Error400BadRequest("pick a file or folder to restore (use \"Restore files\" for everything)")
 		}
-		if s.runInProgress(ctx) {
-			return nil, huma.Error409Conflict(errRunInProgress.Error())
+		release, err := s.reserveRun()
+		if err != nil {
+			return nil, err
 		}
+		defer release()
 		status, ok, err := s.Modules.GetInstalled(ctx, "fileshare-webdav")
 		if err != nil || !ok || status.Status != "running" {
 			return nil, huma.Error400BadRequest("the file share isn't running")
@@ -615,24 +663,11 @@ func registerBackup(api huma.API, s *Server) {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
 		volume := s.Modules.VolumeName("fileshare-webdav", "webdav_data")
-		// A file restores into its own folder; a folder into itself. Asking
-		// for the folder listing first tells the two apart.
-		src, dst := root+"/webdav/"+target, "/data/"+target
-		if listing, err := s.Docker.Rclone(ctx, webdavBackupNetwork, env, "lsjson", "--files-only", "--no-modtime", "--no-mimetype", root+"/webdav/"+path.Dir(target)); err == nil {
-			var files []struct{ Name string }
-			if json.Unmarshal([]byte(listing), &files) == nil {
-				for _, f := range files {
-					if f.Name == path.Base(target) {
-						dst = "/data/" + path.Dir(target) // copying one file: destination is its folder
-						if path.Dir(target) == "." {
-							dst = "/data"
-						}
-					}
-				}
+		if err := s.restoreFiles(ctx, volume, webdavBackupNetwork, env, root+"/webdav", target); err != nil {
+			if errors.Is(err, errBackupEntryMissing) {
+				return nil, huma.Error404NotFound("This item is no longer in the backup. Refresh the folder and try again.")
 			}
-		}
-		if _, err := s.Docker.RunRcloneCopy(ctx, volume, true, webdavBackupNetwork, env, src, dst, "--update"); err != nil {
-			return nil, internalError("restore from backup", err)
+			return nil, internalError("Couldn’t restore this item. Check storage access and try again.", err)
 		}
 		s.backfillWebdavFolders(ctx)
 		syslog.Info("platform", "Restored %q from the backup into the file share", target)

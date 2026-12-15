@@ -2,7 +2,11 @@ package modules
 
 import (
 	"context"
+	"errors"
 	"sort"
+	"time"
+
+	"it-platform/backend/internal/docker"
 
 	"it-platform/backend/internal/syslog"
 )
@@ -33,33 +37,87 @@ func (m *Manager) FailInterruptedInstalls(ctx context.Context) {
 // restart, or a stray `docker stop`. Docker's own restart policy covers a
 // container that crashed while Docker kept running; it doesn't cover a module
 // that never came back because it started before Postgres or the directory
-// was reachable, or one that was stopped by hand. Run once at start-up; the
-// outcome is written to the system log. A module that won't start is left
-// for the health check to report — it isn't retried in a loop.
+// was reachable. Do not restart services which are still starting up.
 func (m *Manager) ReconcileRunning(ctx context.Context) {
-	rows, err := m.db.Query(ctx, `SELECT module_id FROM installed_modules WHERE status = 'running'`)
+	rows, err := m.db.Query(ctx, `SELECT module_id FROM installed_modules WHERE status = 'running' ORDER BY module_id`)
 	if err != nil {
 		syslog.Error("platform", "Couldn't check which modules should be running: %v", err)
 		return
 	}
 	var ids []string
+	defer rows.Close()
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err == nil {
-			ids = append(ids, id)
+		if err := rows.Scan(&id); err != nil {
+			syslog.Error("platform", "Couldn't read module status: %v", err)
+			return
 		}
+		ids = append(ids, id)
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		syslog.Error("platform", "Couldn't finish reading module status: %v", err)
+		return
+	}
+	// Exhausting pgx rows releases the connection before starting Docker.
 
 	reconcile(ctx, ids,
-		func(id string) (bool, error) { ok, _, err := m.Health(ctx, id); return ok, err },
-		func(id string) error { return m.Enable(ctx, id) },
+		func(id string) (bool, error) {
+			check, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			containers, err := m.docker.ProjectContainers(check, m.projectName(id))
+			return !needsRecovery(containers), err
+		},
+		func(id string) error { return m.recoverModule(ctx, id) },
 		func(id string) string {
 			if man, ok := m.registry.Get(id); ok {
 				return man.Name
 			}
 			return id
 		})
+}
+
+// Docker handles restart policies. Leave paused, restarting and running
+// containers alone, including slow health checks and completed setup jobs.
+func needsRecovery(containers []docker.ContainerState) bool {
+	down := len(containers) == 0
+	for _, c := range containers {
+		switch c.State {
+		case "paused", "restarting", "removing":
+			return false
+		case "running":
+			if c.Health == "starting" {
+				return false
+			}
+		case "created", "dead":
+			down = true
+		case "exited":
+			if !c.OneShot || c.ExitCode != 0 {
+				down = true
+			}
+		}
+	}
+	return down
+}
+
+var errRecoverySkipped = errors.New("module no longer needs recovery")
+
+func (m *Manager) recoverModule(ctx context.Context, id string) error {
+	done, err := m.beginOp(id)
+	if err != nil {
+		return errRecoverySkipped
+	}
+	defer done()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	// An administrator may have disabled or uninstalled it since the scan.
+	st, ok, err := m.GetInstalled(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok || st.Status != "running" {
+		return errRecoverySkipped
+	}
+	return m.enableLocked(ctx, id)
 }
 
 // startFirst are modules others depend on, so they go up first: the
@@ -79,8 +137,14 @@ func reconcile(ctx context.Context, ids []string, healthy func(string) (bool, er
 		if err != nil || ok {
 			continue // can't tell, or already fine: leave it alone
 		}
+		if ctx.Err() != nil {
+			return
+		}
 		if err := start(id); err != nil {
-			syslog.Error(id, "%s didn't come back after the server started: %v", name(id), err)
+			if errors.Is(err, errRecoverySkipped) || ctx.Err() != nil {
+				continue
+			}
+			syslog.Error(id, "Couldn't restart %s: %v", name(id), err)
 			continue
 		}
 		syslog.Info(id, "%s was down and has been started again", name(id))

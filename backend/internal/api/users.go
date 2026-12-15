@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -153,7 +155,9 @@ func (s *Server) backfillWebdavFolders(ctx context.Context) {
 		if err == nil && ok && status.Status == "running" {
 			break
 		}
-		time.Sleep(3 * time.Second)
+		if !waitForRetry(ctx, 3*time.Second) {
+			return
+		}
 	}
 
 	dirClient, dirAvailable, err := s.directoryClient(ctx)
@@ -515,29 +519,20 @@ func registerUsers(api huma.API, s *Server) {
 		if err != nil {
 			return nil, internalError("list groups", err)
 		}
-		groupExists := false
-		for _, g := range groups {
-			for _, member := range g.Members {
-				if member == in.Username && g.Name != in.Body.Group {
-					if err := client.RemoveUserFromGroup(in.Username, g.Name); err != nil {
-						return nil, internalError("remove from old group failed", err)
-					}
-				}
-			}
-			if g.Name == in.Body.Group {
-				groupExists = true
-			}
+		in.Username = strings.ToLower(in.Username)
+		if !validUsername.MatchString(in.Username) {
+			return nil, huma.Error400BadRequest("invalid username")
 		}
-		if !groupExists {
-			return nil, huma.Error400BadRequest("unknown group " + in.Body.Group)
-		}
-		if err := client.AddUserToGroup(in.Username, in.Body.Group); err != nil {
-			return nil, huma.Error400BadRequest("add to group failed", err)
+		if err := moveEmployee(client, groups, in.Username, in.Body.Group); err != nil {
+			if errors.Is(err, errUnknownGroup) {
+				return nil, huma.Error400BadRequest("unknown group " + in.Body.Group)
+			}
+			return nil, internalError("could not move employee, check group membership", err)
 		}
 		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
-			log.Printf("gather webdav group context: %v", err)
+			return nil, internalError("group changed but could not read file permissions", err)
 		} else if err := s.rebuildWebdavRules(ctx, usernames, groupOf, groupNames); err != nil {
-			log.Printf("rebuild webdav rules after moving %s to %s: %v", in.Username, in.Body.Group, err)
+			return nil, internalError("group changed but file permissions could not be updated", err)
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
@@ -553,6 +548,10 @@ func registerUsers(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
+		in.Username = strings.ToLower(in.Username)
+		if !validUsername.MatchString(in.Username) {
+			return nil, huma.Error400BadRequest("invalid username")
+		}
 		client, available, err := s.directoryClient(ctx)
 		if err != nil {
 			return nil, internalError("check identity module", err)
@@ -560,10 +559,18 @@ func registerUsers(api huma.API, s *Server) {
 		if !available {
 			return nil, huma.Error400BadRequest("install the Identity module first")
 		}
+		var disabled bool
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT FROM disabled_users WHERE lower(username)=$1)`, in.Username).Scan(&disabled); err != nil {
+			return nil, internalError("check account status", err)
+		}
+		if disabled {
+			return nil, huma.Error400BadRequest("enable the account before resetting its password")
+		}
 		used, err := client.ResetPassword(in.Username, in.Body.Password)
 		if err != nil {
 			return nil, huma.Error400BadRequest("reset password failed", err)
 		}
+		revokeErr := s.Employee.RevokeAll(ctx, in.Username)
 		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
 			log.Printf("gather webdav group context: %v", err)
 		} else if err := s.syncWebdavLogin(ctx, in.Username, used, usernames, groupOf, groupNames); err != nil {
@@ -572,10 +579,8 @@ func registerUsers(api huma.API, s *Server) {
 		if err := s.syncCalendarLogin(ctx, in.Username, used); err != nil {
 			log.Printf("sync calendar login for %s: %v", in.Username, err)
 		}
-		// A reset usually means the old password is no longer trusted; any
-		// session opened with it shouldn't outlive it.
-		if err := s.Employee.RevokeAll(ctx, in.Username); err != nil {
-			log.Printf("revoke sessions after reset for %s: %v", in.Username, err)
+		if revokeErr != nil {
+			return nil, internalError("password reset but session revocation failed", revokeErr)
 		}
 		out := &ResetPasswordOutput{}
 		out.Body.Success = true
@@ -592,6 +597,10 @@ func registerUsers(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
+		in.Username = strings.ToLower(in.Username)
+		if !validUsername.MatchString(in.Username) {
+			return nil, huma.Error400BadRequest("invalid username")
+		}
 		client, available, err := s.directoryClient(ctx)
 		if err != nil {
 			return nil, internalError("check identity module", err)
@@ -603,9 +612,6 @@ func registerUsers(api huma.API, s *Server) {
 			if err := s.revokeVpnAccess(ctx, nb, in.Username); err != nil {
 				log.Printf("revoke vpn access for deleted user %s: %v", in.Username, err)
 			}
-		}
-		if err := s.Employee.RevokeAll(ctx, in.Username); err != nil {
-			log.Printf("revoke sessions for deleted user %s: %v", in.Username, err)
 		}
 		s.lockPhone(ctx, in.Username, true)
 		if _, err := s.DB.Exec(ctx, `DELETE FROM user_logins WHERE username = $1`, in.Username); err != nil {
@@ -632,13 +638,17 @@ func registerUsers(api huma.API, s *Server) {
 		if err := client.DeleteUser(in.Username); err != nil {
 			return nil, huma.Error400BadRequest("delete user failed", err)
 		}
+		revokeErr := s.Employee.RevokeAll(ctx, in.Username)
 		if err := s.removeWebdavLogin(ctx, in.Username); err != nil {
 			log.Printf("remove webdav login for %s: %v", in.Username, err)
 		}
 		if err := s.removeCalendarLogin(ctx, in.Username); err != nil {
 			log.Printf("remove calendar login for %s: %v", in.Username, err)
 		}
-		if _, err := s.DB.Exec(ctx, `DELETE FROM disabled_users WHERE username = $1`, in.Username); err != nil {
+		if revokeErr != nil {
+			return nil, internalError("revoke employee sessions", revokeErr)
+		}
+		if _, err := s.DB.Exec(ctx, `DELETE FROM disabled_users WHERE lower(username) = $1`, in.Username); err != nil {
 			log.Printf("clear disabled flag for deleted user %s: %v", in.Username, err)
 		}
 		out := &ModuleActionOutput{}
@@ -655,6 +665,10 @@ func registerUsers(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
+		in.Username = strings.ToLower(in.Username)
+		if !validUsername.MatchString(in.Username) {
+			return nil, huma.Error400BadRequest("invalid username")
+		}
 		client, available, err := s.directoryClient(ctx)
 		if err != nil {
 			return nil, internalError("check identity module", err)
@@ -668,6 +682,7 @@ func registerUsers(api huma.API, s *Server) {
 		if _, err := client.ResetPassword(in.Username, ""); err != nil {
 			return nil, huma.Error400BadRequest("disable user failed", err)
 		}
+		revokeErr := s.Employee.Disable(ctx, in.Username)
 		if err := s.removeWebdavLogin(ctx, in.Username); err != nil {
 			log.Printf("remove webdav login for disabled user %s: %v", in.Username, err)
 		}
@@ -679,12 +694,9 @@ func registerUsers(api huma.API, s *Server) {
 				log.Printf("revoke vpn access for disabled user %s: %v", in.Username, err)
 			}
 		}
-		if err := s.Employee.RevokeAll(ctx, in.Username); err != nil {
-			log.Printf("revoke sessions for disabled user %s: %v", in.Username, err)
-		}
 		s.lockPhone(ctx, in.Username, false)
-		if _, err := s.DB.Exec(ctx, `INSERT INTO disabled_users (username) VALUES ($1) ON CONFLICT DO NOTHING`, in.Username); err != nil {
-			return nil, internalError("record disabled state", err)
+		if revokeErr != nil {
+			return nil, internalError("record disabled account and revoke sessions", revokeErr)
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
@@ -700,6 +712,10 @@ func registerUsers(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
+		in.Username = strings.ToLower(in.Username)
+		if !validUsername.MatchString(in.Username) {
+			return nil, huma.Error400BadRequest("invalid username")
+		}
 		client, available, err := s.directoryClient(ctx)
 		if err != nil {
 			return nil, internalError("check identity module", err)
@@ -714,6 +730,7 @@ func registerUsers(api huma.API, s *Server) {
 		if err != nil {
 			return nil, huma.Error400BadRequest("enable user failed", err)
 		}
+		revokeErr := s.Employee.RevokeAll(ctx, in.Username)
 		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
 			log.Printf("gather webdav group context: %v", err)
 		} else if err := s.syncWebdavLogin(ctx, in.Username, used, usernames, groupOf, groupNames); err != nil {
@@ -722,7 +739,10 @@ func registerUsers(api huma.API, s *Server) {
 		if err := s.syncCalendarLogin(ctx, in.Username, used); err != nil {
 			log.Printf("sync calendar login for re-enabled user %s: %v", in.Username, err)
 		}
-		if _, err := s.DB.Exec(ctx, `DELETE FROM disabled_users WHERE username = $1`, in.Username); err != nil {
+		if revokeErr != nil {
+			return nil, internalError("revoke employee sessions", revokeErr)
+		}
+		if _, err := s.DB.Exec(ctx, `DELETE FROM disabled_users WHERE lower(username) = $1`, in.Username); err != nil {
 			return nil, internalError("clear disabled state", err)
 		}
 		out := &ResetPasswordOutput{}
@@ -755,4 +775,57 @@ func (s *Server) lockPhone(ctx context.Context, username string, release bool) {
 	if _, err := s.DB.Exec(ctx, q, username, hex.EncodeToString(b)); err != nil {
 		log.Printf("lock phone for %s: %v", username, err)
 	}
+}
+
+type membershipEditor interface {
+	AddUserToGroup(username, group string) error
+	RemoveUserFromGroup(username, group string) error
+}
+
+var errUnknownGroup = errors.New("unknown group")
+
+// Validate before editing. LDAP updates separate group entries individually,
+// so put any removed memberships back if the move fails.
+func moveEmployee(client membershipEditor, groups []directory.Group, username, target string) error {
+	found, alreadyMember := false, false
+	var old []string
+	for _, g := range groups {
+		if g.Name == target {
+			found = true
+		}
+		for _, member := range g.Members {
+			if member == username {
+				if g.Name == target {
+					alreadyMember = true
+				} else {
+					old = append(old, g.Name)
+				}
+				break
+			}
+		}
+	}
+	if !found {
+		return errUnknownGroup
+	}
+	var removed []string
+	rollback := func(cause error) error {
+		for _, group := range removed {
+			if err := client.AddUserToGroup(username, group); err != nil {
+				cause = errors.Join(cause, fmt.Errorf("restore membership in %s: %w", group, err))
+			}
+		}
+		return cause
+	}
+	for _, group := range old {
+		if err := client.RemoveUserFromGroup(username, group); err != nil {
+			return rollback(err)
+		}
+		removed = append(removed, group)
+	}
+	if !alreadyMember {
+		if err := client.AddUserToGroup(username, target); err != nil {
+			return rollback(err)
+		}
+	}
+	return nil
 }

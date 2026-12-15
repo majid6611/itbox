@@ -2,27 +2,16 @@ package modules
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"it-platform/backend/internal/syslog"
+	"it-platform/backend/internal/testdb"
 )
 
 func TestInterruptedInstallsAreMarkedFailed(t *testing.T) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL not set")
-	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	pool.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+	pool := testdb.New(t)
 	if _, err := pool.Exec(ctx, `CREATE TABLE installed_modules (module_id text PRIMARY KEY, status text NOT NULL, error_message text, updated_at timestamptz NOT NULL DEFAULT now());
 		INSERT INTO installed_modules (module_id, status) VALUES ('jitsi','installing'), ('wiki','running'), ('chat','error')`); err != nil {
 		t.Fatal(err)

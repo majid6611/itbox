@@ -29,7 +29,9 @@ func (s *Server) bootstrapInternalGateway(ctx context.Context) {
 			pat = status.Config["management_pat"]
 			break
 		}
-		time.Sleep(5 * time.Second)
+		if !waitForRetry(ctx, 5*time.Second) {
+			return
+		}
 	}
 	if pat == "" {
 		log.Printf("internal gateway bootstrap: vpn-netbird never finished bootstrapping, giving up")
@@ -66,7 +68,9 @@ func (s *Server) bootstrapInternalGateway(ctx context.Context) {
 		if err == nil {
 			break
 		}
-		time.Sleep(5 * time.Second)
+		if !waitForRetry(ctx, 5*time.Second) {
+			return
+		}
 	}
 	if err != nil {
 		log.Printf("internal gateway bootstrap: netbird up: %v", err)
@@ -78,7 +82,9 @@ func (s *Server) bootstrapInternalGateway(ctx context.Context) {
 		if err = s.syncGatewayRoutes(ctx); err == nil {
 			break
 		}
-		time.Sleep(3 * time.Second)
+		if !waitForRetry(ctx, 3*time.Second) {
+			return
+		}
 	}
 	if err != nil {
 		log.Printf("internal gateway bootstrap: %v", err)

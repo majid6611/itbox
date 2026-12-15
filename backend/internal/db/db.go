@@ -3,11 +3,13 @@ package db
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
 	"sort"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -20,6 +22,7 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("connect: %w", err)
 	}
 	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
 		return nil, fmt.Errorf("ping: %w", err)
 	}
 	return pool, nil
@@ -65,7 +68,10 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, databaseURL, snapshotDir s
 		return fmt.Errorf("create core_schema_version: %w", err)
 	}
 	var dbVersion string
-	_ = pool.QueryRow(ctx, `SELECT version FROM core_schema_version WHERE id`).Scan(&dbVersion)
+	err = pool.QueryRow(ctx, `SELECT version FROM core_schema_version WHERE id`).Scan(&dbVersion)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("read schema version: %w", err)
+	}
 	if dbVersion > latest {
 		return fmt.Errorf("this database was upgraded by a newer version of the platform (schema %s, this version knows up to %s); refusing to start so nothing gets damaged — install the newer version, or restore a backup taken before the upgrade", dbVersion, latest)
 	}
