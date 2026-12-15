@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { spansMultipleDays } from '../../utils/calendarDays'
 import { computed, onMounted, reactive, ref } from 'vue'
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
@@ -182,8 +183,7 @@ function handleSelect(arg: DateSelectArg) {
   // most clicks actually mean; only a genuine multi-day drag defaults to
   // all-day. Week/day view selections already carry a real time range,
   // so those pass through untouched.
-  const spansMultipleDays = arg.allDay && arg.end.getTime() - arg.start.getTime() > 24 * 60 * 60 * 1000
-  if (arg.allDay && !spansMultipleDays) {
+  if (arg.allDay && !spansMultipleDays(arg.start, arg.end)) {
     const start = new Date(arg.start)
     start.setHours(9, 0, 0, 0)
     const end = new Date(arg.start)

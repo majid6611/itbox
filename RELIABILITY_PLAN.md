@@ -131,3 +131,7 @@ All tiers passed. This short API baseline excludes browser rendering, remote net
 
 - [x] Run four Playwright cases with real cookies, PostgreSQL and OpenLDAP. Reproduced a stale admin tab when localStorage was blocked. Verified admin logout and Back navigation with both APIs enabled and each individually disabled. Employee logout clears both portal tabs while the admin session remains valid.
 - [ ] Verify actual back-forward cache restoration on supported browsers. History navigation alone does not guarantee a cached document was restored. If both cross-tab APIs are disabled, other open tabs may remain stale until a session check.
+
+## Calendar selections, 2026-12-15
+
+- [x] Verify single and multiple date selections on 23-hour and 25-hour days in America/New_York. The production frontend build and six unit tests passed. Recurring event editing still needs separate frontend coverage.
