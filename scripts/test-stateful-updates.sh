@@ -8,12 +8,18 @@ pg=
 cleanup() {
   if [[ -n "$pg" ]]; then docker rm -fv "$pg" >/dev/null || true; fi
   docker network rm "$id" >/dev/null || true
-  docker image rm "$id:fixture" >/dev/null || true
+  for tag in fixture chat-1.0.5 chat-1.0.6 chat-1.0.9; do
+    docker image rm "$id:$tag" >/dev/null || true
+  done
   rm -f "$tmp/modules.test" "$tmp/pg_dump"
   rmdir "$tmp"
 }
-docker network create "$id" >/dev/null
 trap cleanup EXIT
+# Use an explicit small subnet on hosts with exhausted default pools.
+docker network create --subnet "10.$((200 + RANDOM % 50)).$((RANDOM % 256)).0/26" "$id" >/dev/null
+git archive a3dc600453cb4b70fd84a70b41bf40e8cc3e524b:modules/chat/service | docker build -q -t "$id:chat-1.0.5" -
+git archive 2418fd2dc6736cf38ca0ca9fa66cccb09cd81c2d:modules/chat/service | docker build -q -t "$id:chat-1.0.6" -
+docker build -q -t "$id:chat-1.0.9" modules/chat/service
 docker build -q -t "$id:fixture" modules/wiki/service
 pg=$(docker run -d --network "$id" --network-alias db -p 127.0.0.1::5432 \
   -e POSTGRES_PASSWORD="$id" postgres:16)
@@ -24,9 +30,10 @@ cat >"$tmp/pg_dump" <<SCRIPT
 exec docker exec "$pg" pg_dump "\$1" "\$2" "\$5" >"\$4"
 SCRIPT
 chmod +x "$tmp/pg_dump"
-docker run --rm -v "$PWD/backend:/src:ro" -v "$tmp:/out" -w /src \
-  -e CGO_ENABLED=0 golang:1.25-bookworm go test -c -o /out/modules.test ./internal/modules
+builder=$(docker build -q --target build backend)
+docker run --rm --network none -v "$PWD/backend:/src:ro" -v "$tmp:/out" -w /src \
+  -e CGO_ENABLED=0 "$builder" go test -c -o /out/modules.test ./internal/modules
 cd backend/internal/modules
 PATH="$tmp:$PATH" STATEFUL_NETWORK="$id" STATEFUL_PG="$pg" \
   STATEFUL_ADDR="$(docker port "$pg" 5432/tcp)" \
-  "$tmp/modules.test" -test.run '^TestStatefulUpdates$' -test.v -test.timeout 5m
+  "$tmp/modules.test" -test.run '^TestStatefulUpdates$' -test.v -test.timeout 7m

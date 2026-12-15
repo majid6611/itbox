@@ -100,7 +100,7 @@ Tested 4fadfe4 with working tree test changes using Go 1.25.14, PostgreSQL 16.16
 - [x] Recreate WebDAV and Wiki using version labels on the same application images. Check binary file contents and wiki revisions before and after upgrade. Confirm Docker reports the candidate unhealthy, save new data through it, cancel the health wait, verify the prior version returns with those writes intact, and write again.
 - [x] Inspect both WebDAV configuration archives and restore the second Wiki database dump into a separate database. Verify two revisions in the snapshot and four in the live test database.
 - [x] Check that missing volumes, interrupted copies and duplicate archive names cannot overwrite a completed snapshot.
-- [ ] Repeat across different release images with schema changes.
+- [x] Repeat across different release images with schema changes. See the Chat drill below.
 
 ## File share recovery, 2026-12-11
 
@@ -144,3 +144,12 @@ Run `python3 scripts/test-recovery.py` on a local Linux Docker host with Compose
 - [x] Check the restored sales group, wiki content and read-only rule. Verify an attempted edit returns 403. Compare SHA-256 of an 8 MiB random file before and after recovery over WebDAV. The final local run took 11.9 seconds from starting the replacement database through verification, excluding image builds and backup.
 - [x] Disconnect a separate rate-limited rclone client during download from the same bucket. Confirm the transfer fails without publishing a partial file, then retry and verify SHA-256.
 - [ ] Exercise interruption inside a platform restore, automatic restart of previously running services, concurrent writes and recovery from off-host storage. The cold drill assumes the original Garage data and credentials survive.
+
+## Chat upgrade and automatic rollback, 2026-12-15
+
+Run `bash scripts/test-stateful-updates.sh` from a checkout containing the historical Git objects. The test builds Chat 1.0.5 (a3dc600), 1.0.6 (2418fd2) and 1.0.9 (current checkout) locally. It uses disposable PostgreSQL 16, loopback HTTP and the production module manager with isolated Compose names and routes disabled.
+
+- [x] Create a private group and post a message on 1.0.5. Upgrade to 1.0.6, verify the read-state table and history, then post a second message.
+- [x] Force the 1.0.9 container health probe to fail. Verify the search index and post a reply while the update is pending. Allow the full 90-second health timeout to expire. The previous image returned automatically. All three messages remained readable, a fourth write succeeded, and the database retained the reply reference and new index. The interval from checking the third message through verification of the fourth was 105 seconds including the health wait.
+- [x] Restore the pre-candidate database snapshot separately and confirm it has two messages and no new search index.
+- [ ] Test parallel clients under sustained writes and measure downtime on deployment hardware. The local drill exercises one writer during an update and an additive migration. The readiness failure is injected.

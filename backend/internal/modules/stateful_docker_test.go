@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -42,7 +43,7 @@ func TestStatefulUpdates(t *testing.T) {
 	must(db.Migrate(ctx, pool, "", t.TempDir()))
 	_, err = pool.Exec(ctx, "INSERT INTO employee_sessions(token,username,expires_at) VALUES ('fixture','alice',now()+interval '1 hour')")
 	must(err)
-	for _, kind := range []string{"fileshare-webdav", "wiki"} {
+	for _, kind := range []string{"chat", "fileshare-webdav", "wiki"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx := t.Context()
 			must := func(err error) {
@@ -70,8 +71,12 @@ func TestStatefulUpdates(t *testing.T) {
 			manifest.Routes = nil
 			manifest.PathRoutes = nil
 			service, port := "webdav", "6065"
-			if kind == "wiki" {
-				service, port = "wiki", "8080"
+			first, stable, next := "1", "2", "3"
+			if kind == "chat" {
+				first, stable, next = "1.0.5", "1.0.6", manifest.Version
+			}
+			if kind != "fileshare-webdav" {
+				service, port = kind, "8080"
 			}
 			var compose map[string]any
 			must(yaml.Unmarshal(raw, &compose))
@@ -83,14 +88,17 @@ func TestStatefulUpdates(t *testing.T) {
 				compose["services"].(map[string]any)["webdav-config"].(map[string]any)["network_mode"] = "none"
 			}
 			app["ports"] = []string{"127.0.0.1::" + port}
-			if kind == "wiki" {
+			if kind != "fileshare-webdav" {
 				delete(app, "build")
 				app["image"] = network + ":fixture"
 			}
 			bundle := func(version string) []byte {
 				manifest.Version = version
 				app["labels"] = map[string]string{"fixture.version": version}
-				if version == "3" {
+				if kind == "chat" {
+					app["image"] = network + ":chat-" + version
+				}
+				if version == next {
 					app["healthcheck"] = map[string]any{"test": []string{"CMD", "/missing-fixture-probe"}, "interval": "1s", "retries": 1}
 				}
 				body, err := yaml.Marshal(manifest)
@@ -99,7 +107,7 @@ func TestStatefulUpdates(t *testing.T) {
 				must(err)
 				return fixtureComposeBundle(t, string(body), string(spec))
 			}
-			must(m.applyBundle(ctx, id, "1", bundle("1")))
+			must(m.applyBundle(ctx, id, first, bundle(first)))
 			t.Cleanup(func() {
 				c, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 				defer cancel()
@@ -130,7 +138,7 @@ func TestStatefulUpdates(t *testing.T) {
 				must(err)
 				req, err := http.NewRequestWithContext(ctx, method, "http://"+strings.TrimSpace(string(addr))+path, strings.NewReader(body))
 				must(err)
-				if kind == "wiki" {
+				if kind != "fileshare-webdav" {
 					req.Header.Set("Content-Type", "application/json")
 					req.AddCookie(&http.Cookie{Name: "itp_employee_session", Value: "fixture"})
 				} else {
@@ -146,7 +154,20 @@ func TestStatefulUpdates(t *testing.T) {
 				}
 				return string(data)
 			}
+			const messages = "/api/portal/chat/messages"
+			if kind == "chat" {
+				_, err = pool.Exec(ctx, "INSERT INTO chat_custom_groups(name,created_by) VALUES ('team','alice'); INSERT INTO chat_group_members(group_id,username) VALUES (1,'alice')")
+				must(err)
+			}
 			write := func(n int) {
+				if kind == "chat" {
+					reply := ""
+					if n == 3 {
+						reply = `,"reply_to_id":1`
+					}
+					request("POST", messages, fmt.Sprintf(`{"custom_group_id":1,"content":"message%d"%s}`, n, reply))
+					return
+				}
 				if kind == "wiki" {
 					request("POST", "/api/portal/wiki/page", fmt.Sprintf(`{"path":"guide","title":"Guide","content":"revision%d"}`, n))
 				} else {
@@ -154,6 +175,19 @@ func TestStatefulUpdates(t *testing.T) {
 				}
 			}
 			verify := func(n int) {
+				if kind == "chat" {
+					var history struct{ Messages []struct{ Content string } }
+					must(json.Unmarshal([]byte(request("GET", messages+"?custom_group=1", "")), &history))
+					if len(history.Messages) != n {
+						t.Fatalf("chat history: %+v", history)
+					}
+					for i, msg := range history.Messages {
+						if msg.Content != fmt.Sprintf("message%d", i+1) {
+							t.Fatalf("message %d: %s", i+1, msg.Content)
+						}
+					}
+					return
+				}
 				t.Helper()
 				if kind == "wiki" {
 					if !strings.Contains(request("GET", "/api/portal/wiki/page?path=guide", ""), fmt.Sprintf("revision%d", n)) {
@@ -172,19 +206,36 @@ func TestStatefulUpdates(t *testing.T) {
 					}
 				}
 			}
+			checkSchema := func(version string) {
+				if kind != "chat" {
+					return
+				}
+				var readState, replies bool
+				must(pool.QueryRow(ctx, "SELECT to_regclass('chat_read_state') IS NOT NULL, to_regclass('chat_messages_fts_idx') IS NOT NULL").Scan(&readState, &replies))
+				if readState != (version != first) || replies != (version == next) {
+					t.Fatalf("schema %s: reads=%v replies=%v", version, readState, replies)
+				}
+				t.Logf("verified chat schema %s", version)
+			}
+			checkSchema(first)
 			write(1)
 			verify(1)
-			must(m.applyBundle(ctx, id, "2", bundle("2")))
+			must(m.applyBundle(ctx, id, stable, bundle(stable)))
+			checkSchema(stable)
 			verify(1)
 			write(2)
 			verify(2)
 			// The candidate serves traffic but fails its readiness probe. Confirm a
 			// write after the snapshot survives the switch back to version 2.
-			candidate := bundle("3")
-			short, cancel := context.WithTimeout(ctx, 40*time.Second)
+			candidate := bundle(next)
+			budget := 40 * time.Second
+			if kind == "chat" {
+				budget = updateHealthTimeout + time.Minute
+			}
+			short, cancel := context.WithTimeout(ctx, budget)
 			result := make(chan error, 1)
 			go func() {
-				result <- m.applyBundle(short, id, "3", candidate)
+				result <- m.applyBundle(short, id, next, candidate)
 				close(result)
 			}()
 			defer func() {
@@ -201,41 +252,59 @@ func TestStatefulUpdates(t *testing.T) {
 				case <-time.After(300 * time.Millisecond):
 				}
 				out, err := exec.CommandContext(ctx, "docker", "inspect", "-f", `{{index .Config.Labels "fixture.version"}} {{if .State.Health}}{{.State.Health.Status}}{{end}}`, container).Output()
-				if err == nil && strings.TrimSpace(string(out)) == "3 unhealthy" {
+				if err == nil && strings.TrimSpace(string(out)) == next+" unhealthy" {
 					break
 				}
 			}
+			checkSchema(next)
 			write(3)
 			verify(3)
-			cancel() // end the health wait once the failed check and write are proven
-			if err := <-result; err == nil || !strings.Contains(err.Error(), "rolled back to 2") {
+			if kind != "chat" {
+				cancel()
+			} // Chat exercises the full production readiness timeout.
+			rollbackStart := time.Now()
+			if err := <-result; err == nil || !strings.Contains(err.Error(), "rolled back to "+stable) {
 				t.Fatalf("expected rollback, got %v", err)
 			}
 			label, err := exec.CommandContext(ctx, "docker", "inspect", "-f", `{{index .Config.Labels "fixture.version"}}`, container).Output()
 			must(err)
-			if strings.TrimSpace(string(label)) != "2" {
+			if strings.TrimSpace(string(label)) != stable {
 				t.Fatalf("unexpected version after rollback: %s", label)
 			}
 			verify(3)
 			write(4)
 			verify(4)
-			if kind == "wiki" {
+			t.Logf("rollback through verified reads and writes: %s", time.Since(rollbackStart))
+			if kind == "chat" {
+				checkSchema(next)
+				var reply int
+				must(pool.QueryRow(ctx, "SELECT reply_to_id FROM chat_messages WHERE content='message3'").Scan(&reply))
+				if reply != 1 {
+					t.Fatal("lost reply during rollback")
+				}
+			}
+			if kind != "fileshare-webdav" {
 				dumps, err := filepath.Glob(filepath.Join(m.SnapshotDir, "*.dump"))
 				must(err)
 				if len(dumps) != 2 {
 					t.Fatalf("expected two database snapshots, got %d", len(dumps))
 				}
 				pg := os.Getenv("STATEFUL_PG")
-				must(exec.CommandContext(ctx, "docker", "exec", pg, "createdb", "-U", "postgres", "restored").Run())
+				must(exec.CommandContext(ctx, "docker", "exec", pg, "createdb", "-U", "postgres", "restored"+kind).Run())
 				dump, err := os.Open(dumps[1])
 				must(err)
 				defer dump.Close()
-				restore := exec.CommandContext(ctx, "docker", "exec", "-i", pg, "pg_restore", "--exit-on-error", "-U", "postgres", "-d", "restored")
+				restore := exec.CommandContext(ctx, "docker", "exec", "-i", pg, "pg_restore", "--exit-on-error", "-U", "postgres", "-d", "restored"+kind)
 				restore.Stdin = dump
 				if out, err := restore.CombinedOutput(); err != nil {
 					t.Fatalf("restore: %v %.250s", err, out)
 				}
-				out, err := exec.CommandContext(ctx, "docker", "exec", pg, "psql", "-U", "postgres", "-d", "restored", "-Atc", "SELECT count(*) FROM wiki_revisions WHERE author='alice'").Output()
+				query := "SELECT count(*) FROM wiki_revisions WHERE author='alice'"
+				if kind == "chat" {
+					query = "SELECT count(*) FROM chat_messages WHERE to_regclass('chat_messages_fts_idx') IS NULL"
+				}
+				out, err := exec.CommandContext(ctx, "docker", "exec", pg, "psql", "-U", "postgres", "-d", "restored"+kind, "-Atc", query).Output()
+
 				must(err)
 				if !bytes.Equal(bytes.TrimSpace(out), []byte("2")) {
 					t.Fatalf("restored revisions: %s", out)
