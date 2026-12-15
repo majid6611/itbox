@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Cold recovery drill on a local Linux Docker bridge. Uses disposable resources only."""
+import argparse
 import base64
 import hashlib
 import json
@@ -129,7 +130,7 @@ def services():
     for module in modules[1:3]:
         compose(module, "up", "-d")
     hosts["dav"] = ip(prefix+"-fileshare-webdav-webdav-1")
-    start("wiki", "--add-host", "itp-ldap-openldap-openldap-1:"+ip(prefix+"-ldap-openldap-openldap-1"), "-e", "DATABASE_URL="+dburl, wiki)
+    start("wiki", "--label", "com.docker.compose.project="+prefix+"-wiki", "--add-host", "itp-ldap-openldap-openldap-1:"+ip(prefix+"-ldap-openldap-openldap-1"), "-e", "DATABASE_URL="+dburl, wiki)
     wait(lambda: api("portal/wiki/health", service="wiki"))
     wait(lambda: api("users").get("available"))
 
@@ -160,7 +161,7 @@ def interrupt_download(digest):
     print("Interrupted S3 download and verified retry", flush=True)
 
 
-def run():
+def run(mixed_load):
     projects.extend(modules[:3])
     compose("s3-storage", "up", "-d")
     database("boss@example.test")
@@ -169,6 +170,25 @@ def run():
     install("wiki", {})
     services()
     api("groups", {"name": "sales"})
+    if mixed_load:
+        from mixed_load import exercise
+        install("chat", {})
+        chat = docker("build", "-q", str(root / "modules/chat/service"))
+        start("chat", "--label", "com.docker.compose.project="+prefix+"-chat", "--add-host", "itp-ldap-openldap-openldap-1:"+ip(prefix+"-ldap-openldap-openldap-1"),
+              "-e", "DATABASE_URL="+dburl, chat)
+        wait(lambda: api("portal/chat/health", service="chat"))
+        users = {}
+        for i in range(30):
+            name = f"staff{i+1}"
+            users[name] = secrets.token_hex(12)
+            api("users", dict(username=name, password=users[name], group="sales",
+                              name="Employee "+name, email=name+"@example.test"))
+            if len(users) % 10 == 0:
+                print("Provisioned", len(users), flush=True)
+        hosts["dav"] = ip(prefix+"-fileshare-webdav-webdav-1")
+        print("Testing", prefix, flush=True)
+        exercise(hosts, users, prefix, docker, sql)
+        return
     alice = dict(username="alice", password=password)
     api("users", dict(**alice, name="Alice Example", email="alice@example.test", group="sales"))
     api("portal/login", alice)
@@ -217,6 +237,9 @@ def run():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mixed-load", action="store_true", help="Run 30 concurrent employees instead of recovery")
+    args = parser.parse_args()
     if not __debug__:
         raise SystemExit("Run without Python optimization to enable assertions")
     with tempfile.TemporaryDirectory() as tmp:
@@ -229,7 +252,7 @@ if __name__ == "__main__":
             source = path.read_text()
             assert source.count(old) == 1
             path.write_text(source.replace(old, new))
-        for module in modules:
+        for module in modules + (["chat"] if args.mixed_load else []):
             dest = work / "modules" / module
             dest.mkdir(parents=True)
             for name in ["manifest.yaml", "docker-compose.yaml"]:
@@ -242,7 +265,7 @@ if __name__ == "__main__":
         wiki = docker("build", "-q", str(root / "modules/wiki/service"))
         docker("network", "create", "--internal", "--subnet", f"10.{secrets.randbelow(50)+200}.{secrets.randbelow(256)}.0/26", prefix)
         try:
-            run()
+            run(args.mixed_load)
         finally:
             for ident in reversed(containers):
                 subprocess.run(["docker", "rm", "-fv", ident], stdout=subprocess.DEVNULL)

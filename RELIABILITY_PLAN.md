@@ -153,3 +153,19 @@ Run `bash scripts/test-stateful-updates.sh` from a checkout containing the histo
 - [x] Force the 1.0.9 container health probe to fail. Verify the search index and post a reply while the update is pending. Allow the full 90-second health timeout to expire. The previous image returned automatically. All three messages remained readable, a fourth write succeeded, and the database retained the reply reference and new index. The interval from checking the third message through verification of the fourth was 105 seconds including the health wait.
 - [x] Restore the pre-candidate database snapshot separately and confirm it has two messages and no new search index.
 - [ ] Test parallel clients under sustained writes and measure downtime on deployment hardware. The local drill exercises one writer during an update and an additive migration. The readiness failure is injected.
+
+## Mixed employee workload, 2026-12-15
+
+Run `python3 -B scripts/test-recovery.py --mixed-load` with the same Docker prerequisites as the recovery drill. This mode uses separate LDAP accounts, sessions and WebDAV credentials. It checks their folders, signs in 30 employees and rotates them across four services for 60 synchronized rounds with a one-second pause between rounds. The client checks each response, then verifies stored message and revision counts, logout and session rejection.
+
+- Each service receives 900 requests. Portal reads identity and module availability. Chat posts to the sales channel and reads history. Wiki saves and reads one page per employee. WebDAV writes and reads 450 distinct 256 KiB files with SHA-256 checks.
+- The measurements cover direct HTTP on the local Docker bridge, excluding account setup, sign-in, logout, browser rendering and external routing. The first attempt reset a WebDAV upload. The exact cause was not established. A separate regression test reproduced a dropped MKCOL response during provisioning. Folder creation now retries transport failures within a five-second deadline, while HTTP denials return immediately.
+- The first complete run took 91.1 seconds. Portal p95 was 748.9 ms. The portal now shares concurrent Docker health probes per module, with no reuse after the probe finishes.
+- The final run completed 3,600 verified requests in 69.2 seconds. PostgreSQL database size grew by 434,176 bytes and WebDAV disk usage grew by 112.5 MiB. The highest sampled combined memory of the API, database, LDAP, chat, wiki and WebDAV containers was 159.6 MiB. Samples exclude Docker daemon and host overhead. These short local runs do not establish long-term memory stability or isolate the effect of other host activity.
+
+| Service | Median ms | p95 ms | Maximum ms |
+| --- | ---: | ---: | ---: |
+| Portal | 58.2 | 172.9 | 302.5 |
+| Chat | 15.6 | 32.7 | 68.2 |
+| Wiki | 19.3 | 40.1 | 83.5 |
+| WebDAV | 31.9 | 55.2 | 95.3 |

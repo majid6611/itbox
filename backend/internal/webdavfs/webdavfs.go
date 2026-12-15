@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 )
 
 type Client struct {
@@ -29,9 +30,24 @@ func (c *Client) EnsureFolder(ctx context.Context, name string) error {
 	}
 	req.SetBasicAuth(c.username, c.password)
 
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("mkcol: %w", err)
+	// A preceding account change restarts WebDAV. MKCOL can safely be
+	// repeated if the service disconnects before acknowledging creation.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var resp *http.Response
+	for attempt := 0; ; attempt++ {
+		resp, err = c.http.Do(req.Clone(ctx))
+		if err == nil {
+			break
+		}
+		if attempt == 3 {
+			return fmt.Errorf("mkcol: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("mkcol: %w", ctx.Err())
+		case <-time.After(100 * time.Millisecond << attempt):
+		}
 	}
 	defer resp.Body.Close()
 

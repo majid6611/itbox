@@ -357,8 +357,17 @@ func (s *Server) moduleUp(ctx context.Context, moduleID string) bool {
 	if err != nil || !ok || status.Status != "running" {
 		return false
 	}
-	if healthy, _, err := s.Modules.Health(ctx, moduleID); err == nil && !healthy {
+	// Share only in-flight Docker probes. Each employee still has their
+	// own authentication and status checks. Health bounds the probe to 15s.
+	result := s.portalHealth.DoChan(moduleID, func() (any, error) {
+		healthy, _, err := s.Modules.Health(s.workerContext(), moduleID)
+		return healthy, err
+	})
+	select {
+	case <-ctx.Done():
 		return false
+	case probe := <-result:
+		// Preserve existing behavior when Docker cannot report health.
+		return probe.Err != nil || probe.Val.(bool)
 	}
-	return true
 }

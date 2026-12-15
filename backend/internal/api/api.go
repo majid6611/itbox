@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/singleflight"
 
 	"it-platform/backend/internal/audit"
 	"it-platform/backend/internal/auth"
@@ -22,7 +23,8 @@ import (
 )
 
 type Server struct {
-	recoveryMu sync.Mutex // exclude module recovery during full database replacement
+	portalHealth singleflight.Group
+	recoveryMu   sync.Mutex // exclude module recovery during full database replacement
 	// One backup or restore owns the destination until it finishes.
 	runMu    sync.Mutex
 	runDone  chan struct{}
