@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROUNDS = 60
 
 
-def exercise(hosts, users, prefix, docker, sql):
+def exercise(hosts, users, prefix, docker, sql, faults=False):
     assert len(users) == 30
     sessions = {}
     timings = defaultdict(list)
@@ -98,6 +98,12 @@ def exercise(hosts, users, prefix, docker, sql):
     with ThreadPoolExecutor(max_workers=30) as pool, ThreadPoolExecutor(max_workers=1) as monitor:
         list(pool.map(login, users))
         assert len(set(sessions.values())) == 30
+        if faults:
+            from load_faults import drill
+            drill(pool, users, hosts, prefix, call, docker, sql)
+            list(pool.map(logout, users))
+            print("All sessions revoked", flush=True)
+            return
         sample()
         start = time.monotonic()
         for step in range(ROUNDS):

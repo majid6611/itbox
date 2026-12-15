@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"it-platform/wiki/internal/auth"
@@ -94,7 +95,15 @@ func (s *Server) wikiPageAccess(ctx context.Context, pageID int, userGroup strin
 	if isAdmin {
 		return true, nil
 	}
-	rows, err := s.DB.Query(ctx, `SELECT group_name, access FROM wiki_permissions WHERE page_id = $1`, pageID)
+	return pageAllowed(ctx, s.DB, pageID, userGroup, needWrite)
+}
+
+type permissionReader interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+func pageAllowed(ctx context.Context, db permissionReader, pageID int, userGroup string, needWrite bool) (bool, error) {
+	rows, err := db.Query(ctx, `SELECT group_name, access FROM wiki_permissions WHERE page_id = $1`, pageID)
 	if err != nil {
 		return false, err
 	}

@@ -254,7 +254,9 @@ func registerWiki(api huma.API, s *Server) {
 		case err != nil:
 			return nil, internalError("load page", err)
 		default:
-			canWrite, err := s.wikiPageAccess(ctx, id, group, false, true)
+			// Reuse the locked transaction. A second connection per save can
+			// exhaust the pool when several employees edit at once.
+			canWrite, err := pageAllowed(ctx, tx, id, group, true)
 			if err != nil {
 				return nil, internalError("check access", err)
 			}

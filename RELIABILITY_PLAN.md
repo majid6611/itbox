@@ -169,3 +169,13 @@ Run `python3 -B scripts/test-recovery.py --mixed-load` with the same Docker prer
 | Chat | 15.6 | 32.7 | 68.2 |
 | Wiki | 19.3 | 40.1 | 83.5 |
 | WebDAV | 31.9 | 55.2 | 95.3 |
+
+## Faults with 30 employees, 2026-12-15
+
+Run `python3 -B scripts/test-recovery.py --faults` with the recovery drill prerequisites. Only the disposable WebDAV data volume uses a 32 MiB tmpfs. The test verifies the mount type and capacity before filling it.
+
+- [x] Pause PostgreSQL for two seconds while 30 chat requests are outstanding. After unpause all 30 finished in 0.05 seconds without resubmission. Exit the chat process during the workload and let Docker restart it automatically. Restart and 30 additional verified sends took 0.42 seconds locally.
+- [x] Reproduce a 15-second wiki save timeout during simultaneous edits. Each locked transaction previously acquired a second connection for permissions. Wiki 1.0.7 now uses the same transaction. With the wiki pool limited to one connection, verify all 90 revisions and 30 rejected read-only edits. Compare the full set of 120 chat messages, verify 60 files and confirm all 30 sessions are invalid after logout.
+- [x] Verify existing WebDAV file hashes while full and after freeing space. Repeat the original 30 failed uploads after freeing space and compare exact bytes. Run `bash scripts/test-resource-recovery.sh` for configuration and routing failures, constrained memory and backend process recovery.
+- [ ] The pinned WebDAV server returned HTTP 405 on all 30 new PUTs with no space and left 30 zero-byte paths. Clients must check transfer results. Retry after freeing space and verify contents. Investigate safe publication of completed files and protection of existing destinations during overwrites. This test writes new paths only.
+- [ ] Exercise host power loss, Docker daemon outage and persistent database disk exhaustion on dedicated infrastructure. A paused database and a bounded file volume do not reproduce those failures.

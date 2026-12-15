@@ -126,11 +126,11 @@ def job(action):
     raise RuntimeError(action+" timed out")
 
 
-def services():
+def services(faults=False):
     for module in modules[1:3]:
         compose(module, "up", "-d")
     hosts["dav"] = ip(prefix+"-fileshare-webdav-webdav-1")
-    start("wiki", "--label", "com.docker.compose.project="+prefix+"-wiki", "--add-host", "itp-ldap-openldap-openldap-1:"+ip(prefix+"-ldap-openldap-openldap-1"), "-e", "DATABASE_URL="+dburl, wiki)
+    start("wiki", "--label", "com.docker.compose.project="+prefix+"-wiki", "--add-host", "itp-ldap-openldap-openldap-1:"+ip(prefix+"-ldap-openldap-openldap-1"), "-e", "DATABASE_URL="+dburl+("&pool_max_conns=1" if faults else ""), wiki)
     wait(lambda: api("portal/wiki/health", service="wiki"))
     wait(lambda: api("users").get("available"))
 
@@ -161,20 +161,24 @@ def interrupt_download(digest):
     print("Interrupted S3 download and verified retry", flush=True)
 
 
-def run(mixed_load):
+def run(mixed_load, faults):
     projects.extend(modules[:3])
     compose("s3-storage", "up", "-d")
     database("boss@example.test")
     install("ldap-openldap", {k: settings[k] for k in ("org_name", "base_dn", "admin_password")})
     install("fileshare-webdav", {k: settings[k] for k in ("admin_username", "admin_password")})
     install("wiki", {})
-    services()
+    services(faults)
+    if faults:
+        # Keep the size-limited volume mounted while provisioning restarts WebDAV.
+        start("disk", "--volumes-from", prefix+"-fileshare-webdav-webdav-1",
+              "busybox", "sleep", "1800")
     api("groups", {"name": "sales"})
     if mixed_load:
         from mixed_load import exercise
         install("chat", {})
         chat = docker("build", "-q", str(root / "modules/chat/service"))
-        start("chat", "--label", "com.docker.compose.project="+prefix+"-chat", "--add-host", "itp-ldap-openldap-openldap-1:"+ip(prefix+"-ldap-openldap-openldap-1"),
+        start("chat", "--restart", "unless-stopped", "--label", "com.docker.compose.project="+prefix+"-chat", "--add-host", "itp-ldap-openldap-openldap-1:"+ip(prefix+"-ldap-openldap-openldap-1"),
               "-e", "DATABASE_URL="+dburl, chat)
         wait(lambda: api("portal/chat/health", service="chat"))
         users = {}
@@ -187,7 +191,7 @@ def run(mixed_load):
                 print("Provisioned", len(users), flush=True)
         hosts["dav"] = ip(prefix+"-fileshare-webdav-webdav-1")
         print("Testing", prefix, flush=True)
-        exercise(hosts, users, prefix, docker, sql)
+        exercise(hosts, users, prefix, docker, sql, faults)
         return
     alice = dict(username="alice", password=password)
     api("users", dict(**alice, name="Alice Example", email="alice@example.test", group="sales"))
@@ -239,7 +243,10 @@ def run(mixed_load):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--mixed-load", action="store_true", help="Run 30 concurrent employees instead of recovery")
+    parser.add_argument("--faults", action="store_true", help="Inject faults during the 30-user workload")
     args = parser.parse_args()
+    if args.faults:
+        args.mixed_load = True
     if not __debug__:
         raise SystemExit("Run without Python optimization to enable assertions")
     with tempfile.TemporaryDirectory() as tmp:
@@ -257,6 +264,9 @@ if __name__ == "__main__":
             dest.mkdir(parents=True)
             for name in ["manifest.yaml", "docker-compose.yaml"]:
                 source = (root / "modules" / module / name).read_text()
+                if args.faults and module == "fileshare-webdav" and name == "docker-compose.yaml":
+                    assert source.endswith("  webdav_data:\n")
+                    source += '    driver_opts: {type: tmpfs, device: tmpfs, o: "size=32m"}\n'
                 (dest / name).write_text(source.replace("it-platform-edge", prefix).replace("  default: {}", "  default: {external: true, name: "+prefix+"}").replace("      - default\n", ""))
         (work / "fixture.env").write_text("".join(f"{k}={v}\n" for k,v in settings.items()))
         (work / "backend/internal/api/drill.go").write_text(
@@ -265,7 +275,7 @@ if __name__ == "__main__":
         wiki = docker("build", "-q", str(root / "modules/wiki/service"))
         docker("network", "create", "--internal", "--subnet", f"10.{secrets.randbelow(50)+200}.{secrets.randbelow(256)}.0/26", prefix)
         try:
-            run(args.mixed_load)
+            run(args.mixed_load, args.faults)
         finally:
             for ident in reversed(containers):
                 subprocess.run(["docker", "rm", "-fv", ident], stdout=subprocess.DEVNULL)
