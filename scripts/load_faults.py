@@ -1,5 +1,8 @@
 """Faults for test-recovery.py --faults. Use only the disposable test network."""
+import base64
 import hashlib
+import http.client
+import socket
 import secrets
 import time
 from concurrent.futures import wait
@@ -93,33 +96,94 @@ def drill(pool, users, hosts, prefix, call, docker, sql):
     uploads = {name: secrets.token_bytes(8192) for name in users}
 
     def blocked(name):
+        call(name, "dav", name+"/pending.bin", uploads[name], 507)
+        call(name, "dav", name+"/original.bin", uploads[name], 507)
         verify_file(name)
-        try:
-            call(name, "dav", name+"/pending.bin", uploads[name], 201)
-        except RuntimeError as exc:
-            code = int(str(exc).split()[-1])
-            if 400 <= code < 600:
-                return code
-            raise
-        raise AssertionError("WebDAV acknowledged a write on a full disk")
 
     try:
         disk_command("sh", "-ec", "dd if=/dev/zero of=/data/filler bs=64k count=513 2>/dev/null || test \"$(df -k /data | tail -1 | awk '{print $4}')\" = 0")
         assert int(disk_command("df", "-k", "/data").splitlines()[-1].split()[3]) == 0
-        codes = batch(blocked)
-        leftovers = disk_command("find", "/data", "-name", "pending.bin").splitlines()
-        print("Full disk responses", {c: codes.count(c) for c in set(codes)},
-              "failed upload paths retained", len(leftovers), flush=True)
-        # The pinned server leaves an empty path when a PUT runs out of
-        # space. Inspect it before retrying. Never delete a user's files.
-        def inspect_failed(name):
-            path = name+"/pending.bin"
-            if "/data/"+path in leftovers:
-                assert call(name, "dav", path)[0] == b""
-        batch(inspect_failed)
+        batch(blocked)
+        assert not disk_command("find", "/data", "-name", "pending.bin")
+        print("60 full-disk writes rejected with 507, originals intact, no new files", flush=True)
         batch(lambda name: save(name, "full"))
     finally:
         disk_command("rm", "-f", "/data/filler")
+
+    # Send only the first half of a declared request, then close the
+    # sending side. Check both what readers see mid-stream and after EOF.
+    name = next(iter(users))
+    auth = base64.b64encode(f"{name}:{users[name]}".encode()).decode()
+    headers = {"Authorization": "Basic "+auth}
+    patch = {"Content-Type": "application/x-sabredav-partialupdate",
+             "X-Update-Range": "bytes=0-8191"}
+
+    def transfer(method, file, extra, cut, status):
+        conn = http.client.HTTPConnection(hosts["dav"], 6065, timeout=10)
+        try:
+            body = uploads[name]
+            conn.request(method, f"/{name}/{file}", body[:4096] if cut else body,
+                         {**headers, **extra, "Content-Length": str(len(body))})
+            if cut:
+                time.sleep(.2)
+                verify_file(name)
+                call(name, "dav", name+"/pending.bin", expect=404)
+                conn.sock.shutdown(socket.SHUT_WR)
+            response = conn.getresponse()
+            assert response.status == status, (method, file, response.status)
+            response.read()
+        finally:
+            conn.close()
+        if cut:
+            verify_file(name)
+            call(name, "dav", name+"/pending.bin", expect=404)
+
+    # Confirm staging has consumed space before killing the disposable
+    # server. The disk helper keeps the tmpfs mounted across this restart.
+    dav = prefix+"-fileshare-webdav-webdav-1"
+
+    def available():
+        return int(disk_command("df", "-k", "/data").splitlines()[-1].split()[3])
+
+    free = available()
+    conn = http.client.HTTPConnection(hosts["dav"], 6065, timeout=10)
+    try:
+        conn.request("PUT", f"/{name}/original.bin", uploads[name],
+                     {**headers, "Content-Length": "16384"})
+        for _ in range(25):
+            if available() < free:
+                break
+            time.sleep(.1)
+        else:
+            raise AssertionError("No staged upload detected")
+        verify_file(name)
+        docker("restart", "-t", "0", dav)
+    finally:
+        conn.close()
+    hosts["dav"] = docker("inspect", "-f", '{{(index .NetworkSettings.Networks "'+prefix+'").IPAddress}}', dav)
+    for _ in range(30):
+        try:
+            verify_file(name)
+            break
+        except OSError:
+            time.sleep(.1)
+    else:
+        raise AssertionError("WebDAV failed to recover")
+    assert available() == free
+    print("Forced restart preserved the original and released staging space", flush=True)
+
+    transfer("PUT", "pending.bin", {}, True, 400)
+    transfer("PUT", "original.bin", {}, True, 400)
+    transfer("PATCH", "original.bin", patch, True, 400)
+    transfer("PUT", "original.bin", {"If-None-Match": "*"}, False, 412)
+    verify_file(name)
+    call(name, "dav", name+"/edit.bin", payloads[name], 201)
+    transfer("PATCH", "edit.bin", patch, False, 204)
+    assert call(name, "dav", name+"/edit.bin")[0] == uploads[name] + payloads[name][8192:]
+    transfer("PUT", "edit.bin", {}, False, 201)
+    assert call(name, "dav", name+"/edit.bin")[0] == uploads[name]
+    assert not disk_command("find", "/data", "-name", ".itbox-*")
+    print("Interrupted create, overwrite and patch preserved prior state", flush=True)
 
     def recovered(name):
         verify_file(name)

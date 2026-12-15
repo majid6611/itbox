@@ -8,7 +8,7 @@ pg=
 cleanup() {
   if [[ -n "$pg" ]]; then docker rm -fv "$pg" >/dev/null || true; fi
   docker network rm "$id" >/dev/null || true
-  for tag in fixture chat-1.0.5 chat-1.0.6 chat-1.0.9; do
+  for tag in fixture webdav chat-1.0.5 chat-1.0.6 chat-1.0.9; do
     docker image rm "$id:$tag" >/dev/null || true
   done
   rm -f "$tmp/modules.test" "$tmp/pg_dump"
@@ -20,6 +20,7 @@ docker network create --subnet "10.$((200 + RANDOM % 50)).$((RANDOM % 256)).0/26
 git archive a3dc600453cb4b70fd84a70b41bf40e8cc3e524b:modules/chat/service | docker build -q -t "$id:chat-1.0.5" -
 git archive 2418fd2dc6736cf38ca0ca9fa66cccb09cd81c2d:modules/chat/service | docker build -q -t "$id:chat-1.0.6" -
 docker build -q -t "$id:chat-1.0.9" modules/chat/service
+docker build -q -t "$id:webdav" modules/fileshare-webdav/service
 docker build -q -t "$id:fixture" modules/wiki/service
 pg=$(docker run -d --network "$id" --network-alias db -p 127.0.0.1::5432 \
   -e POSTGRES_PASSWORD="$id" postgres:16)

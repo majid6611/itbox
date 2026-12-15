@@ -88,8 +88,8 @@ func TestStatefulUpdates(t *testing.T) {
 				compose["services"].(map[string]any)["webdav-config"].(map[string]any)["network_mode"] = "none"
 			}
 			app["ports"] = []string{"127.0.0.1::" + port}
-			if kind != "fileshare-webdav" {
-				delete(app, "build")
+			delete(app, "build")
+			if kind == "wiki" {
 				app["image"] = network + ":fixture"
 			}
 			bundle := func(version string) []byte {
@@ -97,6 +97,13 @@ func TestStatefulUpdates(t *testing.T) {
 				app["labels"] = map[string]string{"fixture.version": version}
 				if kind == "chat" {
 					app["image"] = network + ":chat-" + version
+				}
+				if kind == "fileshare-webdav" {
+					// Start on the original 1.0.4 server, using the same volumes.
+					app["image"] = network + ":webdav"
+					if version == first {
+						app["image"] = "ghcr.io/hacdias/webdav@sha256:ec929cdb51f884a0ea826679258bbf8edd28b66c9dc93614a5a60fa71e0ada19"
+					}
 				}
 				if version == next {
 					app["healthcheck"] = map[string]any{"test": []string{"CMD", "/missing-fixture-probe"}, "interval": "1s", "retries": 1}

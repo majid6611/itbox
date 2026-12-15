@@ -66,6 +66,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { name: fileshare-webdav, dir: modules/fileshare-webdav/service }
           - { name: wiki, dir: modules/wiki/service }
           - { name: chat, dir: modules/chat/service }
           - { name: voip, dir: modules/voip/service }

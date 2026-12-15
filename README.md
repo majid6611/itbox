@@ -529,6 +529,21 @@ registering to it first (IP-authenticated) is blocked too — add its address
 to `internal4`, or open 5060/udp and the RTP range, if a customer needs
 that.
 
+## File Share uploads
+
+File Share 1.0.5 builds the pinned hacdias/webdav v5.15.0 source with an
+ITBox change for single-directory volumes. Each PUT or PATCH writes to an
+unnamed file on the destination filesystem. Readers see the previous version
+until the complete replacement has been synced and published. A full disk
+returns HTTP 507. Free space and retry from the original local copy.
+
+Use Linux with `openat2`, `O_TMPFILE`, hard links and directory sync support
+on the Docker data volume. Test the storage driver before deployment.
+Unsupported storage can reject uploads. Keep room for the full replacement
+alongside the original, even for a small range edit. Atomicity applies per
+HTTP request. A client that first deletes the original or splits one upload
+across multiple requests can still expose intermediate versions.
+
 ## Upgrades and data safety
 
 A version change must never delete customer data. Four rules enforce it:

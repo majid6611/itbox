@@ -1,0 +1,89 @@
+--- lib/handler.go
++++ lib/handler.go
+@@ -186 +186 @@
+-	if r.Method == "PATCH" || (r.Method == "PUT" && r.Header.Get("Content-Range") != "") {
++	if r.Method == "PATCH" || r.Method == "PUT" {
+--- lib/partial_update.go
++++ lib/partial_update.go
+@@ -7 +6,0 @@
+-	"io"
+@@ -73,0 +73 @@
++	full := r.Method == "PUT" && contentRange == ""
+@@ -76 +76 @@
+-	} else {
++	} else if !full {
+@@ -145,40 +145 @@
+-	body := io.Reader(r.Body)
+-	var cleanup func()
+-	if updateRange.hasEnd {
+-		body, cleanup, err = spoolBoundedBody(r.Body, updateRange.end-updateRange.offset+1)
+-		if err != nil {
+-			writePartialUpdateError(w, err, http.StatusMethodNotAllowed)
+-			return
+-		}
+-		defer cleanup()
+-	}
+-
+-	flag := os.O_RDWR
+-	if !exists {
+-		flag |= os.O_CREATE
+-	}
+-	f, err := u.FileSystem.OpenFile(ctx, reqPath, flag, 0666)
+-	if err != nil {
+-		if os.IsNotExist(err) {
+-			http.Error(w, err.Error(), http.StatusConflict)
+-			return
+-		}
+-		http.Error(w, err.Error(), http.StatusNotFound)
+-		return
+-	}
+-	defer func() { _ = f.Close() }()
+-
+-	if _, err := f.Seek(updateRange.offset, io.SeekStart); err != nil {
+-		http.Error(w, err.Error(), http.StatusMethodNotAllowed)
+-		return
+-	}
+-	if _, err := io.Copy(f, body); err != nil {
+-		http.Error(w, err.Error(), http.StatusMethodNotAllowed)
+-		return
+-	}
+-
+-	if !exists {
+-		w.WriteHeader(http.StatusCreated)
+-		return
+-	}
+-	w.WriteHeader(http.StatusNoContent)
++	u.publishUpload(w, r, reqPath, full, updateRange, fi)
+@@ -323,32 +283,0 @@
+-}
+-
+-func spoolBoundedBody(body io.Reader, expected int64) (io.Reader, func(), error) {
+-	tmp, err := os.CreateTemp("", "webdav-partial-update-*")
+-	if err != nil {
+-		return nil, nil, err
+-	}
+-	cleanup := func() {
+-		name := tmp.Name()
+-		_ = tmp.Close()
+-		_ = os.Remove(name)
+-	}
+-	cleanupOnError := true
+-	defer func() {
+-		if cleanupOnError {
+-			cleanup()
+-		}
+-	}()
+-
+-	n, err := io.Copy(tmp, io.LimitReader(body, expected+1))
+-	if err != nil {
+-		return nil, nil, err
+-	}
+-	if n != expected {
+-		return nil, nil, newPartialUpdateError(http.StatusRequestedRangeNotSatisfiable, "body length does not match byte range")
+-	}
+-
+-	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+-		return nil, nil, err
+-	}
+-	cleanupOnError = false
+-	return tmp, cleanup, nil
