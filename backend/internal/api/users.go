@@ -152,6 +152,10 @@ func (s *Server) backfillWebdavFolders(ctx context.Context) {
 	deadline := time.Now().Add(2 * time.Minute)
 	for time.Now().Before(deadline) {
 		status, ok, err := s.Modules.GetInstalled(ctx, "fileshare-webdav")
+		if err == nil && ok && status.Status == "stopped" {
+			// A cold restore deliberately leaves this module offline.
+			return
+		}
 		if err == nil && ok && status.Status == "running" {
 			break
 		}

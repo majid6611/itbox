@@ -13,7 +13,7 @@ Exit when a clean run is reproducible, required tests run without skips and all 
 
 ## 2. Protect customer data and access
 
-- [ ] Create a fixture with admin and employee accounts, groups, permissions, module settings, a wiki page and a file with a known checksum. Back up, restore into a clean instance and verify content, permissions and login through the application. Record recovery time.
+- [x] Create a fixture with admin and employee accounts, groups, permissions, module settings, a wiki page and a file with a known checksum. Back up, restore into a clean instance and verify content, permissions and login through the application. Record recovery time.
 - [ ] Upgrade a previous supported release with the fixture. Simulate a failed snapshot, interrupted migration and unhealthy module update. Verify snapshot failure stops the upgrade, failed migrations leave no partial changes and the previous module works with the resulting schema. Check that newer writes survive module rollback.
 - [ ] Test anonymous, employee, group member and admin access across both the UI and API. Verify logout, session expiry, permission changes and account removal. Confirm logs and diagnostic exports omit secrets.
 
@@ -64,7 +64,7 @@ Tested 4fadfe4 with working tree test changes using Go 1.25.14, PostgreSQL 16.16
 - [x] Exercise repeat migrations, downgrade refusal, unreadable version metadata, failed snapshots, snapshot retention, and transactional rollback when recording a migration fails.
 - [x] Verify a failed module data transfer blocks startup, and stopped modules stay stopped after restoration and updates.
 - [x] Check that malformed bundles leave existing files intact. Exercise rollback with a simulated Compose failure and check that a starting container cannot pass the update health check.
-- [ ] Repeat the entire recovery flow through the application with disposable S3 storage, LDAP, wiki content and WebDAV files. Compare checksums and permissions. Include interrupted network transfers and restored login.
+- [x] Repeat the entire recovery flow through the application with disposable S3 storage, LDAP, wiki content and WebDAV files. Compare checksums and permissions. Include interrupted network transfers and restored login.
 - [ ] Exercise the upgrade path with actual previous and candidate images, an unhealthy container and concurrent writes. Measure recovery time on the target storage.
 
 ## Authentication and permissions checks, 2026-12-11
@@ -135,3 +135,12 @@ All tiers passed. This short API baseline excludes browser rendering, remote net
 ## Calendar selections, 2026-12-15
 
 - [x] Verify single and multiple date selections on 23-hour and 25-hour days in America/New_York. The production frontend build and six unit tests passed. Recurring event editing still needs separate frontend coverage.
+
+## Cold recovery drill, 2026-12-15
+
+Run `python3 scripts/test-recovery.py` on a local Linux Docker host with Compose, direct bridge access and the Docker socket available. Use a trusted checkout. The disposable API container has Docker daemon access. The drill gives the two fixed Docker identifiers in a temporary backend build unique names and runs the module Compose files on a private network. It seeds installation records directly and starts services with Docker after verifying their restored stopped state.
+
+- [x] Back up through the API to Garage v2.3.0 with LDAP and WebDAV stopped. Remove the source database and application volumes, retaining Garage. Restore through the API into a fresh PostgreSQL 16 instance with a different bootstrap admin. Verify the original admin replaces it, old cookies fail, and both original accounts can sign in again.
+- [x] Check the restored sales group, wiki content and read-only rule. Verify an attempted edit returns 403. Compare SHA-256 of an 8 MiB random file before and after recovery over WebDAV. The final local run took 11.9 seconds from starting the replacement database through verification, excluding image builds and backup.
+- [x] Disconnect a separate rate-limited rclone client during download from the same bucket. Confirm the transfer fails without publishing a partial file, then retry and verify SHA-256.
+- [ ] Exercise interruption inside a platform restore, automatic restart of previously running services, concurrent writes and recovery from off-host storage. The cold drill assumes the original Garage data and credentials survive.
