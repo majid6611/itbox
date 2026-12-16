@@ -1,0 +1,40 @@
+# ITBox support receiver
+
+The vendor-side service that licensed ITBox installs report to
+(`https://itboxmonitor.yycit.net`). Go, one SQLite file, one container.
+
+## Run the tests
+
+    docker run --rm -v "$PWD":/src -w /src golang:1.25-alpine go test ./...
+    test/run.sh        # dashboard in a real browser (needs the Playwright image)
+
+## Backups
+
+The database holds customer logs, so it is backed up two ways:
+
+1. **On the server, automatically.** The receiver writes an integrity-checked
+   snapshot to `/data/backups` once a day and keeps the newest 14. It is a
+   consistent copy taken while the service runs. A failure is logged as
+   `BACKUP FAILED`.
+2. **Off the server, by you.** A copy on the same disk does not survive losing
+   the machine. From a machine you control:
+
+       SUPPORT_HOST=user@server support/scripts/pull-backup.sh
+
+   It takes a fresh snapshot, copies it, verifies its checksum and keeps the
+   newest 30 locally. Put it in a daily cron.
+
+A manual snapshot on the server: `docker exec <container> server backup`.
+
+## Restore
+
+Stop the receiver, put the backup in place as the database, start it:
+
+    docker compose stop
+    docker run --rm -v itbox-support_data:/data -v "$PWD":/in alpine \
+      sh -c 'cp /in/support-YYYYMMDD-HHMMSS.db /data/support.db && rm -f /data/support.db-wal /data/support.db-shm && chown -R 10001 /data'
+    docker compose start
+
+Licence keys are stored only as hashes, so restored licences keep working with
+the keys customers already have. Reports sent while the receiver was down are
+re-sent by the platforms on their next cycle.

@@ -1,3 +1,28 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { api, errorText } from '../api/client'
+
+const busy = ref(false)
+const message = ref('')
+const failed = ref(false)
+
+async function send() {
+  if (busy.value) return
+  busy.value = true
+  message.value = ''
+  failed.value = false
+  try {
+    await api.post('/support/send')
+    message.value = 'Sent. Support can now read it.'
+  } catch (e) {
+    failed.value = true
+    message.value = errorText(e, 'Could not send the file. Try again, or download it and email it.')
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
 <template>
   <section class="card">
     <h2>Support</h2>
@@ -6,7 +31,12 @@
       running, recent problems and the end of each service's log. Passwords, keys and email addresses are masked — look
       through it before you send it.
     </p>
-    <a class="download" href="/api/diagnostics" download>Download the support file</a>
+    <div class="actions">
+      <button type="button" :disabled="busy" @click="send">{{ busy ? 'Sending…' : 'Send to support' }}</button>
+      <a class="download" href="/api/diagnostics" download>Download the support file</a>
+    </div>
+    <p class="hint">Sending needs a licence key (see About). Support only sees the same file you can download here.</p>
+    <p v-if="message" class="status" :class="{ failed }" :role="failed ? 'alert' : 'status'">{{ message }}</p>
   </section>
 </template>
 
@@ -31,8 +61,20 @@ h2 {
   color: var(--text-dim);
   line-height: 1.55;
 }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
 .download {
-  align-self: flex-start;
   font-weight: 600;
+}
+.status {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.status.failed {
+  color: var(--danger-text);
 }
 </style>

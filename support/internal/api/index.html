@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ITBox support</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#dde1e7;--text:#1b2230;--dim:#667085;--ok:#13795b;--warn:#a15c00;--bad:#b42318;--off:#667085;--accent:#2457d6}
+@media(prefers-color-scheme:dark){:root{--bg:#10141b;--card:#181e28;--line:#2a3342;--text:#e6e9ef;--dim:#98a2b3;--ok:#4ac29a;--warn:#f5b04a;--bad:#ff7b72;--off:#98a2b3;--accent:#7aa2ff}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;gap:1rem;align-items:center;padding:.75rem 1.25rem;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:1rem;margin:0;margin-right:auto}
+main{max-width:1100px;margin:0 auto;padding:1.25rem}
+button,input,select{font:inherit;color:inherit}
+button{padding:.45rem .9rem;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.link{border:0;background:none;color:var(--accent);padding:0}
+input,select{padding:.45rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem;margin-bottom:1rem}
+.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.grow{flex:1}.dim{color:var(--dim)}.small{font-size:.85rem}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.8rem;color:var(--dim);font-weight:600}tr.click{cursor:pointer}tr.click:hover{background:var(--bg)}
+.pill{display:inline-block;padding:.05rem .55rem;border-radius:99px;font-size:.8rem;font-weight:600;border:1px solid currentColor}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.offline,.revoked,.replaced{color:var(--off)}
+pre{white-space:pre-wrap;word-break:break-word;margin:0;font:13px/1.45 ui-monospace,monospace}
+.log{display:grid;grid-template-columns:9.5rem 3.5rem 9rem 1fr;gap:.6rem;padding:.3rem 0;border-bottom:1px solid var(--line);font:13px/1.45 ui-monospace,monospace}
+.err{color:var(--bad);min-height:1.4em}
+.key{font:600 1.1rem ui-monospace,monospace;padding:.6rem;border:1px dashed var(--accent);border-radius:8px;user-select:all;word-break:break-all}
+.tabs{display:flex;gap:.4rem;margin-bottom:1rem}.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tiles{display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}
+.tile{flex:1;min-width:110px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.7rem 1rem}
+.tile b{display:block;font-size:1.6rem;line-height:1.2}
+.bar{position:relative;width:90px;height:.6rem;background:var(--line);border-radius:99px;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:var(--ok)}
+.bar i.warn{background:var(--warn)}.bar i.bad{background:var(--bad)}
+.cell{display:flex;align-items:center;gap:.4rem;font-size:.85rem;white-space:nowrap}
+.chart{width:100%;height:90px;display:block}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem}
+@media(max-width:700px){.log{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>ITBox support</h1><span id="nav"></span></header>
+<main id="app"></main>
+<script>
+const $app = document.getElementById('app'), $nav = document.getElementById('nav')
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') e.className = v
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v)
+    else if (k.includes('-')) e.setAttribute(k, v)
+    else e[k] = v
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)))
+  return e
+}
+function show(...nodes) { $app.replaceChildren(...nodes) }
+async function api(path, opts = {}) {
+  const r = await fetch('/admin/api' + path, { ...opts, headers: { 'X-Requested-With': 'support', 'Content-Type': 'application/json' }, body: opts.body ? JSON.stringify(opts.body) : undefined })
+  if (r.status === 401 && path !== '/login') { login(); throw new Error('sign in') }
+  const data = r.headers.get('content-type')?.includes('json') ? await r.json() : null
+  if (!r.ok) throw new Error(data?.error || 'Something went wrong')
+  return data
+}
+const ago = iso => {
+  const s = (Date.now() - new Date(iso)) / 1000
+  if (!(s >= 0)) return iso
+  if (s < 90) return 'just now'
+  if (s < 5400) return Math.round(s / 60) + ' min ago'
+  if (s < 129600) return Math.round(s / 3600) + ' h ago'
+  return Math.round(s / 86400) + ' days ago'
+}
+const pill = st => h('span', { class: 'pill ' + st }, st)
+
+const level = v => v >= 90 ? 'bad' : v >= 75 ? 'warn' : ''
+const meter = v => h('div', { class: 'cell' }, h('div', { class: 'bar' }, h('i', { class: level(v), style: 'width:' + Math.max(0, Math.min(100, v)) + '%' })), Math.round(v) + '%')
+
+// Auto-refresh: the viewer picks how often; the choice is kept in this browser.
+const REFRESH_CHOICES = [[0, 'Off'], [10, 'Every 10 s'], [30, 'Every 30 s'], [60, 'Every minute'], [300, 'Every 5 min']]
+let refreshSecs = (() => { const raw = localStorage.getItem('refreshSecs'); const v = raw === null ? NaN : Number(raw); return REFRESH_CHOICES.some(c => c[0] === v) ? v : 30 })()
+let timer = null, tick = null
+function setTick(fn) { tick = fn; schedule() }
+function schedule() {
+  clearInterval(timer); timer = null
+  if (tick && refreshSecs > 0) timer = setInterval(() => { if (!document.hidden) tick() }, refreshSecs * 1000)
+}
+function refreshPicker() {
+  const sel = h('select', { 'aria-label': 'Refresh interval' }, REFRESH_CHOICES.map(([v, l]) => h('option', { value: String(v) }, l)))
+  sel.value = String(refreshSecs)
+  sel.addEventListener('change', () => { refreshSecs = Number(sel.value); localStorage.setItem('refreshSecs', refreshSecs); schedule() })
+  return sel
+}
+
+function chart(samples, key, label) {
+  const NS = 'http://www.w3.org/2000/svg', W = 300, H = 90
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'chart'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('role', 'img')
+  const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); svg.append(e); return e }
+  for (const y of [0, 50, 100]) el('line', { x1: 0, x2: W, y1: H - y * H / 100, y2: H - y * H / 100, stroke: 'currentColor', 'stroke-opacity': .15, 'stroke-width': 1 })
+  if (samples.length > 1) {
+    const t0 = Date.parse(samples[0].at), t1 = Date.parse(samples[samples.length - 1].at), span = Math.max(1, t1 - t0)
+    const pts = samples.map(p => `${((Date.parse(p.at) - t0) / span * W).toFixed(1)},${(H - Math.min(100, p[key]) * H / 100).toFixed(1)}`).join(' ')
+    el('polyline', { points: pts, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' })
+  }
+  const last = samples.length ? samples[samples.length - 1][key] : null
+  svg.setAttribute('aria-label', label + (last == null ? ': no data' : ': now ' + Math.round(last) + '%'))
+  return h('div', {}, h('div', { class: 'small dim' }, label + (last == null ? '' : ' — now ' + Math.round(last) + '%')), svg)
+}
+
+function login() {
+  const pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password' })
+  const err = h('div', { class: 'err', role: 'alert' })
+  const go = async e => {
+    e.preventDefault()
+    try { await api('/login', { method: 'POST', body: { password: pw.value } }); start() } catch (x) { err.textContent = x.message }
+  }
+  setTick(null)
+  $nav.replaceChildren()
+  show(h('form', { class: 'card', onsubmit: go, style: 'max-width:340px;margin:4rem auto' }, h('h2', {}, 'Sign in'), h('div', { class: 'row' }, pw, h('button', { class: 'primary', type: 'submit' }, 'Sign in')), err))
+  pw.focus()
+}
+
+let tab = 'installs'
+function nav() {
+  const t = (id, label) => h('button', { class: tab === id ? 'on' : '', onclick: () => { tab = id; start() } }, label)
+  $nav.replaceChildren(h('div', { class: 'tabs', style: 'margin:0' }, t('installs', 'Installs'), t('licences', 'Licences'),
+    h('button', { onclick: async () => { await api('/logout', { method: 'POST' }); login() } }, 'Sign out')))
+}
+function start() { nav(); tab === 'licences' ? licences() : installs() }
+
+async function installs(q = '') {
+  const search = h('input', { type: 'search', placeholder: 'Search customer or install id', value: q, class: 'grow' })
+  const stamp = h('span', { class: 'dim small' })
+  const tiles = h('div', { class: 'tiles' }), body = h('div', {})
+  let term = q
+  const load = async () => {
+    try {
+      const list = await api('/installs' + (term ? '?q=' + encodeURIComponent(term) : ''))
+      const rank = { bad: 0, offline: 1, warn: 2, revoked: 5, replaced: 6, ok: 4 }
+      list.sort((a, b) => rank[a.status] - rank[b.status] || (a.last_seen < b.last_seen ? 1 : -1))
+      const count = st => list.filter(x => x.status === st).length
+      tiles.replaceChildren(...[['ok', 'Healthy'], ['warn', 'Warning'], ['bad', 'Problem'], ['offline', 'Offline']].map(([st, label]) =>
+        h('div', { class: 'tile' }, h('b', { class: count(st) && st !== 'ok' ? st : '' }, count(st)), h('span', { class: 'dim small' }, label))))
+      body.replaceChildren(list.length ? h('div', { class: 'card', style: 'overflow-x:auto' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['Customer', 'Status', 'CPU', 'Memory', 'Disk', 'Last report', 'Errors 24h', 'Version'].map(x => h('th', {}, x)))),
+        h('tbody', {}, list.map(x => { const m = x.machine || {}
+          return h('tr', { class: 'click', onclick: () => detail(x.install_id) },
+            h('td', {}, x.customer, h('div', { class: 'dim small' }, x.reason || x.install_id.slice(0, 8))), h('td', {}, pill(x.status)),
+            h('td', {}, meter(m.cpu_pct ?? 0)), h('td', {}, meter(m.mem_pct ?? 0)), h('td', {}, meter(m.disk_pct ?? 0)),
+            h('td', {}, ago(x.last_seen)), h('td', {}, x.errors_24h), h('td', {}, x.platform_version)) })))) :
+        h('p', { class: 'dim' }, term ? 'No installs match.' : 'No installs have reported yet. Create a licence and enter the key on a platform.'))
+      stamp.textContent = 'Updated ' + new Date().toLocaleTimeString()
+    } catch (x) { stamp.textContent = ''; body.replaceChildren(h('p', { class: 'err' }, x.message)) }
+  }
+  const go = () => { term = search.value.trim(); load() }
+  search.addEventListener('keydown', e => { if (e.key === 'Enter') go() })
+  show(h('div', { class: 'row card' }, search, h('button', { onclick: go }, 'Search'), refreshPicker(), h('button', { onclick: load }, 'Refresh now'), stamp), tiles, body)
+  setTick(load)
+  load()
+}
+
+async function detail(id) {
+  const back = h('button', { class: 'link', onclick: () => installs() }, '← All installs')
+  const logsBox = h('div', {}), chartsBox = h('div', { class: 'charts' })
+  setTick(null)
+  show(back, h('p', { class: 'dim' }, 'Loading…'))
+  let d
+  try { d = await api('/installs/' + encodeURIComponent(id)) } catch (x) { return show(back, h('p', { class: 'err' }, x.message)) }
+  const i = d.install, m = i.machine || {}
+  const kv = (k, v) => h('div', {}, h('span', { class: 'dim' }, k + ': '), v)
+  const level = h('select', {}, h('option', { value: '' }, 'Warnings and errors'), h('option', { value: 'error' }, 'Errors only'))
+  const q = h('input', { type: 'search', placeholder: 'Search logs', class: 'grow' })
+  const loadLogs = async () => {
+    try {
+      const logs = await api('/installs/' + encodeURIComponent(id) + '/logs?level=' + level.value + '&q=' + encodeURIComponent(q.value) + '&limit=300')
+      logsBox.replaceChildren(...(logs.length ? logs.map(l => h('div', { class: 'log' }, h('span', { class: 'dim' }, l.at.replace('T', ' ').replace('Z', '')), h('span', { class: l.level === 'error' ? 'bad' : 'warn' }, l.level), h('span', {}, l.source), h('span', {}, l.message))) : [h('p', { class: 'dim' }, 'No log lines.')]))
+    } catch (x) { logsBox.replaceChildren(h('p', { class: 'err' }, x.message)) }
+  }
+  const range = h('select', { 'aria-label': 'History range' }, [[1, 'Last hour'], [6, 'Last 6 hours'], [24, 'Last 24 hours'], [168, 'Last 7 days']].map(([v, l]) => h('option', { value: String(v) }, l)))
+  range.value = '24'
+  const loadCharts = async () => {
+    try {
+      const hist = await api('/installs/' + encodeURIComponent(id) + '/history?hours=' + range.value)
+      chartsBox.replaceChildren(chart(hist, 'cpu', 'CPU'), chart(hist, 'mem', 'Memory'), chart(hist, 'disk', 'Disk'))
+    } catch (x) { chartsBox.replaceChildren(h('p', { class: 'err' }, x.message)) }
+  }
+  range.addEventListener('change', loadCharts)
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') loadLogs() }); level.addEventListener('change', loadLogs)
+  show(back,
+    h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, i.customer), pill(i.status), h('span', { class: 'dim small' }, i.reason)),
+      h('div', { class: 'small dim' }, 'Install ' + i.install_id + ' · version ' + i.platform_version + ' · first seen ' + i.first_seen + ' · last report ' + ago(i.last_seen))),
+    h('div', { class: 'card' }, h('h3', {}, 'Machine'), h('div', { class: 'row' },
+      kv('CPU', (m.cpu_pct ?? 0).toFixed(0) + '%'), kv('Memory', (m.mem_pct ?? 0).toFixed(0) + '%'), kv('Disk', (m.disk_pct ?? 0).toFixed(0) + '% (' + (m.disk_free_gb ?? 0).toFixed(1) + ' GB free)'),
+      kv('Load', (m.load1 ?? 0).toFixed(2)), kv('Uptime', Math.round((m.uptime_secs ?? 0) / 3600) + ' h'))),
+    h('div', { class: 'card' }, h('div', { class: 'row' }, h('h3', { style: 'margin:0', class: 'grow' }, 'History'), range, refreshPicker()), chartsBox),
+    h('div', { class: 'card' }, h('h3', {}, 'Health'), h('table', {}, h('tbody', {}, (i.checks || []).map(c => h('tr', {}, h('td', {}, c.name), h('td', {}, pill(c.status === 'bad' ? 'bad' : c.status)), h('td', { class: 'small' }, c.detail)))))),
+    h('div', { class: 'card' }, h('h3', {}, 'Modules'), h('table', {}, h('tbody', {}, (i.modules || []).map(c => h('tr', {}, h('td', {}, c.id), h('td', {}, 'v' + c.version), h('td', {}, c.status)))))),
+    h('div', { class: 'card' }, h('h3', {}, 'Support files'), d.files.length ? h('table', {}, h('tbody', {}, d.files.map(f => h('tr', {}, h('td', {}, f.at.replace('T', ' ').replace('Z', ' UTC')), h('td', {}, Math.round(f.size / 1024) + ' KB'),
+      h('td', {}, h('a', { href: '/admin/api/files/' + f.id, target: '_blank', rel: 'noopener' }, 'Open'))))))
+      : h('p', { class: 'dim small' }, 'None yet. The customer sends one from Settings → Support.')),
+    h('div', { class: 'card' }, h('h3', {}, 'Warnings and errors'), h('div', { class: 'row' }, q, level, h('button', { onclick: loadLogs }, 'Search')), logsBox))
+  loadLogs()
+  loadCharts()
+  setTick(loadCharts)
+}
+
+async function licences(created) {
+  setTick(null)
+  const name = h('input', { placeholder: 'Customer name', class: 'grow', maxLength: 100 })
+  const err = h('div', { class: 'err', role: 'alert' })
+  const add = async e => {
+    e.preventDefault()
+    try { const r = await api('/licences', { method: 'POST', body: { customer: name.value } }); licences(r) } catch (x) { err.textContent = x.message }
+  }
+  show(
+    created && h('div', { class: 'card' }, h('p', {}, 'Licence for ', h('b', {}, created.licence.customer), ' — copy this key now, it will not be shown again:'), h('div', { class: 'key' }, created.key)),
+    h('form', { class: 'card row', onsubmit: add }, name, h('button', { class: 'primary', type: 'submit' }, 'Create licence')), err,
+    h('div', { class: 'card', id: 'lic' }, 'Loading…'))
+  try {
+    const list = await api('/licences')
+    document.getElementById('lic').replaceChildren(list.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Customer', 'Created', 'Installs', 'State', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, list.map(l => h('tr', {}, h('td', {}, l.customer), h('td', {}, l.created_at.slice(0, 10)), h('td', {}, l.installs), h('td', {}, l.revoked_at ? pill('revoked') : pill('ok')),
+        h('td', {}, !l.revoked_at && h('button', { onclick: async () => { if (confirm('Revoke the licence for ' + l.customer + '? Its installs stop being accepted.')) { await api('/licences/' + l.id + '/revoke', { method: 'POST' }); licences() } } }, 'Revoke')))))) : h('p', { class: 'dim' }, 'No licences yet.'))
+  } catch (x) { err.textContent = x.message }
+}
+
+api('/installs').then(start, login)
+</script>
+</body>
+</html>
