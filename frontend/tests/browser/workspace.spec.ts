@@ -34,6 +34,8 @@ async function workspace(page: Page) {
         if (path === '/auth/logout') state.admin = false
         else state.employee = false
         return reply({ success: true })
+      case '/portal/files': return reply({ items: [] })
+      case '/portal/files/recent': return reply({ files: [] })
       case '/portal/vpn': return state.vpnDown ? unavailable() : reply({ available: false })
       case '/portal/modules':
         if (state.portalDown) return unavailable()
@@ -125,6 +127,7 @@ test('employee home recovers from a failed module list on mobile', async ({ page
   await page.getByRole('button', { name: 'Retry now' }).click()
   await page.getByRole('main').getByRole('link', { name: /Files/ }).click()
   await expect(page.getByRole('heading', { name: 'Files', exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Connect as a drive' }).click()
   await expect(page.getByText(/files.example.test/).first()).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect(errors).toEqual([])

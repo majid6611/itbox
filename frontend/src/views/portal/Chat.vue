@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { usePortalStore } from '../../stores/portal'
 import { usePortalModulesStore } from '../../stores/portalModules'
 import { useChatStore, type TargetKind } from '../../stores/chat'
@@ -8,6 +9,7 @@ import type { ChatMessage } from '../../api/types'
 const portal = usePortalStore()
 const portalModules = usePortalModulesStore()
 const chat = useChatStore()
+const route = useRoute()
 
 const active = ref<{ kind: TargetKind; name: string | number } | null>(null)
 const draft = ref('')
@@ -410,7 +412,12 @@ onMounted(async () => {
   // badge and notifications work from any portal page) — this page just
   // needs it to already be up before picking a default thread.
   if (!chat.wsConnected) chat.connectWS(portal.username!)
-  if (chat.channels.length > 0) {
+  // Home links straight to a conversation: /portal/chat?kind=dm&name=bob
+  const k = String(route.query.kind ?? '')
+  const n = String(route.query.name ?? '')
+  if (n && (k === 'dm' || k === 'group' || k === 'custom')) {
+    await selectTarget(k, k === 'custom' ? Number(n) : n)
+  } else if (chat.channels.length > 0) {
     await selectTarget('group', chat.channels[0])
   }
 })
