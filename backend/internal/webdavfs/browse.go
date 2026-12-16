@@ -67,7 +67,10 @@ func (c *Client) do(ctx context.Context, method, p string, body io.Reader, hdr m
 	}
 }
 
-func finish(resp *http.Response) { io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16)); resp.Body.Close() }
+func finish(resp *http.Response) {
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	resp.Body.Close()
+}
 
 type multistatus struct {
 	Responses []struct {

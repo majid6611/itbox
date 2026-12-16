@@ -14,7 +14,7 @@ func TestResolveAllowsOwnGroupShared(t *testing.T) {
 		"sales/plans":    "/sales/plans",
 		"shared":         "/shared",
 		"shared/x y/z#1": "/shared/x y/z#1",
-		"alice/100%25":   "/alice/100%25", // already decoded by the API layer: a literal name, never decoded again
+		"alice/100%25":   "/alice/100%25",   // already decoded by the API layer: a literal name, never decoded again
 		"alice/%2e%2e/x": "/alice/%2e%2e/x", // a folder literally named %2e%2e, harmless once the client encodes it
 	} {
 		got, err := Resolve(in, "alice", "sales")

@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"mime"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -54,6 +55,21 @@ func TestContentDispositionEscapesNames(t *testing.T) {
 		want := strings.NewReplacer("\r", "_", "\n", "_").Replace(name)
 		if params["filename"] != want {
 			t.Errorf("%q: filename comes back as %q", name, params["filename"])
+		}
+	}
+}
+
+// huma only reads cookie fields that sit directly on the input struct, not ones
+// promoted from an embedded struct — found the hard way: every call was a 401.
+func TestFileInputsReadTheSessionCookieDirectly(t *testing.T) {
+	for _, in := range []any{
+		ListFilesInput{}, SearchFilesInput{}, DownloadFileInput{}, FolderInput{},
+		RenameInput{}, DeleteInput{}, TrashListInput{}, RestoreInput{},
+	} {
+		typ := reflect.TypeOf(in)
+		f, ok := typ.FieldByName("SessionToken")
+		if !ok || len(f.Index) != 1 || f.Tag.Get("cookie") != "itp_employee_session" {
+			t.Errorf("%s: SessionToken must be a direct field tagged cookie:\"itp_employee_session\"", typ.Name())
 		}
 	}
 }
