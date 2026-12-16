@@ -8,6 +8,15 @@ The vendor-side service that licensed ITBox installs report to
     docker run --rm -v "$PWD":/src -w /src golang:1.25-alpine go test ./...
     test/run.sh        # dashboard in a real browser (needs the Playwright image)
 
+## Alerts
+
+Set `ALERT_WEBHOOK_URL` in the receiver's environment to a Slack or Discord
+webhook. It then gets one message when a client turns **bad** or **offline**
+and one when it is healthy again. Nothing repeats while a client stays down,
+warnings do not alert, and switching alerts on does not announce clients that
+are already down. A message that cannot be delivered is retried the next
+minute. The Licences tab has a "Send a test alert" button.
+
 ## Backups
 
 The database holds customer logs, so it is backed up two ways:
@@ -22,7 +31,9 @@ The database holds customer logs, so it is backed up two ways:
        SUPPORT_HOST=user@server support/scripts/pull-backup.sh
 
    It takes a fresh snapshot, copies it, verifies its checksum and keeps the
-   newest 30 locally. Put it in a daily cron.
+   newest 30 locally. For a laptop that is not always on, run it hourly from
+   cron with `ONLY_IF_OLDER_HOURS=20`: it does nothing while the newest local
+   copy is fresh and catches up when the machine is back.
 
 A manual snapshot on the server: `docker exec <container> server backup`.
 

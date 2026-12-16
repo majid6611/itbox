@@ -4,7 +4,9 @@
 #
 #   SUPPORT_HOST=user@server ./pull-backup.sh [local-dir]
 #
-# Run it from a machine you control (a daily cron on your laptop is enough).
+# Run it from a machine you control. On a laptop that is not always on, run it
+# hourly from cron with ONLY_IF_OLDER_HOURS=20: it does nothing while the newest
+# local copy is fresh, and catches up as soon as the machine is on again.
 # The receiver already keeps 14 daily copies on the server; this is the copy
 # that lives somewhere else. Needs SSH access and Docker on the server.
 set -eu
@@ -12,9 +14,18 @@ set -eu
 CONTAINER="${SUPPORT_CONTAINER:-itbox-support-itbox-support-1}"
 DEST="${1:-$HOME/itbox-support-backups}"
 KEEP="${KEEP:-30}"
+ONLY_IF_OLDER_HOURS="${ONLY_IF_OLDER_HOURS:-0}"
 
 umask 077
 mkdir -p "$DEST"
+
+# optionally skip while the newest local copy is recent enough
+if [ "$ONLY_IF_OLDER_HOURS" -gt 0 ]; then
+  newest=$(ls -1 "$DEST"/support-*.db 2>/dev/null | sort | tail -n 1 || true)
+  if [ -n "$newest" ] && [ -z "$(find "$newest" -mmin +$((ONLY_IF_OLDER_HOURS * 60)) 2>/dev/null)" ]; then
+    exit 0
+  fi
+fi
 
 # 1. ask the running receiver for a fresh copy; it prints the file's path
 REMOTE=$(ssh "$SUPPORT_HOST" "docker exec $CONTAINER server backup 2>/dev/null")

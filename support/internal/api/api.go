@@ -3,6 +3,7 @@
 package api
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -45,6 +46,8 @@ type Server struct {
 	st                 *store.Store
 	password           string
 	reportGap, fileGap time.Duration // minimum time between one install's reports / files
+	alertHook          string
+	send               func(ctx context.Context, text string) error // delivers an alert; swapped in tests
 	secret             []byte
 	now                func() time.Time
 
@@ -52,20 +55,32 @@ type Server struct {
 	failures []time.Time // recent failed logins, for a global brake
 }
 
-// New builds the receiver's handler. noRateLimit turns off the per-install
-// minimum gaps; it exists only so the browser test can send reports in quick
-// succession and must never be set in production.
-func New(st *store.Store, password string, noRateLimit bool) http.Handler {
+// Options are the receiver's switches.
+type Options struct {
+	// NoRateLimit turns off the per-install minimum gaps. It exists only so
+	// the browser test can send reports in quick succession and must never be
+	// set in production.
+	NoRateLimit bool
+	// AlertWebhook is a Slack- or Discord-style webhook that is told when an
+	// install turns bad or offline, and when it recovers. Empty means no alerts.
+	AlertWebhook string
+}
+
+// New builds the receiver's handler and, when a webhook is set, starts the
+// alert checker for the life of the process.
+func New(st *store.Store, password string, opts Options) http.Handler {
 	s := newServer(st, password, time.Now)
-	if noRateLimit {
+	if opts.NoRateLimit {
 		s.reportGap, s.fileGap = 0, 0
 	}
+	s.alertHook = opts.AlertWebhook
+	s.startAlerts()
 	return s.routes()
 }
 
 func newServer(st *store.Store, password string, now func() time.Time) *Server {
 	sum := sha256.Sum256([]byte("support-session:" + password))
-	return &Server{st: st, password: password, secret: sum[:], now: now, reportGap: minReportGap, fileGap: minFileGap}
+	return &Server{st: st, password: password, secret: sum[:], now: now, reportGap: minReportGap, fileGap: minFileGap, send: nil}
 }
 
 func (s *Server) routes() http.Handler {
@@ -86,6 +101,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /admin/api/licences", s.admin(s.listLicences))
 	mux.HandleFunc("POST /admin/api/licences", s.admin(s.createLicence))
 	mux.HandleFunc("POST /admin/api/licences/{id}/revoke", s.admin(s.revokeLicence))
+	mux.HandleFunc("GET /admin/api/alerts", s.admin(s.alertsStatus))
+	mux.HandleFunc("POST /admin/api/alerts/test", s.admin(s.alertsTest))
 	return secure(mux)
 }
 

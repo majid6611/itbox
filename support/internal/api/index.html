@@ -205,6 +205,23 @@ async function detail(id) {
   setTick(loadCharts)
 }
 
+async function alertsCard() {
+  const box = document.getElementById('alerts')
+  try {
+    const st = await api('/alerts')
+    if (!st.configured) {
+      box.replaceChildren(h('h3', {}, 'Alerts'), h('p', { class: 'dim small' }, 'Not set up. Set ALERT_WEBHOOK_URL (a Slack or Discord webhook) on the server to be told when a client turns bad or offline, and when it recovers.'))
+      return
+    }
+    const msg = h('span', { class: 'small', role: 'status' })
+    const btn = h('button', { onclick: async () => {
+      btn.disabled = true; msg.textContent = 'Sending…'
+      try { await api('/alerts/test', { method: 'POST' }); msg.textContent = 'Sent. Check your channel.' } catch (x) { msg.textContent = x.message } finally { btn.disabled = false }
+    } }, 'Send a test alert')
+    box.replaceChildren(h('h3', {}, 'Alerts'), h('p', { class: 'dim small' }, 'On. Your webhook is told when a client turns bad or offline, and when it recovers.'), h('div', { class: 'row' }, btn, msg))
+  } catch (x) { box.replaceChildren(h('p', { class: 'err' }, x.message)) }
+}
+
 async function licences(created) {
   setTick(null)
   const name = h('input', { placeholder: 'Customer name', class: 'grow', maxLength: 100 })
@@ -216,7 +233,9 @@ async function licences(created) {
   show(
     created && h('div', { class: 'card' }, h('p', {}, 'Licence for ', h('b', {}, created.licence.customer), ' — copy this key now, it will not be shown again:'), h('div', { class: 'key' }, created.key)),
     h('form', { class: 'card row', onsubmit: add }, name, h('button', { class: 'primary', type: 'submit' }, 'Create licence')), err,
-    h('div', { class: 'card', id: 'lic' }, 'Loading…'))
+    h('div', { class: 'card', id: 'lic' }, 'Loading…'),
+    h('div', { class: 'card', id: 'alerts' }, 'Loading…'))
+  alertsCard()
   try {
     const list = await api('/licences')
     document.getElementById('lic').replaceChildren(list.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Customer', 'Created', 'Installs', 'State', ''].map(x => h('th', {}, x)))),

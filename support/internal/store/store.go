@@ -81,6 +81,10 @@ CREATE TABLE IF NOT EXISTS samples (
 	load1 REAL NOT NULL,
 	PRIMARY KEY (install_id, at)
 );
+CREATE TABLE IF NOT EXISTS alert_state (
+	install_id TEXT PRIMARY KEY,
+	state TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS files (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	install_id TEXT NOT NULL REFERENCES installs(install_id) ON DELETE CASCADE,
@@ -133,6 +137,31 @@ func (s *Store) Backup(dir string, keep int, now time.Time) (string, error) {
 		old = old[1:]
 	}
 	return final, nil
+}
+
+// AlertStates returns what each install was last announced as ("problem",
+// "fine" or "ignored"). The row "_seeded" marks that alerting has started.
+func (s *Store) AlertStates() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT install_id, state FROM alert_state`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, st string
+		if err := rows.Scan(&id, &st); err != nil {
+			return nil, err
+		}
+		out[id] = st
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SetAlertState(installID, state string) error {
+	_, err := s.db.Exec(`INSERT INTO alert_state (install_id, state) VALUES (?, ?)
+		ON CONFLICT(install_id) DO UPDATE SET state = excluded.state`, installID, state)
+	return err
 }
 
 // BackupDue reports whether the newest backup in dir is missing or older than
