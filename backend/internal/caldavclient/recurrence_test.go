@@ -87,10 +87,10 @@ func TestAnOccurrenceStartingExactlyAtTheWindowEndIsNotInIt(t *testing.T) {
 	}
 }
 
-// "Every Monday at 10:00" in Edmonton stays at 10:00 on the wall clock when
+// "Every Monday at 10:00" in New York stays at 10:00 on the wall clock when
 // the clocks change, which is a different UTC hour.
 func TestOccurrencesKeepLocalTimeAcrossDST(t *testing.T) {
-	loc, err := time.LoadLocation("America/Edmonton")
+	loc, err := time.LoadLocation("America/New_York")
 	if err != nil {
 		t.Skip("no tz data")
 	}
@@ -101,7 +101,7 @@ func TestOccurrencesKeepLocalTimeAcrossDST(t *testing.T) {
 	}
 	for _, g := range got {
 		if h := g.In(loc).Hour(); h != 10 {
-			t.Errorf("%v is %d:00 in Edmonton, want 10:00", g, h)
+			t.Errorf("%v is %d:00 in New York, want 10:00", g, h)
 		}
 	}
 	if got[0].Hour() == got[2].Hour() {
