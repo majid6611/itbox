@@ -5,9 +5,9 @@ import { api, errorText } from '../api/client'
 type Access = { available: boolean; active: boolean; expires_at: string; code: string; claimed: boolean }
 
 const state = ref<Access | null>(null)
-const CHECK_FAILED = 'Could not check the current support access status. You can still try to allow it.'
 const busy = ref(false)
 const message = ref('')
+const checkFailed = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
 
 const until = computed(() => {
@@ -18,11 +18,11 @@ const until = computed(() => {
 async function load() {
   try {
     state.value = await api.get<Access>('/support/access')
-    if (message.value === CHECK_FAILED) message.value = ''
+    checkFailed.value = false
   } catch {
     // Keep what is shown (the next poll tries again), but say so rather than
     // leave a button that looks dead.
-    if (!state.value && !message.value) message.value = CHECK_FAILED
+    if (!state.value) checkFailed.value = true
   }
 }
 
@@ -75,6 +75,7 @@ onUnmounted(() => clearInterval(timer))
       </p>
       <div class="actions"><button type="button" :disabled="busy" @click="allow">{{ busy ? 'Starting…' : 'Allow support access' }}</button></div>
     </template>
+    <p v-if="checkFailed && !state" class="hint">Could not check the current support access status. You can still try to allow it.</p>
     <p v-if="message" class="status failed" role="alert">{{ message }}</p>
   </section>
 </template>

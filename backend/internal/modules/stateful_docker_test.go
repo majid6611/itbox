@@ -186,7 +186,14 @@ func TestStatefulUpdates(t *testing.T) {
 			}
 			const messages = "/api/portal/chat/messages"
 			if kind == "chat" {
-				_, err = pool.Exec(ctx, "INSERT INTO chat_custom_groups(name,created_by) VALUES ('team','alice'); INSERT INTO chat_group_members(group_id,username) VALUES (1,'alice')")
+				// "running" only means the container is up: the chat service
+				// creates its tables a moment later, so wait for them.
+				for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(300 * time.Millisecond) {
+					_, err = pool.Exec(ctx, "INSERT INTO chat_custom_groups(name,created_by) VALUES ('team','alice'); INSERT INTO chat_group_members(group_id,username) VALUES (1,'alice')")
+					if err == nil || !strings.Contains(err.Error(), "does not exist") || time.Now().After(deadline) {
+						break
+					}
+				}
 				must(err)
 			}
 			write := func(n int) {
