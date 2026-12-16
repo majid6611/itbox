@@ -13,3 +13,7 @@ frontend/dist/
 *.tsbuildinfo
 frontend/test-results/
 frontend/playwright-report/
+
+# Local-only files
+LAUNCH_PLAN.md
+.claude/
