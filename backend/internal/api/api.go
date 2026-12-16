@@ -24,6 +24,8 @@ import (
 
 type Server struct {
 	reportKick   chan struct{} // wakes the support reporter after a health change
+	accessRun    accessRunner  // Docker for support access; tests swap it
+	code         accessMemory  // the live support-access code, memory only
 	portalHealth singleflight.Group
 	recoveryMu   sync.Mutex // exclude module recovery during full database replacement
 	// One backup or restore owns the destination until it finishes.
@@ -108,6 +110,7 @@ func NewRouter(s *Server) http.Handler {
 	registerHealthReport(api, s)
 	registerHealthHistory(api, s)
 	registerLicence(api, s)
+	registerSupportAccess(api, s)
 	registerAuth(api, s)
 	registerModules(api, s)
 	registerUsers(api, s)
@@ -141,6 +144,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	s.startHealthWatch(ctx)
 	s.startSampler(ctx)
 	s.startReporter(ctx)
+	s.startAccessWatch(ctx)
 	s.startVpnWatch(ctx)
 	s.startUpdateWatch(ctx)
 }
