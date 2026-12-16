@@ -9,6 +9,7 @@ import SettingsAlerts from '../components/SettingsAlerts.vue'
 import SettingsAccount from '../components/SettingsAccount.vue'
 import SettingsSupport from '../components/SettingsSupport.vue'
 import SettingsSupportAccess from '../components/SettingsSupportAccess.vue'
+import SettingsBilling from '../components/SettingsBilling.vue'
 
 const settings = useSettingsStore()
 const domain = ref('')
@@ -120,6 +121,7 @@ async function save() {
         <SettingsAlerts />
         <SettingsAccount />
         <SettingsSupport />
+        <SettingsBilling />
         <SettingsSupportAccess />
       </div>
 

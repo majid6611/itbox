@@ -93,3 +93,59 @@ it('support access: the button still works when the status cannot be read', asyn
   expect(post).toHaveBeenCalled()
   expect(w.text()).toContain('Support access is on')
 })
+
+import SettingsBilling from '../../src/components/SettingsBilling.vue'
+
+const inv = (o: object = {}) => ({
+  id: 4, number: 'INV-2026-0004', note: 'December', items: [{ description: 'Support plan', qty: 1, unit_cents: 10000 }],
+  subtotal_cents: 10000, tax_cents: 500, total_cents: 10500, currency: 'cad', status: 'open', issued_at: '2026-12-16T12:00:00Z',
+  due_at: '2026-12-30', paid_at: null, overdue: false, pay_online: true, ...o,
+})
+
+it('billing: lists invoices with their totals and pays one in a new tab', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ available: true, invoices: [inv(), inv({ id: 3, number: 'INV-2026-0003', status: 'paid', paid_at: '2026-12-10T10:00:00Z', pay_online: false })] })
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_1' })
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  const w = mount(SettingsBilling)
+  await flushPromises()
+  expect(w.text()).toContain('INV-2026-0004')
+  expect(w.text()).toContain('CAD 105.00')
+  expect(w.text()).toContain('tax CAD 5.00 included')
+  expect(w.findAll('button')).toHaveLength(1) // only the open invoice can be paid
+  await w.get('button').trigger('click')
+  await flushPromises()
+  expect(post).toHaveBeenCalledWith('/billing/invoices/4/pay')
+  expect(open).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_1', '_blank', 'noopener')
+  expect(w.text()).toContain('updates by itself')
+})
+
+it('billing: overdue is flagged, and unpayable invoices say who to contact', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ available: true, invoices: [inv({ overdue: true, pay_online: false })] })
+  const w = mount(SettingsBilling)
+  await flushPromises()
+  expect(w.text()).toContain('overdue')
+  expect(w.text()).toContain('support@yycit.net')
+  expect(w.find('button').exists()).toBe(false)
+})
+
+it('billing: needs a licence, may be empty, and shows the server reason when paying fails', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ available: false, invoices: [] })
+  expect(await (async () => { const w = mount(SettingsBilling); await flushPromises(); return w.text() })()).toContain('licence key')
+  vi.spyOn(api, 'get').mockResolvedValue({ available: true, invoices: [] })
+  expect(await (async () => { const w = mount(SettingsBilling); await flushPromises(); return w.text() })()).toContain('No invoices yet')
+  vi.spyOn(api, 'get').mockResolvedValue({ available: true, invoices: [inv()] })
+  vi.spyOn(api, 'post').mockRejectedValue(new ApiError(503, JSON.stringify({ detail: 'Online payment is not set up yet. Please contact support@yycit.net to pay.' })))
+  const w = mount(SettingsBilling)
+  await flushPromises()
+  await w.get('button').trigger('click')
+  await flushPromises()
+  expect(w.get('[role="alert"]').text()).toContain('not set up yet')
+  expect(w.get('button').attributes('disabled')).toBeUndefined()
+})
+
+it('billing: a failed load says so instead of showing nothing', async () => {
+  vi.spyOn(api, 'get').mockRejectedValue(new ApiError(502, 'x'))
+  const w = mount(SettingsBilling)
+  await flushPromises()
+  expect(w.text()).toContain('Could not load your invoices')
+})

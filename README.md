@@ -376,6 +376,11 @@ What the platform does on its own, and what it tells people:
   audit log. While it is on, support can see logs and manage the server's
   containers. Needs a licence key. Design and limits: `SUPPORT_ACCESS_PLAN.md`;
   the vendor side (receiver, dashboard, relay) is in `support/`.
+- **Billing:** Settings → Billing lists the invoices the vendor has issued to
+  this installation's licence, with a **Pay now** button that opens a secure
+  Stripe payment page in a new tab. ITBox never sees card details; paid
+  invoices update by themselves. Needs a licence key. The vendor side is in
+  `support/README.md` (Billing).
 - **Limits:** every service sets a memory ceiling (`mem_limit`) and a log size
   cap, and restarts unless stopped. Every image is pinned to a version or
   digest. `go test ./internal/modules/` fails if a module's compose file

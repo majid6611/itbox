@@ -111,6 +111,7 @@ func NewRouter(s *Server) http.Handler {
 	registerHealthHistory(api, s)
 	registerLicence(api, s)
 	registerSupportAccess(api, s)
+	registerBilling(api, s)
 	registerAuth(api, s)
 	registerModules(api, s)
 	registerUsers(api, s)
