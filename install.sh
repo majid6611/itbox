@@ -83,11 +83,23 @@ if [ -z "${SKIP_CONFIG:-}" ]; then
 
   echo
   echo "-- Domain --"
-  echo "Leave this as localhost to try it out on this machine. If you already"
-  echo "have a real domain pointed at this server, enter it now (e.g."
-  echo "it.yourcompany.com) — every module gets its own subdomain under it."
-  read -r -p "Base domain [localhost]: " base_domain
-  base_domain=${base_domain:-localhost}
+  # Every module gets its own subdomain under this, so other computers must be
+  # able to resolve it to this server. "localhost" only works on this machine.
+  # The server's own address as <ip>.nip.io (a free public name that resolves
+  # to the IP inside it) works from any computer on the network with no setup.
+  lan_ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") {print $(i+1); exit}}')
+  default_domain="localhost"
+  [ -n "$lan_ip" ] && default_domain="${lan_ip}.nip.io"
+  echo "Every module gets its own subdomain under this name. If you already have a"
+  echo "real domain pointed at this server, enter it (e.g. it.yourcompany.com)."
+  if [ "$default_domain" != "localhost" ]; then
+    echo "Otherwise press Enter to use ${default_domain}, which works from any"
+    echo "computer on your network. Enter 'localhost' only to try it on this machine."
+  else
+    echo "Leave this as localhost to try it out on this machine."
+  fi
+  read -r -p "Base domain [${default_domain}]: " base_domain
+  base_domain=${base_domain:-$default_domain}
 
   # Nobody ever needs to know or type this one.
   postgres_password=$(openssl rand -base64 24 | tr -d '/+=' | head -c 32)
