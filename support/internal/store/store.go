@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS files (
 	install_id TEXT NOT NULL REFERENCES installs(install_id) ON DELETE CASCADE,
 	at TEXT NOT NULL,
 	body BLOB NOT NULL
-);` + accessSchema)
+);` + accessSchema + billingSchema)
 	if err != nil {
 		return nil, fmt.Errorf("create schema: %w", err)
 	}

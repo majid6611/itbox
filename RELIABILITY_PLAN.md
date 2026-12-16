@@ -50,7 +50,7 @@ Tested 4fadfe4 with working tree test changes using Go 1.25.14, PostgreSQL 16.16
 - Go vet passed for all four projects. Race-enabled runs passed 53 backend and 22 module tests. Backend tests took 16 seconds with a warm cache. Chat, VoIP and wiki took 28, 8 and 9 seconds respectively with varying cache states.
 - Five backend tests skipped in the main run and passed separately. Four required Pebble (six certificate tests passed overall in 53 seconds). The Docker log test passed twice with unique container names.
 - The wiki log test previously skipped without a database. It passed three consecutive runs with an existing public log table. The four affected backend packages passed twice in parallel. The marker row survived and no test schemas remained.
-- The frontend type check and production build passed. All 11 smoke checks passed with loopback HTTP, a separate network, no gateway and no Docker socket. Full-stack CI still needs verification on a clean runner.
+- The frontend type check and production build passed. All 11 smoke checks passed with loopback HTTP, a separate network, no gateway and no Docker socket. Full-stack CI has since run on GitHub's clean runners: all 11 jobs green on 2026-12-16 (commit cfb7622), after fixing a timezone-dependent DST test, an untracked empty folder that broke the live-browser image build, a memory-limited recovery test, and startup races in the stateful update test. Failures now post their details as public run annotations (`scripts/ci-annotate.py`).
 
 ### Remaining priorities
 

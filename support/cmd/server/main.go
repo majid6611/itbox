@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"it-platform/support/internal/api"
@@ -64,8 +65,10 @@ func main() {
 	}()
 
 	srv := &http.Server{
-		Addr:              addr,
-		Handler:           api.New(st, pw, api.Options{NoRateLimit: os.Getenv("TEST_NO_RATE_LIMIT") == "1", AlertWebhook: os.Getenv("ALERT_WEBHOOK_URL"), RelayToken: os.Getenv("RELAY_TOKEN"), SSHJump: os.Getenv("SUPPORT_SSH_JUMP")}),
+		Addr: addr,
+		Handler: api.New(st, pw, api.Options{NoRateLimit: os.Getenv("TEST_NO_RATE_LIMIT") == "1", AlertWebhook: os.Getenv("ALERT_WEBHOOK_URL"), RelayToken: os.Getenv("RELAY_TOKEN"), SSHJump: os.Getenv("SUPPORT_SSH_JUMP"),
+			StripeKey: os.Getenv("STRIPE_SECRET_KEY"), StripeWebhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"),
+			PublicURL: os.Getenv("PUBLIC_URL"), Currency: os.Getenv("INVOICE_CURRENCY"), TaxPercent: taxPercent()}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -97,4 +100,15 @@ func backup() {
 	}
 	log.Printf("backup written: %s", path)
 	os.Stdout.WriteString(path + "\n")
+}
+
+// taxPercent is the default tax on new invoices (INVOICE_TAX_PERCENT, 5 = GST).
+func taxPercent() float64 {
+	if v := os.Getenv("INVOICE_TAX_PERCENT"); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 && f <= 50 {
+			return f
+		}
+		log.Printf("INVOICE_TAX_PERCENT %q is not a percentage between 0 and 50; using 5", v)
+	}
+	return 5
 }

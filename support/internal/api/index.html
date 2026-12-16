@@ -124,10 +124,10 @@ function login() {
 let tab = 'installs'
 function nav() {
   const t = (id, label) => h('button', { class: tab === id ? 'on' : '', onclick: () => { tab = id; start() } }, label)
-  $nav.replaceChildren(h('div', { class: 'tabs', style: 'margin:0' }, t('installs', 'Installs'), t('licences', 'Licences'), t('access', 'Support access'),
+  $nav.replaceChildren(h('div', { class: 'tabs', style: 'margin:0' }, t('installs', 'Installs'), t('licences', 'Licences'), t('access', 'Support access'), t('billing', 'Billing'),
     h('button', { onclick: async () => { await api('/logout', { method: 'POST' }); login() } }, 'Sign out')))
 }
-function start() { nav(); tab === 'licences' ? licences() : tab === 'access' ? access() : installs() }
+function start() { nav(); tab === 'licences' ? licences() : tab === 'access' ? access() : tab === 'billing' ? billing() : installs() }
 
 async function installs(q = '') {
   const search = h('input', { type: 'search', placeholder: 'Search customer or install id', value: q, class: 'grow' })
@@ -285,6 +285,79 @@ async function access(conn) {
           x.claimed_at && h('button', { onclick: async () => { try { access(await api('/access/' + x.id)) } catch (y) { err.textContent = y.message } } }, 'Details'),
           h('button', { onclick: async () => { if (confirm('End the session for ' + x.customer + '?')) { await api('/access/' + x.id + '/close', { method: 'POST' }); access() } } }, 'End')))))))
       : h('p', { class: 'dim' }, 'No support sessions yet. The client opens one in Settings → Support.'))
+  } catch (x) { err.textContent = x.message }
+}
+
+// ---- billing: invoices clients can see and pay, and every payment received ----
+const money = (c, cur) => (cur || 'cad').toUpperCase() + ' ' + (c / 100).toFixed(2)
+const day = iso => iso ? iso.slice(0, 10) : ''
+function invoicePill(i) {
+  if (i.status === 'paid') return h('span', { class: 'pill ok' }, 'paid')
+  if (i.status === 'void') return h('span', { class: 'pill revoked' }, 'void')
+  return i.overdue ? h('span', { class: 'pill bad' }, 'overdue') : h('span', { class: 'pill warn' }, 'open')
+}
+async function billing() {
+  setTick(null)
+  const err = h('div', { class: 'err', role: 'alert' })
+  const tiles = h('div', { class: 'tiles' }), form = h('div', { class: 'card', id: 'newinv' }, 'Loading…')
+  const invBox = h('div', { class: 'card', id: 'invoices' }, 'Loading…'), payBox = h('div', { class: 'card', id: 'payments' }, 'Loading…')
+  show(tiles, form, err, invBox, payBox)
+  const tile = (label, value, cls) => h('div', { class: 'tile' }, h('b', { class: cls || '', style: 'font-size:1.25rem' }, value), h('span', { class: 'dim small' }, label))
+  try {
+    const [b, lics] = await Promise.all([api('/billing'), api('/licences')])
+    const cur = b.currency
+    tiles.replaceChildren(tile('Outstanding', money(b.outstanding_cents, cur)), tile('Overdue invoices', String(b.overdue_count), b.overdue_count ? 'bad' : ''),
+      tile('Paid, last 30 days', money(b.paid_30d_cents, cur)),
+      tile('Online payments', b.stripe_configured && b.webhook_configured ? 'Stripe on' : b.stripe_configured ? 'Stripe: webhook missing' : 'Stripe not set up', b.stripe_configured && b.webhook_configured ? '' : 'warn'))
+    // ---- new invoice ----
+    const who = h('select', { 'aria-label': 'Customer' }, lics.filter(l => !l.revoked_at).map(l => h('option', { value: l.id }, l.customer)))
+    const note = h('input', { placeholder: 'Note on the invoice (optional)', class: 'grow', maxLength: 500 })
+    const tax = h('input', { type: 'number', min: 0, max: 50, step: 0.01, value: b.tax_percent, style: 'width:5rem', 'aria-label': 'Tax percent' })
+    const due = h('input', { type: 'number', min: 0, max: 365, value: 14, style: 'width:5rem', 'aria-label': 'Days until due' })
+    const lines = h('div', {}), total = h('b', {})
+    const cents = v => Math.round(parseFloat(v || '0') * 100)
+    const rows = []
+    const sum = () => {
+      const sub = rows.reduce((a, r) => a + (parseInt(r.qty.value, 10) || 0) * cents(r.price.value), 0)
+      const t = Math.round(sub * Math.round(parseFloat(tax.value || '0') * 100) / 10000)
+      total.textContent = money(sub + t, cur) + ' (' + money(sub, cur) + ' + tax ' + money(t, cur) + ')'
+    }
+    const addLine = () => {
+      const r = { desc: h('input', { placeholder: 'What is it for', class: 'grow', maxLength: 200, 'aria-label': 'Description' }),
+        qty: h('input', { type: 'number', min: 1, value: 1, style: 'width:4.5rem', 'aria-label': 'Quantity' }),
+        price: h('input', { type: 'number', min: 0, step: 0.01, placeholder: 'Price', style: 'width:7rem', 'aria-label': 'Unit price' }) }
+      for (const x of [r.qty, r.price, tax]) x.addEventListener('input', sum)
+      rows.push(r); lines.append(h('div', { class: 'row', style: 'margin:.3rem 0' }, r.desc, r.qty, r.price)); sum()
+    }
+    addLine()
+    const create = async e => {
+      e.preventDefault(); err.textContent = ''
+      try {
+        await api('/invoices', { method: 'POST', body: { licence_id: Number(who.value), note: note.value, tax_percent: parseFloat(tax.value || '0'), due_days: parseInt(due.value || '14', 10),
+          items: rows.map(r => ({ description: r.desc.value, qty: parseInt(r.qty.value, 10) || 0, unit_cents: cents(r.price.value) })) } })
+        billing()
+      } catch (x) { err.textContent = x.message }
+    }
+    form.replaceChildren(h('h3', {}, 'New invoice'), h('form', { onsubmit: create },
+      h('div', { class: 'row' }, who, note), lines,
+      h('div', { class: 'row' }, h('button', { type: 'button', onclick: addLine }, 'Add line'), h('span', { class: 'dim small' }, 'Tax %'), tax, h('span', { class: 'dim small' }, 'Due in days'), due),
+      h('div', { class: 'row', style: 'margin-top:.6rem' }, h('span', {}, 'Total: ', total), h('button', { class: 'primary', type: 'submit' }, 'Create invoice'))))
+    if (!lics.some(l => !l.revoked_at)) form.replaceChildren(h('h3', {}, 'New invoice'), h('p', { class: 'dim' }, 'Create a licence first. Invoices belong to a customer.'))
+  } catch (x) { err.textContent = x.message }
+  try {
+    const list = await api('/invoices')
+    invBox.replaceChildren(h('h3', {}, 'Invoices'), list.length ? h('div', { style: 'overflow-x:auto' }, h('table', {}, h('thead', {}, h('tr', {}, ['Number', 'Customer', 'Issued', 'Due', 'Total', 'State', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, list.map(i => h('tr', {}, h('td', {}, i.number, i.note && h('div', { class: 'dim small' }, i.note)), h('td', {}, i.customer), h('td', {}, day(i.issued_at)), h('td', {}, i.due_at),
+        h('td', {}, money(i.total_cents, i.currency)), h('td', {}, invoicePill(i), i.paid_at && h('div', { class: 'dim small' }, day(i.paid_at))),
+        h('td', {}, i.status === 'open' && h('span', { class: 'row' },
+          h('button', { onclick: async () => { const n = prompt('How was ' + i.number + ' paid? (e.g. e-transfer, cheque)', 'e-transfer'); if (n === null) return
+            try { await api('/invoices/' + i.id + '/paid', { method: 'POST', body: { note: n } }); billing() } catch (y) { err.textContent = y.message } } }, 'Mark paid'),
+          h('button', { onclick: async () => { if (!confirm('Void ' + i.number + '? The client will no longer see it as payable.')) return
+            try { await api('/invoices/' + i.id + '/void', { method: 'POST' }); billing() } catch (y) { err.textContent = y.message } } }, 'Void')))))))) : h('p', { class: 'dim' }, 'No invoices yet.'))
+    const pays = await api('/payments')
+    payBox.replaceChildren(h('h3', {}, 'Payments received'), pays.length ? h('div', { style: 'overflow-x:auto' }, h('table', {}, h('thead', {}, h('tr', {}, ['When', 'Customer', 'Invoice', 'Amount', 'How', 'Reference'].map(x => h('th', {}, x)))),
+      h('tbody', {}, pays.map(p => h('tr', {}, h('td', {}, when(p.paid_at)), h('td', {}, p.customer), h('td', {}, p.number), h('td', {}, money(p.amount_cents, p.currency)), h('td', {}, p.method),
+        h('td', { class: 'small' }, p.reference, p.note && h('div', { class: 'err small' }, p.note))))))) : h('p', { class: 'dim' }, 'No payments yet.'))
   } catch (x) { err.textContent = x.message }
 }
 

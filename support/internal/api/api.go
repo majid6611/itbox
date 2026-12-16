@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,15 +44,19 @@ const (
 )
 
 type Server struct {
-	st                 *store.Store
-	password           string
-	reportGap, fileGap time.Duration // minimum time between one install's reports / files
-	alertHook          string
-	sshJump            string                                       // user@host support jumps through to reach tunnel ports (shown in the connect command)
-	relayToken         string                                       // lets the relay read the live tunnel logins; empty turns that route off
-	send               func(ctx context.Context, text string) error // delivers an alert; swapped in tests
-	secret             []byte
-	now                func() time.Time
+	st                                *store.Store
+	password                          string
+	reportGap, fileGap                time.Duration // minimum time between one install's reports / files
+	alertHook                         string
+	stripeKey, stripeHook, stripeBase string                                       // Stripe secret key, webhook signing secret, API address (tests point it elsewhere)
+	publicURL                         string                                       // this receiver's public address, for Stripe's return pages
+	taxBP                             int                                          // default tax in basis points
+	currency                          string                                       // lowercase ISO code of every invoice
+	sshJump                           string                                       // user@host support jumps through to reach tunnel ports (shown in the connect command)
+	relayToken                        string                                       // lets the relay read the live tunnel logins; empty turns that route off
+	send                              func(ctx context.Context, text string) error // delivers an alert; swapped in tests
+	secret                            []byte
+	now                               func() time.Time
 
 	mu       sync.Mutex
 	failures []time.Time // recent failed logins, for a global brake
@@ -73,6 +78,14 @@ type Options struct {
 	// SSHJump is the user@host that reaches the relay's loopback tunnel ports;
 	// it goes into the connect command shown to support. Optional.
 	SSHJump string
+
+	// Billing. Without a Stripe key invoices still work; clients are told to
+	// contact support to pay and support can record payments by hand.
+	StripeKey, StripeWebhookSecret string
+	StripeBase                     string // tests only
+	PublicURL                      string // default https://itboxmonitor.yycit.net
+	TaxPercent                     float64
+	Currency                       string // default cad
 }
 
 // New builds the receiver's handler and, when a webhook is set, starts the
@@ -85,13 +98,22 @@ func New(st *store.Store, password string, opts Options) http.Handler {
 	s.alertHook = opts.AlertWebhook
 	s.relayToken = opts.RelayToken
 	s.sshJump = opts.SSHJump
+	s.stripeKey, s.stripeHook, s.stripeBase = opts.StripeKey, opts.StripeWebhookSecret, opts.StripeBase
+	if opts.PublicURL != "" {
+		s.publicURL = opts.PublicURL
+	}
+	if opts.Currency != "" {
+		s.currency = strings.ToLower(opts.Currency)
+	}
+	s.taxBP = int(math.Round(opts.TaxPercent * 100))
 	s.startAlerts()
 	return s.routes()
 }
 
 func newServer(st *store.Store, password string, now func() time.Time) *Server {
 	sum := sha256.Sum256([]byte("support-session:" + password))
-	return &Server{st: st, password: password, secret: sum[:], now: now, reportGap: minReportGap, fileGap: minFileGap, send: nil}
+	return &Server{st: st, password: password, secret: sum[:], now: now, reportGap: minReportGap, fileGap: minFileGap, send: nil,
+		publicURL: "https://itboxmonitor.yycit.net", currency: "cad", taxBP: 500}
 }
 
 func (s *Server) routes() http.Handler {
@@ -105,6 +127,11 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/access", s.accessState)
 	mux.HandleFunc("POST /api/access/close", s.accessClose)
 	mux.HandleFunc("GET /relay/api/tunnels", s.relayTunnels)
+	mux.HandleFunc("GET /api/invoices", s.clientInvoices)
+	mux.HandleFunc("POST /api/invoices/{id}/pay", s.clientPay)
+	mux.HandleFunc("POST /api/stripe/webhook", s.stripeWebhook)
+	mux.HandleFunc("GET /paid", s.paidPage)
+	mux.HandleFunc("GET /pay-cancelled", s.paidPage)
 
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("POST /admin/api/login", s.login)
@@ -121,6 +148,12 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /admin/api/access/claim", s.admin(s.accessClaim))
 	mux.HandleFunc("GET /admin/api/access/{id}", s.admin(s.accessConnection))
 	mux.HandleFunc("POST /admin/api/access/{id}/close", s.admin(s.accessCloseByID))
+	mux.HandleFunc("GET /admin/api/billing", s.admin(s.adminBilling))
+	mux.HandleFunc("GET /admin/api/invoices", s.admin(s.adminInvoices))
+	mux.HandleFunc("POST /admin/api/invoices", s.admin(s.adminCreateInvoice))
+	mux.HandleFunc("POST /admin/api/invoices/{id}/void", s.admin(s.adminVoidInvoice))
+	mux.HandleFunc("POST /admin/api/invoices/{id}/paid", s.admin(s.adminMarkPaid))
+	mux.HandleFunc("GET /admin/api/payments", s.admin(s.adminPayments))
 	mux.HandleFunc("GET /admin/api/alerts", s.admin(s.alertsStatus))
 	mux.HandleFunc("POST /admin/api/alerts/test", s.admin(s.alertsTest))
 	return secure(mux)
