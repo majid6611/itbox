@@ -86,9 +86,13 @@ type multistatus struct {
 
 const propfindBody = `<?xml version="1.0"?><D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getcontentlength/><D:getlastmodified/></D:prop></D:propfind>`
 
-// List returns what is directly inside a folder (not the folder itself).
-func (c *Client) List(ctx context.Context, p string) ([]Entry, error) {
-	resp, err := c.do(ctx, "PROPFIND", p, strings.NewReader(propfindBody), map[string]string{"Depth": "1", "Content-Type": "application/xml"})
+type found struct {
+	path string
+	Entry
+}
+
+func (c *Client) propfind(ctx context.Context, p, depth string) ([]found, error) {
+	resp, err := c.do(ctx, "PROPFIND", p, strings.NewReader(propfindBody), map[string]string{"Depth": depth, "Content-Type": "application/xml"})
 	if err != nil {
 		return nil, err
 	}
@@ -103,17 +107,13 @@ func (c *Client) List(ctx context.Context, p string) ([]Entry, error) {
 	if err := xml.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&ms); err != nil {
 		return nil, fmt.Errorf("propfind %s: %w", p, err)
 	}
-	self := strings.TrimSuffix(p, "/")
-	var out []Entry
+	var out []found
 	for _, r := range ms.Responses {
 		u, err := url.Parse(r.Href)
 		if err != nil {
 			continue
 		}
 		hp := strings.TrimSuffix(u.Path, "/")
-		if hp == self || hp == "" {
-			continue
-		}
 		e := Entry{Name: path.Base(hp)}
 		for _, ps := range r.Propstats {
 			e.Dir = e.Dir || ps.Prop.Type.Collection != nil
@@ -124,9 +124,41 @@ func (c *Client) List(ctx context.Context, p string) ([]Entry, error) {
 				e.Modified = t
 			}
 		}
-		out = append(out, e)
+		out = append(out, found{path: hp, Entry: e})
 	}
 	return out, nil
+}
+
+// List returns what is directly inside a folder (not the folder itself).
+func (c *Client) List(ctx context.Context, p string) ([]Entry, error) {
+	all, err := c.propfind(ctx, p, "1")
+	if err != nil {
+		return nil, err
+	}
+	self := strings.TrimSuffix(p, "/")
+	var out []Entry
+	for _, f := range all {
+		if f.path == self || f.path == "" {
+			continue
+		}
+		out = append(out, f.Entry)
+	}
+	return out, nil
+}
+
+// Stat describes one file or folder.
+func (c *Client) Stat(ctx context.Context, p string) (Entry, error) {
+	all, err := c.propfind(ctx, p, "0")
+	if err != nil {
+		return Entry{}, err
+	}
+	self := strings.TrimSuffix(p, "/")
+	for _, f := range all {
+		if f.path == self {
+			return f.Entry, nil
+		}
+	}
+	return Entry{}, ErrMissing
 }
 
 // Open streams a file's contents; the caller closes the reader.

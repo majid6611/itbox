@@ -128,3 +128,19 @@ func TestMkdirExistsAndRemove(t *testing.T) {
 		t.Error("remove should take the folder and its contents")
 	}
 }
+
+func TestStatTellsFilesFromFolders(t *testing.T) {
+	c, srv := newTestClient(t)
+	srv.Dir("/alice/docs")
+	srv.Put("/alice/a.txt", []byte("hello"))
+	ctx := context.Background()
+	if e, err := c.Stat(ctx, "/alice/docs"); err != nil || !e.Dir || e.Name != "docs" {
+		t.Errorf("folder: %+v, %v", e, err)
+	}
+	if e, err := c.Stat(ctx, "/alice/a.txt"); err != nil || e.Dir || e.Size != 5 || e.Name != "a.txt" {
+		t.Errorf("file: %+v, %v", e, err)
+	}
+	if _, err := c.Stat(ctx, "/alice/nope"); !errors.Is(err, ErrMissing) {
+		t.Errorf("missing: %v", err)
+	}
+}
