@@ -115,6 +115,19 @@ jobs:
   # The support dashboard in real Chromium: sign-in, fleet view, the refresh
   # dropdown, auto-refresh and history charts. A syntax slip in its page
   # script would otherwise only show up as a blank page.
+  # Support access end to end: a box that can only reach nginx, the relay and
+  # real chisel tunnels (support/test/relay.sh).
+  support-relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          support/test/relay.sh 2>&1 | tee "$RUNNER_TEMP/relay.log"
+      - if: failure()
+        run: python3 scripts/ci-annotate.py "Support relay failure" "$RUNNER_TEMP/relay.log"
+
   support-dashboard:
     runs-on: ubuntu-latest
     timeout-minutes: 15
