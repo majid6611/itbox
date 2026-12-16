@@ -1,11 +1,8 @@
 package api
 
 import (
-	"crypto/ed25519"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"net/http/httptest"
 	"strconv"
 	"strings"
@@ -64,7 +61,8 @@ func TestAccessOpenNeedsKeyAndInstall(t *testing.T) {
 	}
 }
 
-// The key handed to the box must be the pair of the key support gets.
+// The key handed to the box must be the pair of the key support gets, and in
+// the format every OpenSSH reads (not PKCS#8, which Ubuntu's refuses).
 func TestAccessKeysMatch(t *testing.T) {
 	e := newEnv(t)
 	o := e.openAccess(e.newKey("Acme"))
@@ -73,21 +71,21 @@ func TestAccessKeysMatch(t *testing.T) {
 		PrivateKey string `json:"private_key"`
 	}
 	json.Unmarshal(w.Body.Bytes(), &c)
-	blk, _ := pem.Decode([]byte(c.PrivateKey))
-	if blk == nil {
-		t.Fatalf("no PEM: %s", w.Body)
+	const head, foot = "-----BEGIN OPENSSH PRIVATE KEY-----\n", "-----END OPENSSH PRIVATE KEY-----\n"
+	if !strings.HasPrefix(c.PrivateKey, head) || !strings.HasSuffix(c.PrivateKey, foot) {
+		t.Fatalf("not an OpenSSH key: %.60q", c.PrivateKey)
 	}
-	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
-	if err != nil {
-		t.Fatal(err)
+	raw, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(c.PrivateKey, head), foot), "\n", ""))
+	if err != nil || !strings.HasPrefix(string(raw), "openssh-key-v1\x00") {
+		t.Fatalf("bad body: %v", err)
 	}
-	pub := k.(ed25519.PrivateKey).Public().(ed25519.PublicKey)
 	parts := strings.Fields(o.PublicKey)
 	if len(parts) < 2 || parts[0] != "ssh-ed25519" {
 		t.Fatalf("public key %q", o.PublicKey)
 	}
 	wire, _ := base64.StdEncoding.DecodeString(parts[1])
-	if !strings.HasSuffix(string(wire), string(pub)) {
+	pub := wire[len(wire)-32:]
+	if strings.Count(string(raw), string(pub)) != 3 { // public blob, private section, and the end of the 64-byte secret key
 		t.Error("public key does not belong to the private key")
 	}
 }

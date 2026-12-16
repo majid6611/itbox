@@ -10,11 +10,9 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/subtle"
-	"crypto/x509"
 	"database/sql"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"math/big"
@@ -25,7 +23,7 @@ import (
 const (
 	// Tunnel ports on the relay, one per live session.
 	PortFirst = 20001
-	PortLast  = 20100
+	PortLast  = 20020
 
 	codeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ" // no 0/O, 1/I/L
 	codeWindow   = 15 * time.Minute                  // an unclaimed code stops working after this
@@ -113,25 +111,56 @@ func NormaliseCode(c string) string {
 	return c[:3] + "-" + c[3:]
 }
 
+// sshString is an SSH wire-format string: a 4-byte length, then the bytes.
+func sshString(b []byte, data []byte) []byte {
+	b = binary.BigEndian.AppendUint32(b, uint32(len(data)))
+	return append(b, data...)
+}
+
 // newSSHKey makes a one-session ed25519 key: the public half as an
-// authorized_keys line and the private half as PKCS#8 PEM, which ssh -i reads.
+// authorized_keys line and the private half in OpenSSH's own key format
+// (unencrypted), which every OpenSSH reads. PKCS#8 is not an option: Ubuntu's
+// OpenSSH refuses it for ed25519.
 func newSSHKey() (pub, priv string, err error) {
 	pk, sk, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return "", "", err
 	}
-	der, err := x509.MarshalPKCS8PrivateKey(sk)
-	if err != nil {
+	const typ = "ssh-ed25519"
+	pubBlob := sshString(sshString(nil, []byte(typ)), pk)
+
+	var check [4]byte
+	if _, err := rand.Read(check[:]); err != nil {
 		return "", "", err
 	}
-	priv = string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
-	const typ = "ssh-ed25519"
-	wire := make([]byte, 0, 4+len(typ)+4+len(pk))
-	wire = binary.BigEndian.AppendUint32(wire, uint32(len(typ)))
-	wire = append(wire, typ...)
-	wire = binary.BigEndian.AppendUint32(wire, uint32(len(pk)))
-	wire = append(wire, pk...)
-	return typ + " " + base64.StdEncoding.EncodeToString(wire) + " itbox-support", priv, nil
+	var sec []byte
+	sec = append(sec, check[:]...)
+	sec = append(sec, check[:]...) // the same number twice: how a reader knows the key was not corrupted
+	sec = sshString(sec, []byte(typ))
+	sec = sshString(sec, pk)
+	sec = sshString(sec, sk) // seed followed by the public key, 64 bytes
+	sec = sshString(sec, []byte("itbox-support"))
+	for i := byte(1); len(sec)%8 != 0; i++ {
+		sec = append(sec, i)
+	}
+
+	body := []byte("openssh-key-v1\x00")
+	body = sshString(body, []byte("none")) // cipher
+	body = sshString(body, []byte("none")) // kdf
+	body = sshString(body, nil)            // kdf options
+	body = binary.BigEndian.AppendUint32(body, 1)
+	body = sshString(body, pubBlob)
+	body = sshString(body, sec)
+
+	enc := base64.StdEncoding.EncodeToString(body)
+	var sb strings.Builder
+	sb.WriteString("-----BEGIN OPENSSH PRIVATE KEY-----\n")
+	for len(enc) > 70 {
+		sb.WriteString(enc[:70] + "\n")
+		enc = enc[70:]
+	}
+	sb.WriteString(enc + "\n-----END OPENSSH PRIVATE KEY-----\n")
+	return typ + " " + base64.StdEncoding.EncodeToString(pubBlob) + " itbox-support", sb.String(), nil
 }
 
 func scanAccess(sc interface{ Scan(...any) error }) (AccessSession, error) {

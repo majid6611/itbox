@@ -117,6 +117,9 @@ services:
       # Where licensed installs send monitoring reports; empty = built-in
       # default, "off" = never send. Set in .env to point at another service.
       MONITOR_URL: ${MONITOR_URL:-}
+      # The helper image for support access; empty = the published one for this
+      # version. Set to a locally built tag (itbox-support-access:dev) in development.
+      SUPPORT_ACCESS_IMAGE: ${SUPPORT_ACCESS_IMAGE:-}
     volumes:
       # Writable, not :ro — the Module Store's update check downloads
       # brand-new and updated modules' manifest.yaml/docker-compose.yaml

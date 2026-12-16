@@ -78,7 +78,7 @@ receiver. Every 5 seconds it asks the receiver for the live sessions and runs
 **one chisel server per session**, so a tunnel exists exactly as long as its
 session: the process is killed when the session ends or its time is up, even if
 the receiver cannot be reached. A session's login may open one reverse port, its
-own (20001-20100), and nothing else.
+own (20001-20020), and nothing else.
 
 Run it with the same `RELAY_TOKEN` as the receiver (20+ characters, in the
 receiver's `.env`, never in the repo):
@@ -92,7 +92,7 @@ receiver's `.env`, never in the repo):
       RECEIVER_URL: http://itbox-support:8095
       RELAY_TOKEN: ${RELAY_TOKEN}
     ports:                       # tunnel ports: loopback only, never public
-      - "127.0.0.1:20001-20100:20001-20100"
+      - "127.0.0.1:20001-20020:20001-20020"
 ```
 
 nginx forwards boxes' WebSocket connections on the receiver's hostname
