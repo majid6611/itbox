@@ -83,6 +83,9 @@ func rulesFor(self string, allUsernames []string, myGroup string, allGroups []st
 		{Path: "/", Permissions: "R"},
 		{Path: "/" + self + "/", Permissions: "CRUD"},
 		{Path: "/" + sharedFolder + "/", Permissions: "CRUD"},
+		// Deleted items from the web file browser live here; only the browser's
+		// own admin login reaches it, never a mounted drive.
+		{Path: "/" + TrashFolder + "/", Permissions: "none"},
 	}
 	if myGroup != "" {
 		rules = append(rules, configRule{Path: "/" + myGroup + "/", Permissions: "CRUD"})

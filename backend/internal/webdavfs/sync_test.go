@@ -6,7 +6,7 @@ func TestFolderRulesFollowMembership(t *testing.T) {
 	cfg := config{Users: []configUser{{Username: "alice"}, {Username: "local-admin", Permissions: "CRUD"}}}
 	for _, group := range []string{"sales", "hr", ""} {
 		applyRules(&cfg, []string{"alice", "bob"}, map[string]string{"alice": group}, []string{"sales", "hr"})
-		want := map[string]string{"/": "R", "/alice/": "CRUD", "/shared/": "CRUD", "/bob/": "none", "/sales/": "none", "/hr/": "none"}
+		want := map[string]string{"/": "R", "/alice/": "CRUD", "/shared/": "CRUD", "/.trash/": "none", "/bob/": "none", "/sales/": "none", "/hr/": "none"}
 		if group != "" {
 			want["/"+group+"/"] = "CRUD"
 		}
