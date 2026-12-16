@@ -363,9 +363,10 @@ func (s *Store) ClaimedAccess(id int64, now time.Time) (AccessSession, error) {
 
 // Tunnel is one live session's login for the relay.
 type Tunnel struct {
-	User   string `json:"user"`
-	Secret string `json:"secret"`
-	Port   int    `json:"port"`
+	User      string `json:"user"`
+	Secret    string `json:"secret"`
+	Port      int    `json:"port"`
+	ExpiresAt string `json:"expires_at"`
 }
 
 // ActiveTunnels is what the relay should accept right now.
@@ -378,14 +379,14 @@ func (s *Store) ActiveTunnels(now time.Time) ([]Tunnel, error) {
 	if err := endExpired(tx, now); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(`SELECT tunnel_user, tunnel_secret, port FROM access_sessions WHERE closed_at IS NULL ORDER BY id`)
+	rows, err := tx.Query(`SELECT tunnel_user, tunnel_secret, port, expires_at FROM access_sessions WHERE closed_at IS NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	out := []Tunnel{}
 	for rows.Next() {
 		var t Tunnel
-		if err := rows.Scan(&t.User, &t.Secret, &t.Port); err != nil {
+		if err := rows.Scan(&t.User, &t.Secret, &t.Port, &t.ExpiresAt); err != nil {
 			rows.Close()
 			return nil, err
 		}

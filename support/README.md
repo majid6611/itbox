@@ -70,3 +70,45 @@ A client's admin can let support into their box for a while (design:
   ends its secrets are wiped; the row stays as the record of who was let in.
 - The relay fetches the live tunnel logins from `GET /relay/api/tunnels` with
   `Authorization: Bearer $RELAY_TOKEN`. With `RELAY_TOKEN` unset the route is off.
+
+### The relay
+
+`cmd/relay` (image from `Dockerfile.relay`, includes chisel) runs next to the
+receiver. Every 5 seconds it asks the receiver for the live sessions and runs
+**one chisel server per session**, so a tunnel exists exactly as long as its
+session: the process is killed when the session ends or its time is up, even if
+the receiver cannot be reached. A session's login may open one reverse port, its
+own (20001-20100), and nothing else.
+
+Run it with the same `RELAY_TOKEN` as the receiver (20+ characters, in the
+receiver's `.env`, never in the repo):
+
+```yaml
+  relay:
+    image: itbox-support-relay
+    restart: unless-stopped
+    mem_limit: 48m
+    environment:
+      RECEIVER_URL: http://itbox-support:8095
+      RELAY_TOKEN: ${RELAY_TOKEN}
+    ports:                       # tunnel ports: loopback only, never public
+      - "127.0.0.1:20001-20100:20001-20100"
+```
+
+nginx forwards boxes' WebSocket connections on the receiver's hostname
+(port 443 for the client, so strict firewalls let it through) to the relay:
+
+```nginx
+    location ~ "^/tunnel/2(?<rest>\d{4})$" {
+        resolver 127.0.0.11 valid=5s;   # Docker's DNS, so the relay can restart
+        proxy_pass http://relay:3$rest;  # tunnel port 2NNNN -> chisel on 3NNNN
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+    }
+```
+
+Support reaches a box through the host's loopback, so tunnel ports are not
+exposed: `ssh -J <you>@<relay host> -i session.key -p <port> sup@127.0.0.1`.
+`test/relay.sh` runs the whole path with throwaway containers.

@@ -43,7 +43,7 @@ Default: a shell inside a helper container with `docker` access to read logs, in
 
 - [x] Pick the tunnel tool and prove it with throwaway containers: outbound-only box, reconnect after a network drop. **Done: chisel.** See "Step 1 findings" below.
 - [x] Receiver: session table, code, expiry, open/close calls signed by the licence key, rate limits, relay list. Built and tested (see support/README.md). The private key is made by the receiver per session and wiped at the end; OpenSSH accepts it.
-- [ ] Relay service and nginx hostname on the shared box; limit memory like the receiver (96 MB).
+- [x] Relay built and tested end to end (`support/test/relay.sh`, also in CI). One chisel process per session, so the relay can hard-stop it; routes through the receiver's own hostname at `/tunnel/<port>`, no new DNS or certificate. **Not yet deployed** to the shared box (needs an nginx change there).
 - [ ] Platform: toggle, countdown, tunnel task, audit entries, off after restart.
 - [ ] Support dashboard: code entry, connect command, session history.
 - [ ] Real-client test: box behind a normal home router with no port opened, and one behind a network that blocks outbound 22.
@@ -54,6 +54,8 @@ Exit when a box behind an ordinary router can be reached only while its admin ha
 ## Step 1 findings (chisel 1.12, tested in Docker)
 
 Chosen: **chisel**, not a plain SSH reverse tunnel. Chisel rides over HTTP/WebSocket, so it sits behind the nginx that already owns port 443 on the shared box. A plain sshd on 443 would collide with nginx.
+
+Design changes from the spike: the relay uses the receiver's existing hostname (path `/tunnel/<port>`) instead of a new one, and tunnel ports are bound to the relay host's loopback only, so support connects with an SSH jump through the host rather than over the internet.
 
 Proven:
 - A box on a network that can reach only the relay's nginx opened the tunnel, and support reached the box's sshd through the relay. Support could not reach the box directly.
