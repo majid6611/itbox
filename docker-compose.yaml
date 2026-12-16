@@ -87,7 +87,7 @@ services:
     # (a development checkout, or a version nobody has published yet).
     build: ./backend
     stop_grace_period: 40s
-    image: majid6611/itbox-backend:${ITBOX_VERSION:-latest}
+    image: majidphp/itbox-backend:${ITBOX_VERSION:-latest}
     restart: unless-stopped
     # Ceiling so one runaway module can't starve the rest of a small server
     # (the restart policy above brings it back if it is killed for it).
@@ -137,7 +137,7 @@ services:
   frontend:
     logging: *logging
     build: ./frontend
-    image: majid6611/itbox-frontend:${ITBOX_VERSION:-latest}
+    image: majidphp/itbox-frontend:${ITBOX_VERSION:-latest}
     restart: unless-stopped
     # Ceiling so one runaway module can't starve the rest of a small server
     # (the restart policy above brings it back if it is killed for it).

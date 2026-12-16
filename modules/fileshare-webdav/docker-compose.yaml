@@ -47,7 +47,7 @@ services:
   webdav:
     logging: *logging
     build: ${MODULE_DIR}/service
-    image: majid6611/itbox-fileshare-webdav:${MODULE_VERSION}
+    image: majidphp/itbox-fileshare-webdav:${MODULE_VERSION}
     restart: unless-stopped
     # Ceiling so one runaway module can't starve the rest of a small server
     # (the restart policy above brings it back if it is killed for it).

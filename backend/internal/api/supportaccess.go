@@ -31,7 +31,7 @@ import (
 const (
 	supportAccessName  = "itplatform-support-access"
 	accessWatchEvery   = 20 * time.Second
-	supportAccessImage = "majid6611/itbox-support-access"
+	supportAccessImage = "majidphp/itbox-support-access"
 )
 
 // accessRunner is the part of Docker this feature uses (faked in tests).
