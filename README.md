@@ -667,3 +667,7 @@ modules/    module catalog (manifest + compose fragment per module)
 data/       per-install rendered compose files (gitignored)
 nginx/      edge nginx: static template (platform UI) + conf.d (module vhosts, gitignored)
 ```
+
+## Employee Home page
+
+Home shows what needs the person first — unread chats and today's calendar events — then what's new: the latest wiki pages they may read and the files changed most recently in their own, team and shared folders (`GET /api/portal/files/recent`). Each section only appears when its module is installed, and loads on its own, so one module being down never blanks the page. The module cards sit below as shortcuts.
