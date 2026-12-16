@@ -3,6 +3,7 @@ package filebrowser
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -116,4 +117,27 @@ func (b *Browser) Search(ctx context.Context, q string) (results []Item, partial
 		}
 	}
 	return results, partial, nil
+}
+
+// Recent returns the newest files (never folders) across the person's three
+// folders, newest first, at most n. Names are full paths from the top, like
+// search results.
+func (b *Browser) Recent(ctx context.Context, n int) ([]Item, error) {
+	var files []Item
+	for _, root := range webdavfs.Roots(b.self, b.group) {
+		w, err := b.idx.walk(ctx, b.c, root)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range w.entries {
+			if !e.Dir {
+				files = append(files, Item{Name: e.path, Size: e.Size, Modified: e.Modified})
+			}
+		}
+	}
+	sort.SliceStable(files, func(i, j int) bool { return files[i].Modified.After(files[j].Modified) })
+	if len(files) > n {
+		files = files[:n]
+	}
+	return files, nil
 }
