@@ -17,6 +17,7 @@ import (
 	"it-platform/backend/internal/auth"
 	"it-platform/backend/internal/docker"
 	"it-platform/backend/internal/employee"
+	"it-platform/backend/internal/filebrowser"
 	"it-platform/backend/internal/modules"
 	"it-platform/backend/internal/ratelimit"
 	"it-platform/backend/internal/syslog"
@@ -27,6 +28,8 @@ type Server struct {
 	accessRun    accessRunner  // Docker for support access; tests swap it
 	code         accessMemory  // the live support-access code, memory only
 	portalHealth singleflight.Group
+	fileIdxOnce  sync.Once // the web file browser's shared search index
+	fileIdx      *filebrowser.Index
 	recoveryMu   sync.Mutex // exclude module recovery during full database replacement
 	// One backup or restore owns the destination until it finishes.
 	runMu    sync.Mutex
@@ -125,6 +128,8 @@ func NewRouter(s *Server) http.Handler {
 	registerCalendar(api, s)
 	registerCalendarSettings(api, s)
 	registerPortal(api, s)
+	registerFiles(api, s)
+	router.Put("/api/portal/files/upload", s.handleFileUpload)
 	registerVpnPortal(api, s)
 	registerAudit(api, s)
 	registerSystemLog(api, s)
@@ -144,6 +149,8 @@ func (s *Server) StartBackground(ctx context.Context) {
 	s.SystemLog.StartPruning(ctx)
 	s.startHealthWatch(ctx)
 	s.startSampler(ctx)
+	s.startTrashPurge(ctx)
+	s.rolloutTrashRule(ctx)
 	s.startReporter(ctx)
 	s.startAccessWatch(ctx)
 	s.startVpnWatch(ctx)

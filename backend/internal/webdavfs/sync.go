@@ -200,3 +200,28 @@ func hashPassword(password string) string {
 	}
 	return "{bcrypt}" + string(hash)
 }
+
+// MissingTrashRule says whether any drive user's rules lack the deny rule for
+// the web file browser's Trash folder (installs from before the browser). It
+// only reads; the caller rebuilds the rules, which restarts the module.
+func MissingTrashRule(ctx context.Context, docker VolumeRW, volume string) (bool, error) {
+	cfg, err := readConfig(ctx, docker, volume)
+	if err != nil {
+		return false, err
+	}
+	for _, u := range cfg.Users {
+		if len(u.Rules) == 0 {
+			continue // the module's own admin: no rules, full access
+		}
+		found := false
+		for _, r := range u.Rules {
+			if r.Path == "/"+TrashFolder+"/" {
+				found = true
+			}
+		}
+		if !found {
+			return true, nil
+		}
+	}
+	return false, nil
+}
