@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"it-platform/backend/internal/webdavfs"
 	"it-platform/backend/internal/webdavfs/fakedav"
@@ -286,5 +287,27 @@ func TestMutationDropsSearchCache(t *testing.T) {
 	}
 	if got, _, _ := b.Search(ctx, "two"); len(got) != 0 {
 		t.Errorf("after rename the old name is still found: %v", names(got))
+	}
+}
+
+func TestRecentIsNewestFilesOnlyInAllowedFolders(t *testing.T) {
+	b, srv, _ := setup(t, "alice", "sales")
+	now := time.Now()
+	srv.PutAt("/alice/old.txt", []byte("1"), now.Add(-72*time.Hour))
+	srv.PutAt("/shared/docs/new.txt", []byte("1"), now.Add(-1*time.Hour))
+	srv.PutAt("/sales/mid.txt", []byte("1"), now.Add(-24*time.Hour))
+	srv.PutAt("/bob/secret.txt", []byte("1"), now)
+	srv.PutAt("/hr/secret.txt", []byte("1"), now)
+	got, err := b.Recent(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names(got) != "shared/docs/new.txt,sales/mid.txt" {
+		t.Errorf("recent = %s", names(got))
+	}
+	for _, i := range got {
+		if i.Dir {
+			t.Errorf("folder in recent: %+v", i)
+		}
 	}
 }

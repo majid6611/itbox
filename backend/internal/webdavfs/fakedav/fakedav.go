@@ -46,6 +46,14 @@ func (s *Server) Put(p string, data []byte) {
 	s.nodes[p] = &node{data: data, mod: time.Now()}
 }
 
+// PutAt is Put with a chosen modified time.
+func (s *Server) PutAt(p string, data []byte, mod time.Time) {
+	s.Put(p, data)
+	s.mu.Lock()
+	s.nodes[p].mod = mod
+	s.mu.Unlock()
+}
+
 // Dir creates a folder, and any missing parents.
 func (s *Server) Dir(p string) {
 	s.mu.Lock()

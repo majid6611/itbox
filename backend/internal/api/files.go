@@ -150,6 +150,15 @@ type SearchFilesOutput struct {
 	}
 }
 
+type RecentFilesInput struct {
+	SessionToken string `cookie:"itp_employee_session"`
+}
+type RecentFilesOutput struct {
+	Body struct {
+		Files []FileItemOut `json:"files"`
+	}
+}
+
 type DownloadFileInput struct {
 	SessionToken string `cookie:"itp_employee_session"`
 	Path         string `query:"path"`
@@ -247,6 +256,23 @@ func registerFiles(api huma.API, s *Server) {
 		}
 		out := &SearchFilesOutput{}
 		out.Body.Results, out.Body.Partial = fileItemsOut(results), partial
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "recent-files", Method: "GET", Path: "/api/portal/files/recent",
+		Summary: "The files changed most recently in the person's folders",
+	}, func(ctx context.Context, in *RecentFilesInput) (*RecentFilesOutput, error) {
+		b, err := s.fileBrowser(ctx, in.SessionToken)
+		if err != nil {
+			return nil, err
+		}
+		files, err := b.Recent(ctx, 5)
+		if err != nil {
+			return nil, fileError(err)
+		}
+		out := &RecentFilesOutput{}
+		out.Body.Files = fileItemsOut(files)
 		return out, nil
 	})
 
