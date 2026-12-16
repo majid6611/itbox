@@ -558,6 +558,39 @@ alongside the original, even for a small range edit. Atomicity applies per
 HTTP request. A client that first deletes the original or splits one upload
 across multiple requests can still expose intermediate versions.
 
+## File Share in the browser
+
+Employees open **Files** in the portal and work with the company files without
+connecting a drive: browse folders, search by file name, upload (button or
+drag and drop), download, make folders, rename and delete. **Connect as a
+drive** is the second tab, with the Windows/Mac/Linux/phone guide.
+
+- **Who sees what** is the same as on the drive: your own folder, your
+  group's folder and `shared`. The browser never shows anyone else's, and a
+  path outside those three answers "not found". The rule is one function
+  (`webdavfs.Resolve`) used by every call, and a test compares it with the
+  drive's rules (`rulesFor`) so the two can't drift apart.
+- **Delete goes to a Trash**, not into thin air. Items stay 30 days (daily
+  purge, `PurgeTrash`) and can be restored from the Trash view, to where they
+  were if that folder still exists, otherwise into the person's own folder.
+  The Trash lives in a hidden `/.trash` folder that drive users are denied
+  access to. The folder *name* may still show at the top of a mounted drive;
+  it can't be opened. Installs from before this feature get the deny rule
+  when the backend starts (only if it is missing, since adding it restarts
+  the File Share container once).
+- **Search** matches names only (case-insensitive, up to 100 results) over
+  the person's three folders, with a 30-second cache that any change made
+  through the browser drops. Very large folders are read only partway and the
+  page says so.
+- **Uploads** stream straight through to the file share and never overwrite:
+  an existing name becomes `name (2).ext`. The limit is 4 GB per file (nginx
+  `location = /api/portal/files/upload` and the backend's `maxUploadBytes`).
+  The edge nginx change reaches an existing install when its nginx container
+  is next recreated.
+- Files are read and written with the File Share module's admin login, so the
+  module has to be installed and running ("The file share isn't available
+  right now" otherwise).
+
 ## Upgrades and data safety
 
 A version change must never delete customer data. Four rules enforce it:
