@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"it-platform/backend/internal/audit"
 	"it-platform/backend/internal/version"
 )
 
@@ -190,7 +192,10 @@ func (s *Server) monitorEnabled(l licenceRow) bool {
 	return s.MonitorURL != "" && s.MonitorURL != "off" && licenceValid(l.Key) && l.SendMonitoring
 }
 
-var reportClient = &http.Client{Timeout: 20 * time.Second}
+var (
+	reportClient  = &http.Client{Timeout: 20 * time.Second}
+	supportClient = &http.Client{Timeout: 60 * time.Second}
+)
 
 // sendReport sends one report and records the outcome. The log cursor only
 // moves after the vendor accepted it, so a failed send is retried with the
@@ -208,6 +213,9 @@ func (s *Server) sendReport(ctx context.Context) error {
 		return err
 	}
 	err = s.post(ctx, l, r)
+	if errors.Is(err, errTooSoon) {
+		return err
+	}
 	if err != nil {
 		_, _ = s.DB.Exec(ctx, `UPDATE licence SET last_error = $1`, clipText(err.Error(), 300))
 		return err
@@ -219,6 +227,36 @@ func (s *Server) sendReport(ctx context.Context) error {
 	_, _ = s.DB.Exec(ctx, `UPDATE licence SET last_log_id = $1, last_sent_at = now(), last_error = ''`, last)
 	return nil
 }
+
+// licenceBusyError: the vendor lets one live install use a licence. A different
+// install holds it until that one has been quiet for a while, which is what a
+// reinstall looks like, so the wait is short and is told to the person.
+type licenceBusyError struct{ wait time.Duration }
+
+func (e *licenceBusyError) Error() string {
+	return fmt.Sprintf("This licence is in use by another installation. If you reinstalled, it is freed about %d minutes after the old installation stops. Try again then, or contact support.", e.minutes())
+}
+
+func (e *licenceBusyError) minutes() int {
+	m := int((e.wait + time.Minute - 1) / time.Minute)
+	if m < 1 {
+		m = 1
+	}
+	return m
+}
+
+func busyFrom(resp *http.Response) *licenceBusyError {
+	secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+	return &licenceBusyError{wait: time.Duration(secs) * time.Second}
+}
+
+// errTooSoon: the vendor accepts a report from an install only every few
+// minutes and asked us to wait. It is not a failure, so it is never shown as
+// an error and the log cursor stays where it was.
+var errTooSoon = errors.New("support already has a recent report")
+
+// errFileTooSoon is the same for the support file, which is limited to one a minute.
+var errFileTooSoon = errors.New("a support file was sent a moment ago")
 
 func (s *Server) post(ctx context.Context, l licenceRow, r *Report) error {
 	body, _ := json.Marshal(r)
@@ -236,10 +274,70 @@ func (s *Server) post(ctx context.Context, l licenceRow, r *Report) error {
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 	switch {
-	case resp.StatusCode == 401 || resp.StatusCode == 403:
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return errTooSoon
+	case resp.StatusCode == http.StatusForbidden:
+		return busyFrom(resp)
+	case resp.StatusCode == http.StatusUnauthorized:
 		return fmt.Errorf("the monitoring server rejected the licence")
 	case resp.StatusCode/100 != 2:
 		return fmt.Errorf("the monitoring server answered %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// keyKnown asks the vendor whether a licence key is valid. An error means the
+// vendor could not be asked, which is not the same as "no".
+func (s *Server) keyKnown(ctx context.Context, key, installID string) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(s.MonitorURL, "/")+"/api/licence", nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("X-Install-Id", installID)
+	resp, err := reportClient.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	switch {
+	case resp.StatusCode/100 == 2:
+		return true, nil
+	case resp.StatusCode == http.StatusForbidden:
+		return false, busyFrom(resp)
+	case resp.StatusCode == http.StatusUnauthorized:
+		return false, nil
+	}
+	return false, fmt.Errorf("the monitoring server answered %d", resp.StatusCode)
+}
+
+// postSupportFile uploads the diagnostics text so support can read it. It is
+// something the admin asks for, so it does not depend on the automatic
+// monitoring switch — only on a licence key and a vendor address.
+func (s *Server) postSupportFile(ctx context.Context, l licenceRow, text string) error {
+	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(s.MonitorURL, "/")+"/api/support-file", strings.NewReader(text))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "text/plain; charset=utf-8")
+	req.Header.Set("Authorization", "Bearer "+l.Key)
+	req.Header.Set("X-Install-Id", l.InstallID)
+	resp, err := supportClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("couldn't reach the support server: %w", err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return errFileTooSoon
+	case resp.StatusCode == http.StatusForbidden:
+		return busyFrom(resp)
+	case resp.StatusCode == http.StatusUnauthorized:
+		return fmt.Errorf("the support server rejected the licence")
+	case resp.StatusCode/100 != 2:
+		return fmt.Errorf("the support server answered %d", resp.StatusCode)
 	}
 	return nil
 }
@@ -346,6 +444,22 @@ func registerLicence(api huma.API, s *Server) {
 		if len(key) > 200 || strings.ContainsAny(key, " \t\r\n") {
 			return nil, huma.Error400BadRequest("that doesn't look like a licence key")
 		}
+		if key != "" && s.MonitorURL != "" && s.MonitorURL != "off" {
+			// Only a clear "no" from the vendor blocks the save. If the vendor
+			// can't be reached the key is kept and the next report checks it.
+			cur, err := s.getLicence(ctx)
+			if err != nil {
+				return nil, internalError("read licence", err)
+			}
+			known, err := s.keyKnown(ctx, key, cur.InstallID)
+			var busy *licenceBusyError
+			if errors.As(err, &busy) {
+				return nil, huma.Error400BadRequest(busy.Error())
+			}
+			if err == nil && !known {
+				return nil, huma.Error400BadRequest("That licence key wasn't recognised. Check it and try again.")
+			}
+		}
 		if _, err := s.DB.Exec(ctx, `UPDATE licence SET licence_key = $1, send_monitoring = $2, last_error = ''`, key, in.Body.SendMonitoring); err != nil {
 			return nil, internalError("save licence", err)
 		}
@@ -385,7 +499,9 @@ func registerLicence(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
-		if err := s.sendReport(ctx); err != nil {
+		if err := s.sendReport(ctx); errors.Is(err, errTooSoon) {
+			return nil, huma.Error429TooManyRequests("Support already has a report from the last few minutes. Try again in a few minutes.")
+		} else if err != nil {
 			return nil, huma.Error502BadGateway(err.Error())
 		}
 		l, err := s.getLicence(ctx)
@@ -396,4 +512,46 @@ func registerLicence(api huma.API, s *Server) {
 		out.Body.Licence = s.licenceBody(l)
 		return out, nil
 	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "support-send",
+		Method:      "POST",
+		Path:        "/api/support/send",
+		Summary:     "Send the support file to the vendor's support team",
+	}, func(ctx context.Context, in *SendSupportInput) (*SendSupportOutput, error) {
+		email, err := s.requireAuth(ctx, in.SessionToken)
+		if err != nil {
+			return nil, err
+		}
+		l, err := s.getLicence(ctx)
+		if err != nil {
+			return nil, internalError("read licence", err)
+		}
+		if !licenceValid(l.Key) {
+			return nil, huma.Error400BadRequest("Sending to support needs a licence. Enter your licence key in About first.")
+		}
+		if s.MonitorURL == "" || s.MonitorURL == "off" {
+			return nil, huma.Error400BadRequest("Sending to support is disabled on this installation.")
+		}
+		if err := s.postSupportFile(ctx, l, s.buildDiagnostics(ctx)); errors.Is(err, errFileTooSoon) {
+			return nil, huma.Error429TooManyRequests("You sent a support file a moment ago. Try again in a minute.")
+		} else if err != nil {
+			return nil, huma.Error502BadGateway(err.Error())
+		}
+		s.Audit.Record(audit.Entry{Actor: email, ActorKind: "admin", Action: "send-support-file", IP: in.ClientIP, Status: 200})
+		out := &SendSupportOutput{}
+		out.Body.Sent = true
+		return out, nil
+	})
+}
+
+type SendSupportInput struct {
+	SessionToken string `cookie:"itp_session"`
+	ClientIP     string `header:"X-Real-IP"`
+}
+
+type SendSupportOutput struct {
+	Body struct {
+		Sent bool `json:"sent"`
+	}
 }

@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -66,5 +68,102 @@ func TestPostReportsRejectedLicence(t *testing.T) {
 	err := (&Server{MonitorURL: srv.URL}).post(context.Background(), licenceRow{Key: "K"}, &Report{})
 	if err == nil || !strings.Contains(err.Error(), "rejected the licence") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestKeyKnown(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Header.Get("Authorization") {
+		case "Bearer GOOD":
+			w.WriteHeader(200)
+		case "Bearer BAD":
+			w.WriteHeader(401)
+		default:
+			w.WriteHeader(500)
+		}
+	}))
+	defer srv.Close()
+	s := &Server{MonitorURL: srv.URL}
+	ctx := context.Background()
+	if ok, err := s.keyKnown(ctx, "GOOD", "inst"); !ok || err != nil {
+		t.Fatalf("good key: %v %v", ok, err)
+	}
+	if ok, err := s.keyKnown(ctx, "BAD", "inst"); ok || err != nil {
+		t.Fatalf("bad key must be a clear no, got %v %v", ok, err)
+	}
+	if _, err := s.keyKnown(ctx, "OTHER", "inst"); err == nil {
+		t.Fatal("a server error must not be read as a no")
+	}
+	srv.Close()
+	if _, err := s.keyKnown(ctx, "GOOD", "inst"); err == nil {
+		t.Fatal("unreachable server must be an error, not a no")
+	}
+}
+
+func TestPostSupportFile(t *testing.T) {
+	var auth, id, ctype, body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth, id, ctype = r.Header.Get("Authorization"), r.Header.Get("X-Install-Id"), r.Header.Get("Content-Type")
+		b := new(strings.Builder)
+		_, _ = io.Copy(b, r.Body)
+		body = b.String()
+		if r.URL.Path != "/api/support-file" {
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	s := &Server{MonitorURL: srv.URL}
+	if err := s.postSupportFile(context.Background(), licenceRow{InstallID: "inst-1", Key: "KEY"}, "diagnostics text"); err != nil {
+		t.Fatal(err)
+	}
+	if auth != "Bearer KEY" || id != "inst-1" || body != "diagnostics text" || !strings.HasPrefix(ctype, "text/plain") {
+		t.Fatalf("auth=%q id=%q type=%q body=%q", auth, id, ctype, body)
+	}
+	rej := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) }))
+	defer rej.Close()
+	err := (&Server{MonitorURL: rej.URL}).postSupportFile(context.Background(), licenceRow{Key: "K"}, "x")
+	if err == nil || !strings.Contains(err.Error(), "rejected the licence") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestTooSoonIsNotAFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "120")
+		w.WriteHeader(429)
+	}))
+	defer srv.Close()
+	s := &Server{MonitorURL: srv.URL}
+	if err := s.post(context.Background(), licenceRow{Key: "K"}, &Report{}); !errors.Is(err, errTooSoon) {
+		t.Fatalf("report 429 must be errTooSoon, got %v", err)
+	}
+	if err := s.postSupportFile(context.Background(), licenceRow{Key: "K"}, "x"); !errors.Is(err, errFileTooSoon) {
+		t.Fatalf("file 429 must be errFileTooSoon, got %v", err)
+	}
+}
+
+func TestBusyLicenceIsExplainedNotRejected(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.EqualFold(r.Header.Get("X-Install-Id"), "mine") {
+			t.Errorf("the install id must be sent, got %q", r.Header.Get("X-Install-Id"))
+		}
+		w.Header().Set("Retry-After", "601")
+		w.WriteHeader(403)
+	}))
+	defer srv.Close()
+	s := &Server{MonitorURL: srv.URL}
+	_, err := s.keyKnown(context.Background(), "K", "mine")
+	var busy *licenceBusyError
+	if !errors.As(err, &busy) || busy.minutes() != 11 {
+		t.Fatalf("want a busy error of 11 minutes, got %v", err)
+	}
+	if !strings.Contains(busy.Error(), "reinstalled") || !strings.Contains(busy.Error(), "11 minutes") {
+		t.Fatalf("message: %q", busy.Error())
+	}
+	if err := s.post(context.Background(), licenceRow{Key: "K", InstallID: "mine"}, &Report{}); !errors.As(err, &busy) {
+		t.Fatalf("report 403 must be the busy error, got %v", err)
+	}
+	if err := s.postSupportFile(context.Background(), licenceRow{Key: "K", InstallID: "mine"}, "x"); !errors.As(err, &busy) {
+		t.Fatalf("file 403 must be the busy error, got %v", err)
 	}
 }
