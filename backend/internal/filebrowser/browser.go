@@ -39,10 +39,11 @@ type Browser struct {
 	self  string
 	group string
 	idx   *Index
+	now   func() time.Time
 }
 
 func New(c *webdavfs.Client, self, group string, idx *Index) *Browser {
-	return &Browser{c: c, self: self, group: group, idx: idx}
+	return &Browser{c: c, self: self, group: group, idx: idx, now: time.Now}
 }
 
 // ValidName says whether text can be a file or folder name.
