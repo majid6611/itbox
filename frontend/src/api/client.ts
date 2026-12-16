@@ -68,6 +68,22 @@ async function upload<T>(path: string, form: FormData): Promise<T> {
   return (await res.json()) as T
 }
 
+// Sends one file to the web file browser as the raw request body, so a big
+// file streams instead of being read into memory by the page or the server.
+async function putFile(dir: string, name: string, file: File): Promise<{ name: string }> {
+  const res = await fetch(`${BASE}/portal/files/upload?path=${encodeURIComponent(dir)}&name=${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    credentials: 'include',
+    body: file,
+  })
+  if (!res.ok) {
+    if (res.status === 401) void checkSession('/portal/files/upload')
+    const text = await res.text().catch(() => res.statusText)
+    throw new ApiError(res.status, text || res.statusText)
+  }
+  return (await res.json()) as { name: string }
+}
+
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
@@ -75,4 +91,5 @@ export const api = {
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {}),
   delete: <T>(path: string) => request<T>('DELETE', path),
   upload: <T>(path: string, form: FormData) => upload<T>(path, form),
+  putFile,
 }
