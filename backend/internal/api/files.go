@@ -129,13 +129,9 @@ type TrashItemOut struct {
 	From    string `json:"from"`
 }
 
-type fileSession struct {
-	SessionToken string `cookie:"itp_employee_session"`
-}
-
 type ListFilesInput struct {
-	fileSession
-	Path string `query:"path" doc:"folder to show; empty is the top (My files, the group folder, Shared)"`
+	SessionToken string `cookie:"itp_employee_session"`
+	Path         string `query:"path" doc:"folder to show; empty is the top (My files, the group folder, Shared)"`
 }
 type ListFilesOutput struct {
 	Body struct {
@@ -144,8 +140,8 @@ type ListFilesOutput struct {
 }
 
 type SearchFilesInput struct {
-	fileSession
-	Q string `query:"q"`
+	SessionToken string `cookie:"itp_employee_session"`
+	Q            string `query:"q"`
 }
 type SearchFilesOutput struct {
 	Body struct {
@@ -155,8 +151,8 @@ type SearchFilesOutput struct {
 }
 
 type DownloadFileInput struct {
-	fileSession
-	Path string `query:"path"`
+	SessionToken string `cookie:"itp_employee_session"`
+	Path         string `query:"path"`
 }
 
 type FolderBody struct {
@@ -164,8 +160,8 @@ type FolderBody struct {
 	Name string `json:"name"`
 }
 type FolderInput struct {
-	fileSession
-	Body FolderBody
+	SessionToken string `cookie:"itp_employee_session"`
+	Body         FolderBody
 }
 
 type RenameBody struct {
@@ -173,16 +169,16 @@ type RenameBody struct {
 	Name string `json:"name" doc:"the new name"`
 }
 type RenameInput struct {
-	fileSession
-	Body RenameBody
+	SessionToken string `cookie:"itp_employee_session"`
+	Body         RenameBody
 }
 
 type DeleteBody struct {
 	Path string `json:"path"`
 }
 type DeleteInput struct {
-	fileSession
-	Body DeleteBody
+	SessionToken string `cookie:"itp_employee_session"`
+	Body         DeleteBody
 }
 
 type FilesDoneOutput struct {
@@ -191,7 +187,9 @@ type FilesDoneOutput struct {
 	}
 }
 
-type TrashListInput struct{ fileSession }
+type TrashListInput struct {
+	SessionToken string `cookie:"itp_employee_session"`
+}
 type TrashListOutput struct {
 	Body struct {
 		Items []TrashItemOut `json:"items"`
@@ -202,8 +200,8 @@ type RestoreBody struct {
 	ID string `json:"id"`
 }
 type RestoreInput struct {
-	fileSession
-	Body RestoreBody
+	SessionToken string `cookie:"itp_employee_session"`
+	Body         RestoreBody
 }
 type RestoreOutput struct {
 	Body struct {
