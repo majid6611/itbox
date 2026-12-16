@@ -65,7 +65,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.New(st, pw),
+		Handler:           api.New(st, pw, os.Getenv("TEST_NO_RATE_LIMIT") == "1"),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,

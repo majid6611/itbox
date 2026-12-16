@@ -42,22 +42,30 @@ const (
 )
 
 type Server struct {
-	st       *store.Store
-	password string
-	secret   []byte
-	now      func() time.Time
+	st                 *store.Store
+	password           string
+	reportGap, fileGap time.Duration // minimum time between one install's reports / files
+	secret             []byte
+	now                func() time.Time
 
 	mu       sync.Mutex
 	failures []time.Time // recent failed logins, for a global brake
 }
 
-func New(st *store.Store, password string) http.Handler {
-	return newServer(st, password, time.Now).routes()
+// New builds the receiver's handler. noRateLimit turns off the per-install
+// minimum gaps; it exists only so the browser test can send reports in quick
+// succession and must never be set in production.
+func New(st *store.Store, password string, noRateLimit bool) http.Handler {
+	s := newServer(st, password, time.Now)
+	if noRateLimit {
+		s.reportGap, s.fileGap = 0, 0
+	}
+	return s.routes()
 }
 
 func newServer(st *store.Store, password string, now func() time.Time) *Server {
 	sum := sha256.Sum256([]byte("support-session:" + password))
-	return &Server{st: st, password: password, secret: sum[:], now: now}
+	return &Server{st: st, password: password, secret: sum[:], now: now, reportGap: minReportGap, fileGap: minFileGap}
 }
 
 func (s *Server) routes() http.Handler {
@@ -221,7 +229,7 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) {
 		InstallID: in.InstallID, Version: clip(in.PlatformVersion, 40),
 		Machine: rawOr(in.Machine, "{}"), Checks: rawOr(in.Checks, "[]"), Modules: rawOr(in.Modules, "[]"),
 		Logs: in.Logs,
-	}, s.now(), minReportGap, takeoverAfter)
+	}, s.now(), s.reportGap, takeoverAfter)
 	if inUse(w, err) || tooSoon(w, err) {
 		return
 	}
@@ -267,7 +275,7 @@ func (s *Server) supportFile(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusRequestEntityTooLarge, "file is empty or too large")
 		return
 	}
-	err = s.st.SaveFile(lid, installID, body, s.now(), minFileGap, takeoverAfter)
+	err = s.st.SaveFile(lid, installID, body, s.now(), s.fileGap, takeoverAfter)
 	if inUse(w, err) || tooSoon(w, err) {
 		return
 	}
