@@ -2,7 +2,10 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"mime"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -71,5 +74,23 @@ func TestFileInputsReadTheSessionCookieDirectly(t *testing.T) {
 		if !ok || len(f.Index) != 1 || f.Tag.Get("cookie") != "itp_employee_session" {
 			t.Errorf("%s: SessionToken must be a direct field tagged cookie:\"itp_employee_session\"", typ.Name())
 		}
+	}
+}
+
+func TestUploadTooBigIsAPlain413(t *testing.T) {
+	w := httptest.NewRecorder()
+	writeFileError(w, fmt.Errorf("put /alice/x: %w", &http.MaxBytesError{Limit: 4 << 30}))
+	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "too big") {
+		t.Errorf("got %d %s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	writeFileError(w, webdavfs.ErrNotAllowed)
+	if w.Code != http.StatusNotFound {
+		t.Errorf("a refused path is a 404, got %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	writeFileError(w, errors.New("dial tcp 172.18.0.5:6065: refused"))
+	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "172.18") {
+		t.Errorf("internal details must not leak: %d %s", w.Code, w.Body.String())
 	}
 }

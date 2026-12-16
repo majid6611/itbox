@@ -370,22 +370,24 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	saved, err := b.Upload(r.Context(), q.Get("path"), q.Get("name"), http.MaxBytesReader(w, r.Body, maxUploadBytes))
 	if err != nil {
-		writeFileError(w, fileError(err))
+		writeFileError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"name": saved})
 }
 
+// writeFileError answers a plain-route request (the upload) in the same JSON
+// shape the other endpoints use. It takes the raw error: "too big" has to be
+// recognised before fileError turns it into a generic 500.
 func writeFileError(w http.ResponseWriter, err error) {
 	status, text := http.StatusInternalServerError, errTextSomethingW
-	var se huma.StatusError
-	if errors.As(err, &se) {
-		status, text = se.GetStatus(), se.Error()
-	}
 	var tooBig *http.MaxBytesError
+	var se huma.StatusError
 	if errors.As(err, &tooBig) {
 		status, text = http.StatusRequestEntityTooLarge, "That file is too big to upload here."
+	} else if errors.As(fileError(err), &se) {
+		status, text = se.GetStatus(), se.Error()
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
