@@ -10,6 +10,9 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	// Built-in timezone data: the runtime image has none, and repeating events
+	// need real zones to keep their clock time across daylight saving.
+	_ "time/tzdata"
 
 	"it-platform/backend/internal/api"
 	"it-platform/backend/internal/audit"
