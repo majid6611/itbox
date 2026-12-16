@@ -23,6 +23,7 @@ import (
 )
 
 type Server struct {
+	reportKick   chan struct{} // wakes the support reporter after a health change
 	portalHealth singleflight.Group
 	recoveryMu   sync.Mutex // exclude module recovery during full database replacement
 	// One backup or restore owns the destination until it finishes.
@@ -133,6 +134,7 @@ func NewRouter(s *Server) http.Handler {
 // requests. Constructing a router alone must not run jobs or change data.
 func (s *Server) StartBackground(ctx context.Context) {
 	s.workers = ctx
+	s.reportKick = make(chan struct{}, 1) // before the watcher and the reporter start
 	s.startBackupScheduler(ctx)
 	s.Audit.StartPruning(ctx)
 	s.SystemLog.StartPruning(ctx)
