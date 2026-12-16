@@ -210,7 +210,7 @@ async function alertsCard() {
   try {
     const st = await api('/alerts')
     if (!st.configured) {
-      box.replaceChildren(h('h3', {}, 'Alerts'), h('p', { class: 'dim small' }, 'Not set up. Set ALERT_WEBHOOK_URL (a Slack or Discord webhook) on the server to be told when a client turns bad or offline, and when it recovers.'))
+      box.replaceChildren(h('h3', {}, 'Alerts'), h('p', { class: 'dim small' }, 'Not set up. Set ALERT_WEBHOOK_URL (a Slack, Discord or Telegram bot link) on the server to be told when a client turns bad or offline, and when it recovers.'))
       return
     }
     const msg = h('span', { class: 'small', role: 'status' })

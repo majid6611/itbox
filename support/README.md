@@ -11,7 +11,10 @@ The vendor-side service that licensed ITBox installs report to
 ## Alerts
 
 Set `ALERT_WEBHOOK_URL` in the receiver's environment to a Slack or Discord
-webhook. It then gets one message when a client turns **bad** or **offline**
+webhook, or to a Telegram bot link:
+`https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` (create the
+bot with @BotFather, send it a message, then read the chat id from
+`/bot<TOKEN>/getUpdates`). It then gets one message when a client turns **bad** or **offline**
 and one when it is healthy again. Nothing repeats while a client stays down,
 warnings do not alert, and switching alerts on does not announce clients that
 are already down. A message that cannot be delivered is retried the next
