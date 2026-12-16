@@ -139,10 +139,33 @@ func TestStatefulUpdates(t *testing.T) {
 				}
 				time.Sleep(200 * time.Millisecond)
 			}
+			// Docker publishes the port before the service listens on it, so a
+			// first request can be reset. Wait until the address answers at all
+			// (any HTTP status) before the first real request to it, so a write
+			// is never sent twice.
+			answered := map[string]bool{}
+			waitAnswers := func(addr string) {
+				t.Helper()
+				if answered[addr] {
+					return
+				}
+				for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+					resp, err := (&http.Client{Timeout: 2 * time.Second}).Get("http://" + addr + "/")
+					if err == nil {
+						resp.Body.Close()
+						answered[addr] = true
+						return
+					}
+					if time.Now().After(deadline) {
+						t.Fatalf("%s never answered: %v", addr, err)
+					}
+				}
+			}
 			request := func(method, path, body string) string {
 				t.Helper()
 				addr, err := exec.CommandContext(ctx, "docker", "port", m.ContainerName(id, service), port+"/tcp").Output()
 				must(err)
+				waitAnswers(strings.TrimSpace(string(addr)))
 				req, err := http.NewRequestWithContext(ctx, method, "http://"+strings.TrimSpace(string(addr))+path, strings.NewReader(body))
 				must(err)
 				if kind != "fileshare-webdav" {
