@@ -466,3 +466,39 @@ func (c *Client) TarVolumeToFile(ctx context.Context, volume, path string) error
 	// A collision must fail the update without replacing a completed copy.
 	return os.Link(f.Name(), path)
 }
+
+// SupportAccessSpec describes the helper container that holds one support
+// session's tunnel open (see support-access/).
+type SupportAccessSpec struct {
+	Name, Image string
+	Env         map[string]string
+}
+
+// StartSupportAccess runs the support helper detached. It is never restarted
+// by Docker (restart policy "no"), so a reboot or a Docker restart ends the
+// session instead of silently reopening it. It gets the Docker socket so
+// support can read logs and inspect services, which is exactly what the
+// client's admin is allowing.
+func (c *Client) StartSupportAccess(ctx context.Context, sp SupportAccessSpec) error {
+	args := []string{"run", "-d", "--name", sp.Name, "--restart", "no", "--memory", "128m",
+		"-v", "/var/run/docker.sock:/var/run/docker.sock"}
+	for k, v := range sp.Env {
+		args = append(args, "-e", k+"="+v)
+	}
+	args = append(args, sp.Image)
+	return c.run(ctx, "", args...)
+}
+
+// RemoveContainer force-removes a container; one that does not exist is fine.
+func (c *Client) RemoveContainer(ctx context.Context, name string) error {
+	if err := c.run(ctx, "", "rm", "-f", name); err != nil && !strings.Contains(err.Error(), "No such container") {
+		return err
+	}
+	return nil
+}
+
+// ContainerRunning reports whether the named container is up.
+func (c *Client) ContainerRunning(ctx context.Context, name string) bool {
+	out, err := c.output(ctx, "inspect", "-f", "{{.State.Running}}", name)
+	return err == nil && strings.TrimSpace(out) == "true"
+}

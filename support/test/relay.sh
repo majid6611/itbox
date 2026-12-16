@@ -11,7 +11,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 cleanup() {
   docker rm -fv "$id-boxtunnel" "$id-box" "$id-nginx" "$id-recv" "$id-relay" >/dev/null 2>&1 || true
   for n in lan core support; do docker network rm "$id-$n" >/dev/null 2>&1 || true; done
-  docker image rm "$id-recv" "$id-relayimg" >/dev/null 2>&1 || true
+  docker image rm "$id-recv" "$id-relayimg" "$id-helper" >/dev/null 2>&1 || true
   rm -rf "$tmp"
 }
 tmp=$(mktemp -d); trap cleanup EXIT
@@ -63,16 +63,18 @@ code=$(field code); user=$(field user); secret=$(field secret); port=$(field por
 pub=$(echo "$opened" | sed 's/.*"public_key":"\([^"]*\)".*/\1/')
 [[ -n "$code" && -n "$port" ]] || fail "open failed: $opened"
 
-docker run -d --name "$id-box" --network "$id-lan" alpine sleep 1d >/dev/null
-docker exec "$id-box" sh -c "apk add -q openssh >/dev/null; ssh-keygen -A >/dev/null; adduser -D sup; sed -i 's/^sup:!/sup:*/' /etc/shadow; mkdir -p /home/sup/.ssh; echo '$pub' >/home/sup/.ssh/authorized_keys; chown -R sup /home/sup/.ssh; chmod 700 /home/sup/.ssh; chmod 600 /home/sup/.ssh/authorized_keys; /usr/sbin/sshd"
-docker run -d --name "$id-boxtunnel" --network "container:$id-box" jpillora/chisel:1.12.0 client \
-  --auth "$user:$secret" --keepalive 5s "http://nginx:80/tunnel/$port" "R:0.0.0.0:$port:127.0.0.1:22" >/dev/null
+# The helper the platform starts (support-access/), exactly as the platform would.
+docker build -q -t "$id-helper" ../support-access >/dev/null
+exp=$(( $(date +%s) + 7200 ))
+docker run -d --name "$id-box" --network "$id-lan" \
+  -e TUNNEL_URL="http://nginx:80/tunnel/$port" -e TUNNEL_AUTH="$user:$secret" -e TUNNEL_PORT="$port" \
+  -e PUBLIC_KEY="$pub" -e EXPIRES_AT="$exp" "$id-helper" >/dev/null
 
 # --- support: claim the code, then ssh through the relay ---
 conn=$(curl_in "$id-core" -H "$H" -H "Cookie: $cookie" -d "{\"code\":\"$code\"}" http://recv:8095/admin/api/access/claim)
 echo "$conn" | grep -q 'PRIVATE KEY' || fail "claim: $conn"
 echo "$conn" | sed 's/.*"private_key":"\([^"]*\)".*/\1/' | sed 's/\\n/\n/g' >"$tmp/key"; chmod 644 "$tmp/key"
-sshbox() { docker run --rm --network "$id-support" -v "$tmp/key:/k:ro" alpine sh -c "apk add -q openssh-client >/dev/null; cp /k /tmp/k; chmod 600 /tmp/k; ssh -i /tmp/k -p $port -o StrictHostKeyChecking=no -o ConnectTimeout=6 -o LogLevel=ERROR sup@relay 'echo hello from \$(hostname)'" 2>&1; }
+sshbox() { docker run --rm --network "$id-support" -v "$tmp/key:/k:ro" alpine sh -c "apk add -q openssh-client >/dev/null; cp /k /tmp/k; chmod 600 /tmp/k; ssh -i /tmp/k -p $port -o StrictHostKeyChecking=no -o ConnectTimeout=6 -o LogLevel=ERROR root@relay 'echo hello from \$(hostname)'" 2>&1; }
 ok=
 for i in $(seq 20); do out=$(sshbox || true); [[ "$out" == hello* ]] && { ok=1; break; }; sleep 1; done
 [[ -n "$ok" ]] || fail "support could not reach the box through the relay: $out"
@@ -91,4 +93,13 @@ gone=
 for i in $(seq 20); do out=$(sshbox || true); [[ "$out" == hello* ]] || { gone=1; break; }; sleep 1; done
 [[ -n "$gone" ]] || fail "the tunnel stayed up after the session ended"
 echo "ok: tunnel closed after the session ended"
+
+# --- the helper ends itself at the session's expiry, with no help from anyone ---
+docker rm -f "$id-box" >/dev/null
+docker run -d --name "$id-box" --network "$id-lan" \
+  -e TUNNEL_URL="http://nginx:80/tunnel/$port" -e TUNNEL_AUTH="x:y" -e TUNNEL_PORT="$port" \
+  -e PUBLIC_KEY="$pub" -e EXPIRES_AT="$(( $(date +%s) + 6 ))" "$id-helper" >/dev/null
+for i in $(seq 20); do [[ "$(docker inspect -f '{{.State.Running}}' "$id-box")" == false ]] && break; sleep 1; done
+[[ "$(docker inspect -f '{{.State.Running}}' "$id-box")" == false ]] || fail "the helper kept running past its expiry"
+echo "ok: helper stopped itself at expiry"
 echo "PASS: support access through the relay"

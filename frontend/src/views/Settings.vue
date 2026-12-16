@@ -8,6 +8,7 @@ import SettingsConnection from '../components/SettingsConnection.vue'
 import SettingsAlerts from '../components/SettingsAlerts.vue'
 import SettingsAccount from '../components/SettingsAccount.vue'
 import SettingsSupport from '../components/SettingsSupport.vue'
+import SettingsSupportAccess from '../components/SettingsSupportAccess.vue'
 
 const settings = useSettingsStore()
 const domain = ref('')
@@ -119,6 +120,7 @@ async function save() {
         <SettingsAlerts />
         <SettingsAccount />
         <SettingsSupport />
+        <SettingsSupportAccess />
       </div>
 
       <p v-if="settings.platformVersion" class="version-line">IT Platform v{{ settings.platformVersion }}</p>

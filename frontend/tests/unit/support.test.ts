@@ -29,3 +29,53 @@ it('shows the server reason and lets the admin retry', async () => {
   expect(w.get('[role="alert"]').text()).toContain('needs a licence')
   expect(w.get('button').attributes('disabled')).toBeUndefined()
 })
+
+import { afterEach as after2 } from 'vitest'
+import SettingsSupportAccess from '../../src/components/SettingsSupportAccess.vue'
+
+after2(() => vi.useRealTimers())
+
+const off = { available: true, active: false, expires_at: '', code: '', claimed: false }
+const on = { available: true, active: true, expires_at: '2026-12-16T14:00:00Z', code: 'ABC-DEFG', claimed: false }
+
+it('support access: allows, shows the code, stops', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(off)
+  const post = vi.spyOn(api, 'post').mockResolvedValue(on)
+  const del = vi.spyOn(api, 'delete').mockResolvedValue(off)
+  const w = mount(SettingsSupportAccess)
+  await flushPromises()
+  await w.get('button').trigger('click')
+  await flushPromises()
+  expect(post).toHaveBeenCalledWith('/support/access')
+  expect(w.get('[data-testid="access-code"]').text()).toBe('ABC-DEFG')
+  expect(w.text()).toContain('Support access is on')
+  await w.get('button').trigger('click')
+  await flushPromises()
+  expect(del).toHaveBeenCalledWith('/support/access')
+  expect(w.text()).toContain('Allow support access')
+})
+
+it('support access: once support used the code it is no longer shown', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ ...on, code: '', claimed: true })
+  const w = mount(SettingsSupportAccess)
+  await flushPromises()
+  expect(w.find('[data-testid="access-code"]').exists()).toBe(false)
+  expect(w.text()).toContain('Support has used the code')
+})
+
+it('support access: needs a licence, and shows the server reason on failure', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ ...off, available: false })
+  let w = mount(SettingsSupportAccess)
+  await flushPromises()
+  expect(w.text()).toContain('needs a licence key')
+  expect(w.find('button').exists()).toBe(false)
+
+  vi.spyOn(api, 'get').mockResolvedValue(off)
+  vi.spyOn(api, 'post').mockRejectedValue(new ApiError(502, JSON.stringify({ detail: 'You opened support access a moment ago. Try again in 30 seconds.' })))
+  w = mount(SettingsSupportAccess)
+  await flushPromises()
+  await w.get('button').trigger('click')
+  await flushPromises()
+  expect(w.get('[role="alert"]').text()).toContain('30 seconds')
+  expect(w.get('button').attributes('disabled')).toBeUndefined()
+})

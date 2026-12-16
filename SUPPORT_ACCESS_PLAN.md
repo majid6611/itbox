@@ -44,7 +44,7 @@ Default: a shell inside a helper container with `docker` access to read logs, in
 - [x] Pick the tunnel tool and prove it with throwaway containers: outbound-only box, reconnect after a network drop. **Done: chisel.** See "Step 1 findings" below.
 - [x] Receiver: session table, code, expiry, open/close calls signed by the licence key, rate limits, relay list. Built and tested (see support/README.md). The private key is made by the receiver per session and wiped at the end; OpenSSH accepts it.
 - [x] Relay built and tested end to end (`support/test/relay.sh`, also in CI). One chisel process per session, so the relay can hard-stop it; routes through the receiver's own hostname at `/tunnel/<port>`, no new DNS or certificate. **Not yet deployed** to the shared box (needs an nginx change there).
-- [ ] Platform: toggle, countdown, tunnel task, audit entries, off after restart.
+- [x] Platform: Settings → Support → "Let support connect" (allow, code, until-time, stop), helper container `support-access/` (sshd + chisel client, stops itself at expiry, never restarted by Docker), audit entries, a 20-second watcher that ends the helper when the vendor says the session is over. Nothing is kept in the database, so a restart cannot reopen access. The helper image is published with the other core images (`majid6611/itbox-support-access`). The helper gets the Docker socket, which is what lets support read logs and manage services; the client is told so on the page.
 - [ ] Support dashboard: code entry, connect command, session history.
 - [ ] Real-client test: box behind a normal home router with no port opened, and one behind a network that blocks outbound 22.
 - [ ] Threat checks from section 5 as automated tests where possible.

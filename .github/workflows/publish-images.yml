@@ -54,6 +54,15 @@ jobs:
             majid6611/itbox-frontend:${{ steps.version.outputs.version }}
             majid6611/itbox-frontend:latest
 
+      - name: Build and push the support access helper
+        uses: docker/build-push-action@v6
+        with:
+          context: ./support-access
+          push: true
+          tags: |
+            majid6611/itbox-support-access:${{ steps.version.outputs.version }}
+            majid6611/itbox-support-access:latest
+
   # The modules that ship their own code, published at the version in their
   # manifest.yaml (that is the tag their compose file asks for). Customers then
   # pull a ready image instead of compiling on their server; a module whose
