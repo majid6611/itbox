@@ -1,0 +1,59 @@
+package api
+
+import (
+	"errors"
+	"mime"
+	"strings"
+	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"it-platform/backend/internal/filebrowser"
+	"it-platform/backend/internal/webdavfs"
+)
+
+func TestFileErrorMapping(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want int
+	}{
+		{webdavfs.ErrNotAllowed, 404},
+		{webdavfs.ErrMissing, 404},
+		{webdavfs.ErrExists, 409},
+		{filebrowser.ErrBadName, 400},
+		{errFileShareDown, 503},
+	} {
+		got := fileError(c.err)
+		se, ok := got.(huma.StatusError)
+		if !ok || se.GetStatus() != c.want {
+			t.Errorf("%v → %v, want status %d", c.err, got, c.want)
+		}
+	}
+	if se := fileError(webdavfs.ErrNotAllowed).(huma.StatusError); strings.Contains(se.Error(), "bob") {
+		t.Error("a refused path must not say what exists")
+	}
+	if se := fileError(errors.New("dial tcp 172.18.0.5:6065: connection refused")).(huma.StatusError); se.GetStatus() != 500 || strings.Contains(se.Error(), "172.18") {
+		t.Errorf("internal errors must be a plain 500 without details: %v", se)
+	}
+	if got := fileError(webdavfs.ErrExists).Error(); got != "A file with that name is already here." {
+		t.Errorf("clash text = %q", got)
+	}
+}
+
+func TestContentDispositionEscapesNames(t *testing.T) {
+	for _, name := range []string{`plain.txt`, `has "quotes".txt`, "line\r\nbreak.txt", `café ünï.pdf`, `semi;colon,comma.txt`, `100%.txt`, "R&D #1.txt"} {
+		h := contentDisposition(name)
+		if strings.ContainsAny(h, "\r\n") {
+			t.Errorf("%q: header has a line break: %q", name, h)
+		}
+		typ, params, err := mime.ParseMediaType(h)
+		if err != nil || typ != "attachment" {
+			t.Errorf("%q: %q does not parse as an attachment: %v", name, h, err)
+			continue
+		}
+		want := strings.NewReplacer("\r", "_", "\n", "_").Replace(name)
+		if params["filename"] != want {
+			t.Errorf("%q: filename comes back as %q", name, params["filename"])
+		}
+	}
+}
