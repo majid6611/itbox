@@ -47,12 +47,14 @@ type Server struct {
 	password           string
 	reportGap, fileGap time.Duration // minimum time between one install's reports / files
 	alertHook          string
+	relayToken         string                                       // lets the relay read the live tunnel logins; empty turns that route off
 	send               func(ctx context.Context, text string) error // delivers an alert; swapped in tests
 	secret             []byte
 	now                func() time.Time
 
 	mu       sync.Mutex
 	failures []time.Time // recent failed logins, for a global brake
+	badCodes []time.Time // recent wrong support-access codes, same idea
 }
 
 // Options are the receiver's switches.
@@ -64,6 +66,9 @@ type Options struct {
 	// AlertWebhook is a Slack- or Discord-style webhook that is told when an
 	// install turns bad or offline, and when it recovers. Empty means no alerts.
 	AlertWebhook string
+	// RelayToken is the secret the support relay presents to fetch the live
+	// tunnel logins. Empty switches the relay route off.
+	RelayToken string
 }
 
 // New builds the receiver's handler and, when a webhook is set, starts the
@@ -74,6 +79,7 @@ func New(st *store.Store, password string, opts Options) http.Handler {
 		s.reportGap, s.fileGap = 0, 0
 	}
 	s.alertHook = opts.AlertWebhook
+	s.relayToken = opts.RelayToken
 	s.startAlerts()
 	return s.routes()
 }
@@ -90,6 +96,11 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/report", s.report)
 	mux.HandleFunc("POST /api/support-file", s.supportFile)
 	// support team
+	mux.HandleFunc("POST /api/access/open", s.accessOpen)
+	mux.HandleFunc("GET /api/access", s.accessState)
+	mux.HandleFunc("POST /api/access/close", s.accessClose)
+	mux.HandleFunc("GET /relay/api/tunnels", s.relayTunnels)
+
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("POST /admin/api/login", s.login)
 	mux.HandleFunc("POST /admin/api/logout", s.logout)
@@ -101,6 +112,10 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /admin/api/licences", s.admin(s.listLicences))
 	mux.HandleFunc("POST /admin/api/licences", s.admin(s.createLicence))
 	mux.HandleFunc("POST /admin/api/licences/{id}/revoke", s.admin(s.revokeLicence))
+	mux.HandleFunc("GET /admin/api/access", s.admin(s.accessList))
+	mux.HandleFunc("POST /admin/api/access/claim", s.admin(s.accessClaim))
+	mux.HandleFunc("GET /admin/api/access/{id}", s.admin(s.accessConnection))
+	mux.HandleFunc("POST /admin/api/access/{id}/close", s.admin(s.accessCloseByID))
 	mux.HandleFunc("GET /admin/api/alerts", s.admin(s.alertsStatus))
 	mux.HandleFunc("POST /admin/api/alerts/test", s.admin(s.alertsTest))
 	return secure(mux)

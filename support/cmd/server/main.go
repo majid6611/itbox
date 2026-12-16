@@ -65,7 +65,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           api.New(st, pw, api.Options{NoRateLimit: os.Getenv("TEST_NO_RATE_LIMIT") == "1", AlertWebhook: os.Getenv("ALERT_WEBHOOK_URL")}),
+		Handler:           api.New(st, pw, api.Options{NoRateLimit: os.Getenv("TEST_NO_RATE_LIMIT") == "1", AlertWebhook: os.Getenv("ALERT_WEBHOOK_URL"), RelayToken: os.Getenv("RELAY_TOKEN")}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,

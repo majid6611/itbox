@@ -42,7 +42,7 @@ Default: a shell inside a helper container with `docker` access to read logs, in
 ## 6. Steps
 
 - [x] Pick the tunnel tool and prove it with throwaway containers: outbound-only box, reconnect after a network drop. **Done: chisel.** See "Step 1 findings" below.
-- [ ] Receiver: session table, code, expiry, signed open/close notices, rate limits like the report endpoints.
+- [x] Receiver: session table, code, expiry, open/close calls signed by the licence key, rate limits, relay list. Built and tested (see support/README.md). The private key is made by the receiver per session and wiped at the end; OpenSSH accepts it.
 - [ ] Relay service and nginx hostname on the shared box; limit memory like the receiver (96 MB).
 - [ ] Platform: toggle, countdown, tunnel task, audit entries, off after restart.
 - [ ] Support dashboard: code entry, connect command, session history.

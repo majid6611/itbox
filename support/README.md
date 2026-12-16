@@ -52,3 +52,21 @@ Stop the receiver, put the backup in place as the database, start it:
 Licence keys are stored only as hashes, so restored licences keep working with
 the keys customers already have. Reports sent while the receiver was down are
 re-sent by the platforms on their next cycle.
+
+## Support access (sessions)
+
+A client's admin can let support into their box for a while (design:
+`SUPPORT_ACCESS_PLAN.md`). The receiver keeps the sessions:
+
+- The box (licence key + `X-Install-Id`, and it must be the licence's live
+  install) calls `POST /api/access/open` and gets a one-time **code**, a tunnel
+  login and port for the relay, and a per-session public key. It polls
+  `GET /api/access` and closes with `POST /api/access/close`.
+- Support enters the code (`POST /admin/api/access/claim`) and gets the
+  session's private key and port. A code works once and only for 15 minutes.
+  Five wrong codes in a minute pause claiming.
+- A session lasts 2 hours, one per licence (opening again replaces it), at most
+  one per minute and 10 a day. Revoking the licence ends it. When a session
+  ends its secrets are wiped; the row stays as the record of who was let in.
+- The relay fetches the live tunnel logins from `GET /relay/api/tunnels` with
+  `Authorization: Bearer $RELAY_TOKEN`. With `RELAY_TOKEN` unset the route is off.

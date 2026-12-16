@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS files (
 	install_id TEXT NOT NULL REFERENCES installs(install_id) ON DELETE CASCADE,
 	at TEXT NOT NULL,
 	body BLOB NOT NULL
-);`)
+);` + accessSchema)
 	if err != nil {
 		return nil, fmt.Errorf("create schema: %w", err)
 	}
@@ -256,7 +256,10 @@ func (s *Store) RevokeLicence(id int64, now time.Time) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	// A revoked licence cannot keep a support door open.
+	_, err = s.db.Exec(`UPDATE access_sessions SET closed_at = ?, closed_by = 'revoked', tunnel_secret = '', private_key = ''
+		WHERE licence_id = ? AND closed_at IS NULL`, now.UTC().Format(TimeFmt), id)
+	return err
 }
 
 // CheckKey returns the licence id for a key that exists and is not revoked.
