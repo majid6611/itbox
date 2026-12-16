@@ -41,6 +41,7 @@ func (s *Server) watchOnce(ctx context.Context, last map[string]string) {
 	}
 	if msgs := logChanges(checks, last); len(msgs) > 0 {
 		s.sendAlert(ctx, msgs...)
+		s.kickReport() // support sees a problem or a recovery within a minute, not at the next 5-minute report
 	}
 }
 

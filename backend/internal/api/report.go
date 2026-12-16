@@ -252,8 +252,34 @@ func busyFrom(resp *http.Response) *licenceBusyError {
 
 // errTooSoon: the vendor accepts a report from an install only every few
 // minutes and asked us to wait. It is not a failure, so it is never shown as
-// an error and the log cursor stays where it was.
+// an error and the log cursor stays where it was. The concrete error is a
+// *tooSoonError, which also says how long the vendor asked us to wait.
 var errTooSoon = errors.New("support already has a recent report")
+
+type tooSoonError struct{ wait time.Duration }
+
+func (e *tooSoonError) Error() string        { return errTooSoon.Error() }
+func (e *tooSoonError) Is(target error) bool { return target == errTooSoon }
+
+// nextReportWait is how long the reporter sleeps after a send: the normal
+// interval, or — when the vendor said "too soon" — just until it will accept
+// us again, so a report held back by the minimum gap still goes out promptly.
+func nextReportWait(err error) time.Duration {
+	var ts *tooSoonError
+	if !errors.As(err, &ts) {
+		return reportEvery
+	}
+	return min(max(ts.wait+2*time.Second, 5*time.Second), reportEvery)
+}
+
+// kickReport asks the reporter to send now (a health change just happened).
+// It never blocks, and kicks that pile up while one is pending collapse to one.
+func (s *Server) kickReport() {
+	select {
+	case s.reportKick <- struct{}{}:
+	default: // one is already waiting, or the reporter is not running
+	}
+}
 
 // errFileTooSoon is the same for the support file, which is limited to one a minute.
 var errFileTooSoon = errors.New("a support file was sent a moment ago")
@@ -275,7 +301,8 @@ func (s *Server) post(ctx context.Context, l licenceRow, r *Report) error {
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests:
-		return errTooSoon
+		secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return &tooSoonError{wait: time.Duration(secs) * time.Second}
 	case resp.StatusCode == http.StatusForbidden:
 		return busyFrom(resp)
 	case resp.StatusCode == http.StatusUnauthorized:
@@ -361,13 +388,15 @@ func (s *Server) startReporter(ctx context.Context) {
 		}
 		cpuPct()
 		for {
-			if l, err := s.getLicence(ctx); err == nil && s.monitorEnabled(l) {
-				_ = s.sendReport(ctx) // the outcome is stored in last_error
+			var err error
+			if l, e := s.getLicence(ctx); e == nil && s.monitorEnabled(l) {
+				err = s.sendReport(ctx) // the outcome is stored in last_error
 			}
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(reportEvery):
+			case <-time.After(nextReportWait(err)):
+			case <-s.reportKick: // health changed: tell support now, not in a few minutes
 			}
 		}
 	}()

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestScrubHidesEmails(t *testing.T) {
@@ -165,5 +166,47 @@ func TestBusyLicenceIsExplainedNotRejected(t *testing.T) {
 	}
 	if err := s.postSupportFile(context.Background(), licenceRow{Key: "K", InstallID: "mine"}, "x"); !errors.As(err, &busy) {
 		t.Fatalf("file 403 must be the busy error, got %v", err)
+	}
+}
+
+func TestNextReportWait(t *testing.T) {
+	cases := []struct {
+		err  error
+		want time.Duration
+	}{
+		{nil, reportEvery},
+		{errors.New("network down"), reportEvery},
+		{&tooSoonError{wait: 90 * time.Second}, 92 * time.Second},
+		{&tooSoonError{wait: time.Hour}, reportEvery}, // never longer than the normal interval
+		{&tooSoonError{wait: 0}, 5 * time.Second},     // never a hot loop
+	}
+	for _, c := range cases {
+		if got := nextReportWait(c.err); got != c.want {
+			t.Errorf("%v: got %v want %v", c.err, got, c.want)
+		}
+	}
+}
+
+func TestTooSoonCarriesTheWait(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "120")
+		w.WriteHeader(429)
+	}))
+	defer srv.Close()
+	err := (&Server{MonitorURL: srv.URL}).post(context.Background(), licenceRow{Key: "K"}, &Report{})
+	var ts *tooSoonError
+	if !errors.Is(err, errTooSoon) || !errors.As(err, &ts) || ts.wait != 120*time.Second {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestKickReportNeverBlocks(t *testing.T) {
+	(&Server{}).kickReport() // reporter not running: no channel, must not hang
+	s := &Server{reportKick: make(chan struct{}, 1)}
+	s.kickReport()
+	s.kickReport() // a second kick while one is pending collapses into it
+	s.kickReport()
+	if len(s.reportKick) != 1 {
+		t.Fatalf("pending kicks: %d", len(s.reportKick))
 	}
 }
