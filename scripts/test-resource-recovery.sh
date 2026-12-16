@@ -18,7 +18,7 @@ RUN mkdir modules
 BUILD
 )
 docker run --rm --network none --memory 64m --memory-swap 64m \
-  --tmpfs /small:size=1m -e TEST_SMALL_DISK=/small "$image" \
+  --tmpfs /small:size=1m -e TEST_SMALL_DISK=/small -e GOMEMLIMIT=40MiB "$image" \
   sh -ec 'check -test.v -test.run "TestDiskFullDuringRender|TestRenderComposePair|TestLargeListing"
           check-proxy -test.v -test.run TestDiskFullDuringRouteWrite'
 
