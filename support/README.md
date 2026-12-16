@@ -110,7 +110,9 @@ nginx forwards boxes' WebSocket connections on the receiver's hostname
 ```
 
 Support reaches a box through the host's loopback, so tunnel ports are not
-exposed: `ssh -J <you>@<relay host> -i session.key -p <port> sup@127.0.0.1`.
+exposed: `ssh -J <you>@<relay host> -i session.key -p <port> -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR sup@127.0.0.1`
+(each session's helper has a new host key and tunnel ports are reused, so the loopback hop
+isn't pinned; the jump host still is).
 `test/relay.sh` runs the whole path with throwaway containers.
 
 Set `SUPPORT_SSH_JUMP` (for example `ubuntu@<relay host>`) on the receiver so the

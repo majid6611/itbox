@@ -253,7 +253,7 @@ function sessionState(x) {
 function connectionCard(c) {
   const keyFile = 'itbox-' + c.session_id + '.key'
   const jump = c.ssh_jump || '<you@relay-host>'
-  const cmd = 'chmod 600 ' + keyFile + '\nssh -J ' + jump + ' -i ' + keyFile + ' -p ' + c.port + ' root@127.0.0.1'
+  const cmd = 'chmod 600 ' + keyFile + '\nssh -J ' + jump + ' -i ' + keyFile + ' -p ' + c.port + ' -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR root@127.0.0.1'
   const dl = h('button', { class: 'primary', onclick: () => {
     const a = h('a', { href: URL.createObjectURL(new Blob([c.private_key], { type: 'text/plain' })), download: keyFile })
     document.body.append(a); a.click(); a.remove()
