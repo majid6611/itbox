@@ -34,8 +34,13 @@ jobs:
           cache-dependency-path: backend/go.sum
       - run: go vet ./...
         working-directory: backend
-      - run: go test -race -cover -v -count=1 ./...
+      - run: |
+          set -o pipefail
+          go test -race -cover -v -count=1 ./... 2>&1 | tee "$RUNNER_TEMP/backend-test.log"
         working-directory: backend
+      # Put the failing tests on the run's summary page (readable without a login).
+      - if: failure()
+        run: python3 scripts/ci-annotate.py "Backend test failures" "$RUNNER_TEMP/backend-test.log" go
 
       - run: scripts/test-ldap.sh
       - run: scripts/test-resource-recovery.sh
@@ -114,7 +119,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: scripts/test-browser-live.sh
+      - run: |
+          set -o pipefail
+          scripts/test-browser-live.sh 2>&1 | tee "$RUNNER_TEMP/live-browser.log"
+      - if: failure()
+        run: python3 scripts/ci-annotate.py "Live browser failure" "$RUNNER_TEMP/live-browser.log"
 
   frontend:
     runs-on: ubuntu-latest
