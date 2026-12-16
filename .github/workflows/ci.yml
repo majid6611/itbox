@@ -43,7 +43,11 @@ jobs:
         run: python3 scripts/ci-annotate.py "Backend test failures" "$RUNNER_TEMP/backend-test.log" go
 
       - run: scripts/test-ldap.sh
-      - run: scripts/test-resource-recovery.sh
+      - run: |
+          set -o pipefail
+          scripts/test-resource-recovery.sh 2>&1 | tee "$RUNNER_TEMP/recovery.log"
+      - if: failure()
+        run: python3 scripts/ci-annotate.py "Resource recovery failure" "$RUNNER_TEMP/recovery.log"
 
   # Let's Encrypt code against Pebble, a local server that behaves like it.
   acme:
