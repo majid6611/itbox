@@ -55,6 +55,7 @@ async function workspace(page: Page) {
       case '/users': return reply({ available: true, users: [] })
       case '/health/report': return reply({ checks: [{ name: 'Disk', status: 'ok', detail: 'OK' }] })
       case '/health/history': return reply({ samples: [] })
+      case '/support/access': return reply({ available: true, active: false, expires_at: '', code: '', claimed: false })
       default: errors.push('Unexpected API call ' + path); return route.abort()
     }
   })

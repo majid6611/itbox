@@ -366,7 +366,16 @@ What the platform does on its own, and what it tells people:
   others) the Dashboard shows a red "Admin password" check.
 - **Support file:** `GET /api/diagnostics` (admin) downloads one text file —
   versions, health, recent problems, log tails — with passwords/keys and email
-  addresses masked. Look through it before sending it on.
+  addresses masked. Look through it before sending it on. **Send to support**
+  uploads the same file to the vendor.
+- **Support access:** Settings → Support → *Let support connect*. For 2 hours
+  the vendor's support team can open a shell on this server through a helper
+  container that connects **out** to the vendor (nothing to open on your
+  router). Only an admin can turn it on, it shows a code to read to support,
+  it ends by itself or with *Stop*, a reboot ends it, and each use is in the
+  audit log. While it is on, support can see logs and manage the server's
+  containers. Needs a licence key. Design and limits: `SUPPORT_ACCESS_PLAN.md`;
+  the vendor side (receiver, dashboard, relay) is in `support/`.
 - **Limits:** every service sets a memory ceiling (`mem_limit`) and a log size
   cap, and restarts unless stopped. Every image is pinned to a version or
   digest. `go test ./internal/modules/` fails if a module's compose file

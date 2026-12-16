@@ -85,7 +85,8 @@ it('support access: the button still works when the status cannot be read', asyn
   const post = vi.spyOn(api, 'post').mockResolvedValue(on)
   const w = mount(SettingsSupportAccess)
   await flushPromises()
-  expect(w.get('[role="alert"]').text()).toContain('Could not check')
+  expect(w.text()).toContain('Could not check')
+  expect(w.find('[role="alert"]').exists()).toBe(false) // a hint, not an alarm
   expect(w.get('button').attributes('disabled')).toBeUndefined()
   await w.get('button').trigger('click')
   await flushPromises()
