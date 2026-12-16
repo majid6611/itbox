@@ -267,7 +267,7 @@ if __name__ == "__main__":
                 if module == "fileshare-webdav" and name == "docker-compose.yaml":
                     dav = docker("build", "-q", str(root / "modules" / module / "service"))
                     source = source.replace("    build: ${MODULE_DIR}/service\n", "")
-                    source = source.replace("majid6611/itbox-fileshare-webdav:${MODULE_VERSION}", dav)
+                    source = source.replace("majidphp/itbox-fileshare-webdav:${MODULE_VERSION}", dav)
                 if args.faults and module == "fileshare-webdav" and name == "docker-compose.yaml":
                     assert source.endswith("  webdav_data:\n")
                     source += '    driver_opts: {type: tmpfs, device: tmpfs, o: "size=32m"}\n'

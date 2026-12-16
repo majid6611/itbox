@@ -33,7 +33,7 @@ services:
     # The image name is the published one: pulled when that version exists,
     # built from source above when it does not.
     build: ${MODULE_DIR}/service
-    image: majid6611/itbox-voip:${MODULE_VERSION}
+    image: majidphp/itbox-voip:${MODULE_VERSION}
     restart: unless-stopped
     # Ceiling so one runaway module can't starve the rest of a small server
     # (the restart policy above brings it back if it is killed for it).
@@ -52,7 +52,7 @@ services:
   asterisk:
     logging: *logging
     build: ${MODULE_DIR}/asterisk
-    image: majid6611/itbox-asterisk:${MODULE_VERSION}
+    image: majidphp/itbox-asterisk:${MODULE_VERSION}
     restart: unless-stopped
     # Ceiling so one runaway module can't starve the rest of a small server
     # (the restart policy above brings it back if it is killed for it).
