@@ -127,12 +127,12 @@ func (s *Server) accessClaim(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "database error")
 		return
 	}
-	writeJSON(w, http.StatusOK, connection(a))
+	writeJSON(w, http.StatusOK, s.connection(a))
 }
 
-func connection(a store.AccessSession) map[string]any {
+func (s *Server) connection(a store.AccessSession) map[string]any {
 	return map[string]any{
-		"session_id": a.ID, "customer": a.Customer, "install_id": a.InstallID,
+		"ssh_jump": s.sshJump, "session_id": a.ID, "customer": a.Customer, "install_id": a.InstallID,
 		"port": a.Port, "expires_at": a.ExpiresAt, "private_key": a.PrivateKey,
 	}
 }
@@ -149,7 +149,7 @@ func (s *Server) accessConnection(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "database error")
 		return
 	}
-	writeJSON(w, http.StatusOK, connection(a))
+	writeJSON(w, http.StatusOK, s.connection(a))
 }
 
 func (s *Server) accessList(w http.ResponseWriter, r *http.Request) {

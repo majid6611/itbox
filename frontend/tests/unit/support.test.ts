@@ -79,3 +79,16 @@ it('support access: needs a licence, and shows the server reason on failure', as
   expect(w.get('[role="alert"]').text()).toContain('30 seconds')
   expect(w.get('button').attributes('disabled')).toBeUndefined()
 })
+
+it('support access: the button still works when the status cannot be read', async () => {
+  vi.spyOn(api, 'get').mockRejectedValue(new ApiError(404, 'not found'))
+  const post = vi.spyOn(api, 'post').mockResolvedValue(on)
+  const w = mount(SettingsSupportAccess)
+  await flushPromises()
+  expect(w.get('[role="alert"]').text()).toContain('Could not check')
+  expect(w.get('button').attributes('disabled')).toBeUndefined()
+  await w.get('button').trigger('click')
+  await flushPromises()
+  expect(post).toHaveBeenCalled()
+  expect(w.text()).toContain('Support access is on')
+})

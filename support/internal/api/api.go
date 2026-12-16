@@ -47,6 +47,7 @@ type Server struct {
 	password           string
 	reportGap, fileGap time.Duration // minimum time between one install's reports / files
 	alertHook          string
+	sshJump            string                                       // user@host support jumps through to reach tunnel ports (shown in the connect command)
 	relayToken         string                                       // lets the relay read the live tunnel logins; empty turns that route off
 	send               func(ctx context.Context, text string) error // delivers an alert; swapped in tests
 	secret             []byte
@@ -69,6 +70,9 @@ type Options struct {
 	// RelayToken is the secret the support relay presents to fetch the live
 	// tunnel logins. Empty switches the relay route off.
 	RelayToken string
+	// SSHJump is the user@host that reaches the relay's loopback tunnel ports;
+	// it goes into the connect command shown to support. Optional.
+	SSHJump string
 }
 
 // New builds the receiver's handler and, when a webhook is set, starts the
@@ -80,6 +84,7 @@ func New(st *store.Store, password string, opts Options) http.Handler {
 	}
 	s.alertHook = opts.AlertWebhook
 	s.relayToken = opts.RelayToken
+	s.sshJump = opts.SSHJump
 	s.startAlerts()
 	return s.routes()
 }

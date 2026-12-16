@@ -22,7 +22,7 @@ This is a design, not built yet. Nothing here connects to a client unless the cl
 
 ## 3. Pieces to build
 
-- **Relay (vendor side).** A small service next to the receiver, behind the same nginx on 443 (own hostname, for example `itboxrelay.yycit.net`). It only accepts a tunnel from a box that holds a valid, currently allowed session, and only lets support in with the matching code. Use an existing tunnel tool (a standard SSH reverse tunnel or chisel) rather than writing our own protocol; pick one in the first step.
+- **Relay (vendor side).** A small service next to the receiver, behind the same nginx on 443, on the receiver's own hostname at the path `/tunnel/<port>` (no new DNS record or certificate). It only accepts a tunnel from a box that holds a valid, currently allowed session, and only lets support in with the matching code. It uses chisel (chosen in step 1) rather than our own protocol.
 - **Receiver changes.** Session table (licence, code hash, opened at, expires at, closed by), "Open sessions" list in the support dashboard, a "Connect" button that shows the command, and a session log.
 - **Platform changes.** Support page toggle with the countdown, a background task that holds the tunnel and closes it at expiry or on Stop, audit-log entries, and an off switch that survives restarts (a restart must not reopen the tunnel by itself).
 - **Support dashboard.** Code entry, command to copy, a list of past sessions.
@@ -45,7 +45,7 @@ Default: a shell inside a helper container with `docker` access to read logs, in
 - [x] Receiver: session table, code, expiry, open/close calls signed by the licence key, rate limits, relay list. Built and tested (see support/README.md). The private key is made by the receiver per session and wiped at the end; OpenSSH accepts it.
 - [x] Relay built and tested end to end (`support/test/relay.sh`, also in CI). One chisel process per session, so the relay can hard-stop it; routes through the receiver's own hostname at `/tunnel/<port>`, no new DNS or certificate. **Not yet deployed** to the shared box (needs an nginx change there).
 - [x] Platform: Settings → Support → "Let support connect" (allow, code, until-time, stop), helper container `support-access/` (sshd + chisel client, stops itself at expiry, never restarted by Docker), audit entries, a 20-second watcher that ends the helper when the vendor says the session is over. Nothing is kept in the database, so a restart cannot reopen access. The helper image is published with the other core images (`majid6611/itbox-support-access`). The helper gets the Docker socket, which is what lets support read logs and manage services; the client is told so on the page.
-- [ ] Support dashboard: code entry, connect command, session history.
+- [x] Support dashboard: "Support access" tab with code entry, connect command (`SUPPORT_SSH_JUMP` sets the `user@host` jump), key download, session history, End button. Browser-tested.
 - [ ] Real-client test: box behind a normal home router with no port opened, and one behind a network that blocks outbound 22.
 - [ ] Threat checks from section 5 as automated tests where possible.
 

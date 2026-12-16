@@ -112,3 +112,8 @@ nginx forwards boxes' WebSocket connections on the receiver's hostname
 Support reaches a box through the host's loopback, so tunnel ports are not
 exposed: `ssh -J <you>@<relay host> -i session.key -p <port> sup@127.0.0.1`.
 `test/relay.sh` runs the whole path with throwaway containers.
+
+Set `SUPPORT_SSH_JUMP` (for example `ubuntu@<relay host>`) on the receiver so the
+dashboard's connect command has the right jump host. Support opens the
+dashboard's **Support access** tab, enters the client's code, downloads the key
+and runs the command shown.

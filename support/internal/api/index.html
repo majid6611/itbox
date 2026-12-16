@@ -124,10 +124,10 @@ function login() {
 let tab = 'installs'
 function nav() {
   const t = (id, label) => h('button', { class: tab === id ? 'on' : '', onclick: () => { tab = id; start() } }, label)
-  $nav.replaceChildren(h('div', { class: 'tabs', style: 'margin:0' }, t('installs', 'Installs'), t('licences', 'Licences'),
+  $nav.replaceChildren(h('div', { class: 'tabs', style: 'margin:0' }, t('installs', 'Installs'), t('licences', 'Licences'), t('access', 'Support access'),
     h('button', { onclick: async () => { await api('/logout', { method: 'POST' }); login() } }, 'Sign out')))
 }
-function start() { nav(); tab === 'licences' ? licences() : installs() }
+function start() { nav(); tab === 'licences' ? licences() : tab === 'access' ? access() : installs() }
 
 async function installs(q = '') {
   const search = h('input', { type: 'search', placeholder: 'Search customer or install id', value: q, class: 'grow' })
@@ -241,6 +241,50 @@ async function licences(created) {
     document.getElementById('lic').replaceChildren(list.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Customer', 'Created', 'Installs', 'State', ''].map(x => h('th', {}, x)))),
       h('tbody', {}, list.map(l => h('tr', {}, h('td', {}, l.customer), h('td', {}, l.created_at.slice(0, 10)), h('td', {}, l.installs), h('td', {}, l.revoked_at ? pill('revoked') : pill('ok')),
         h('td', {}, !l.revoked_at && h('button', { onclick: async () => { if (confirm('Revoke the licence for ' + l.customer + '? Its installs stop being accepted.')) { await api('/licences/' + l.id + '/revoke', { method: 'POST' }); licences() } } }, 'Revoke')))))) : h('p', { class: 'dim' }, 'No licences yet.'))
+  } catch (x) { err.textContent = x.message }
+}
+
+// ---- support access: a client let us in; enter their code to connect ----
+const when = iso => iso ? iso.replace('T', ' ').replace('Z', ' UTC') : ''
+function sessionState(x) {
+  if (x.closed_at) return pill(x.closed_by || 'closed')
+  return x.claimed_at ? pill('ok') : h('span', { class: 'pill warn' }, 'waiting for code')
+}
+function connectionCard(c) {
+  const keyFile = 'itbox-' + c.session_id + '.key'
+  const jump = c.ssh_jump || '<you@relay-host>'
+  const cmd = 'chmod 600 ' + keyFile + '\nssh -J ' + jump + ' -i ' + keyFile + ' -p ' + c.port + ' root@127.0.0.1'
+  const dl = h('button', { class: 'primary', onclick: () => {
+    const a = h('a', { href: URL.createObjectURL(new Blob([c.private_key], { type: 'text/plain' })), download: keyFile })
+    document.body.append(a); a.click(); a.remove()
+  } }, 'Download key file')
+  const copy = h('button', { onclick: async () => { try { await navigator.clipboard.writeText(cmd); copy.textContent = 'Copied' } catch { copy.textContent = 'Select and copy' } } }, 'Copy command')
+  return h('div', { class: 'card', id: 'conn' },
+    h('h3', {}, 'Connected: ', c.customer),
+    h('p', { class: 'dim small' }, 'Access ends ' + when(c.expires_at) + ' or sooner if the client stops it. Everything you do is on their server.'),
+    h('div', { class: 'row' }, dl, copy),
+    h('pre', { class: 'key', style: 'white-space:pre-wrap' }, cmd))
+}
+async function access(conn) {
+  setTick(null)
+  const code = h('input', { placeholder: 'Code from the client, e.g. ABC-DEFG', class: 'grow', maxLength: 12, autocomplete: 'off' })
+  const err = h('div', { class: 'err', role: 'alert' })
+  const go = async e => {
+    e.preventDefault(); err.textContent = ''
+    try { access(await api('/access/claim', { method: 'POST', body: { code: code.value } })) } catch (x) { err.textContent = x.message }
+  }
+  show(
+    conn && connectionCard(conn),
+    h('form', { class: 'card row', onsubmit: go }, code, h('button', { class: 'primary', type: 'submit' }, 'Connect')), err,
+    h('div', { class: 'card', id: 'sessions' }, 'Loading…'))
+  try {
+    const list = await api('/access')
+    document.getElementById('sessions').replaceChildren(h('h3', {}, 'Sessions'), list.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Customer', 'Opened', 'Ends', 'State', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, list.map(x => h('tr', {}, h('td', {}, x.customer), h('td', {}, when(x.opened_at)), h('td', {}, when(x.expires_at)), h('td', {}, sessionState(x)),
+        h('td', {}, !x.closed_at && h('span', { class: 'row' },
+          x.claimed_at && h('button', { onclick: async () => { try { access(await api('/access/' + x.id)) } catch (y) { err.textContent = y.message } } }, 'Details'),
+          h('button', { onclick: async () => { if (confirm('End the session for ' + x.customer + '?')) { await api('/access/' + x.id + '/close', { method: 'POST' }); access() } } }, 'End')))))))
+      : h('p', { class: 'dim' }, 'No support sessions yet. The client opens one in Settings → Support.'))
   } catch (x) { err.textContent = x.message }
 }
 
