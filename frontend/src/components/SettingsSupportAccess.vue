@@ -5,6 +5,7 @@ import { api, errorText } from '../api/client'
 type Access = { available: boolean; active: boolean; expires_at: string; code: string; claimed: boolean }
 
 const state = ref<Access | null>(null)
+const CHECK_FAILED = 'Could not check the current support access status. You can still try to allow it.'
 const busy = ref(false)
 const message = ref('')
 let timer: ReturnType<typeof setInterval> | undefined
@@ -17,8 +18,11 @@ const until = computed(() => {
 async function load() {
   try {
     state.value = await api.get<Access>('/support/access')
+    if (message.value === CHECK_FAILED) message.value = ''
   } catch {
-    /* keep what is shown; the next poll tries again */
+    // Keep what is shown (the next poll tries again), but say so rather than
+    // leave a button that looks dead.
+    if (!state.value && !message.value) message.value = CHECK_FAILED
   }
 }
 
@@ -69,7 +73,7 @@ onUnmounted(() => clearInterval(timer))
         If support needs to look at this server, you can let them connect for 2 hours. Nothing needs to be opened on your
         network, only you can turn it on, and you can stop it at any time. You will get a code to read to support.
       </p>
-      <div class="actions"><button type="button" :disabled="busy || !state" @click="allow">{{ busy ? 'Starting…' : 'Allow support access' }}</button></div>
+      <div class="actions"><button type="button" :disabled="busy" @click="allow">{{ busy ? 'Starting…' : 'Allow support access' }}</button></div>
     </template>
     <p v-if="message" class="status failed" role="alert">{{ message }}</p>
   </section>
