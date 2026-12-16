@@ -20,6 +20,13 @@ else
   echo "Installing Docker..."
   "$REPO_ROOT/scripts/install-docker.sh"
   echo
+  # The new docker group doesn't apply to this shell, so continue the
+  # install in a child that has it instead of making the user log in again.
+  if [ -z "${ITBOX_REEXEC:-}" ] && command -v sg >/dev/null 2>&1; then
+    echo "Docker installed — continuing the setup..."
+    echo
+    ITBOX_REEXEC=1 exec sg docker -c "$(printf '%q ' "$0" "$@")"
+  fi
   echo "Docker was just installed and your user was added to the docker group."
   echo "That needs a fresh login to take effect. Log out and back in (or run"
   echo "'newgrp docker' in this shell), then run this script again to continue."
