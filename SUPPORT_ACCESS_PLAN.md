@@ -41,7 +41,7 @@ Default: a shell inside a helper container with `docker` access to read logs, in
 
 ## 6. Steps
 
-- [ ] Pick the tunnel tool and prove it with two throwaway machines: outbound-only box, port 443, reconnect after a network drop.
+- [x] Pick the tunnel tool and prove it with throwaway containers: outbound-only box, reconnect after a network drop. **Done: chisel.** See "Step 1 findings" below.
 - [ ] Receiver: session table, code, expiry, signed open/close notices, rate limits like the report endpoints.
 - [ ] Relay service and nginx hostname on the shared box; limit memory like the receiver (96 MB).
 - [ ] Platform: toggle, countdown, tunnel task, audit entries, off after restart.
@@ -50,3 +50,17 @@ Default: a shell inside a helper container with `docker` access to read logs, in
 - [ ] Threat checks from section 5 as automated tests where possible.
 
 Exit when a box behind an ordinary router can be reached only while its admin has allowed it, and the session closes by itself at expiry.
+
+## Step 1 findings (chisel 1.12, tested in Docker)
+
+Chosen: **chisel**, not a plain SSH reverse tunnel. Chisel rides over HTTP/WebSocket, so it sits behind the nginx that already owns port 443 on the shared box. A plain sshd on 443 would collide with nginx.
+
+Proven:
+- A box on a network that can reach only the relay's nginx opened the tunnel, and support reached the box's sshd through the relay. Support could not reach the box directly.
+- The tunnel came back by itself after the relay's nginx restarted.
+- With a per-session login in the relay's `authfile`, a wrong code is refused, and the right code is refused for any port but the session's own (`^R:0.0.0.0:20001$`).
+
+Found, and what it changes:
+- **An empty user list turns authentication off.** The relay must never run with zero sessions. Always keep a placeholder entry that matches nothing (`{"nobody:x": ["^$"]}`) and add the real sessions next to it. Test this in step 3.
+- **Removing a session from the authfile does not close a tunnel that is already open**, only blocks reconnecting. The relay therefore needs its own hard stop. Decide in step 3 between one chisel process per session (killed at expiry) and embedding chisel in a small Go relay that can close a session by id. The box-side timer is still the first line; this is the second.
+- **Still to test on the real setup:** TLS on 443 through the real nginx, and a network that blocks outbound port 22 (the point of using 443).
