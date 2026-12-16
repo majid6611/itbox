@@ -3,7 +3,8 @@ name: CI
 # Runs on every push and pull request: Go vet + tests (with a real Postgres,
 # so the audit/syslog/API tests actually run instead of skipping) for the
 # backend and the three modules that ship code, and the frontend type-check
-# + production build.
+# + production build, and the support receiver (Go tests and a real-browser
+# check of its dashboard).
 on:
   push:
     branches: [main]
@@ -78,8 +79,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Full history: the test builds old Chat releases from their commits.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: scripts/test-stateful-updates.sh
+
+  # The vendor-side receiver that licensed installs report to (support/).
+  support:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: support/go.mod
+          cache-dependency-path: support/go.sum
+      - run: go vet ./...
+        working-directory: support
+      - run: go test -race -cover -v -count=1 ./...
+        working-directory: support
+
+  # The support dashboard in real Chromium: sign-in, fleet view, the refresh
+  # dropdown, auto-refresh and history charts. A syntax slip in its page
+  # script would otherwise only show up as a blank page.
+  support-dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: support/test/run.sh
 
   live-browser:
     runs-on: ubuntu-latest

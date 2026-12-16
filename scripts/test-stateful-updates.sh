@@ -2,6 +2,16 @@
 # Run the Go lifecycle manager on the Docker host against a fresh database.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The old Chat builds come out of git history, so a shallow checkout (the CI
+# default) cannot run this test. Say so up front instead of failing deep
+# inside a docker build.
+for commit in a3dc600453cb4b70fd84a70b41bf40e8cc3e524b 2418fd2dc6736cf38ca0ca9fa66cccb09cd81c2d; do
+  if ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
+    echo "commit $commit is not in this checkout." >&2
+    echo "It is a shallow clone: run 'git fetch --unshallow' (in CI: actions/checkout with fetch-depth: 0)." >&2
+    exit 1
+  fi
+done
 tmp=$(mktemp -d)
 id="itbox-stateful-$(basename "$tmp" | tr '[:upper:]' '[:lower:]' | tr -d .)"
 pg=
