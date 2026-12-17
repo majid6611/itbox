@@ -53,6 +53,8 @@ func NewRouter(s *Server) http.Handler {
 	registerAttachments(api, s)
 	registerEditDelete(api, s)
 	registerReadState(api, s)
+	registerReactions(api, s)
+	registerMute(api, s)
 	registerSearch(api, s)
 
 	// The WebSocket upgrade isn't a huma operation — it needs the raw

@@ -107,6 +107,11 @@ func registerEditDelete(api huma.API, s *Server) {
 		}
 		msg.Content = ""
 		msg.DeletedAt = deletedAt.Format(time.RFC3339)
+		// A tombstone carries no reactions, same as it carries no text.
+		if _, err := s.DB.Exec(ctx, `DELETE FROM chat_reactions WHERE message_id = $1`, in.ID); err != nil {
+			return nil, internalError("clear reactions", err)
+		}
+		msg.Reactions = nil
 
 		if err := s.pushUpdate(ctx, msg); err != nil {
 			return nil, internalError("deliver delete", err)
@@ -119,6 +124,19 @@ func registerEditDelete(api huma.API, s *Server) {
 // its sender — edit and delete are both sender-only, no admin override,
 // same as every mainstream chat app.
 func (s *Server) loadMessageForMutation(ctx context.Context, id int64, username string) (*MessageOut, error) {
+	m, err := s.loadMessage(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if m.SenderUsername != username {
+		return nil, huma.Error403Forbidden("you can only edit or delete your own messages")
+	}
+	return m, nil
+}
+
+// loadMessage fetches one message with its attachment, reply quote and
+// reactions. It does no access check — callers must do their own.
+func (s *Server) loadMessage(ctx context.Context, id int64) (*MessageOut, error) {
 	var m MessageOut
 	var createdAt time.Time
 	var editedAt, deletedAt *time.Time
@@ -130,9 +148,6 @@ func (s *Server) loadMessageForMutation(ctx context.Context, id int64, username 
 	`, id).Scan(&m.ID, &m.SenderUsername, &groupName, &recipient, &customGroupID, &m.Content, &createdAt, &editedAt, &deletedAt)
 	if err != nil {
 		return nil, huma.Error404NotFound("no such message")
-	}
-	if m.SenderUsername != username {
-		return nil, huma.Error403Forbidden("you can only edit or delete your own messages")
 	}
 	if groupName != nil {
 		m.GroupName = *groupName
@@ -165,6 +180,11 @@ func (s *Server) loadMessageForMutation(ctx context.Context, id int64, username 
 	if r, ok := replies[m.ID]; ok {
 		m.ReplyTo = &r
 	}
+	reactions, err := s.reactionsFor(ctx, []int64{m.ID})
+	if err != nil {
+		return nil, internalError("load reactions", err)
+	}
+	m.Reactions = reactions[m.ID]
 	return &m, nil
 }
 
