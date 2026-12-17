@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { api, errorText } from '../api/client'
+import { api, ApiError, errorText } from '../api/client'
+import { foldersNeeded, type UploadItem } from '../utils/dropEntries'
 
 // One row in the web file browser. `label` is only set for the three top-level
 // folders (My files, the team folder, Shared); in search results `name` is the
@@ -41,6 +42,7 @@ export const useFilesStore = defineStore('files', {
     trash: [] as TrashEntry[],
     loading: false,
     uploading: false,
+    progress: { done: 0, total: 0, current: '' },
     error: '',
     searchSeq: 0,
   }),
@@ -86,22 +88,51 @@ export const useFilesStore = defineStore('files', {
       }
     },
     async upload(files: File[]) {
+      await this.uploadItems(files.map((file) => ({ file, dir: '' })))
+    },
+    // Uploads files (each into its own sub-folder of the open folder), making the
+    // folders first. One failure never stops the rest; every failure is named.
+    async uploadItems(items: UploadItem[], extraFolders: string[] = []) {
       this.uploading = true
       this.error = ''
       const failed: string[] = []
+      const base = this.path
+      const broken = new Set<string>() // folders that could not be made
+      const total = items.length
       try {
-        for (const f of files) {
+        for (const dir of foldersNeeded(items, extraFolders)) {
+          const i = dir.lastIndexOf('/')
+          const parent = i < 0 ? base : `${base}/${dir.slice(0, i)}`
           try {
-            await api.putFile(this.path, f.name, f)
+            await api.post('/portal/files/folder', { path: parent, name: dir.slice(i + 1) })
           } catch (e) {
-            failed.push(`${f.name}: ${errorText(e, 'could not be uploaded')}`)
+            // "already there" is fine — dropping into an existing folder merges.
+            if (!(e instanceof ApiError && e.status === 409)) {
+              broken.add(dir)
+              failed.push(`folder ${dir}: ${errorText(e, 'could not be created')}`)
+            }
           }
+        }
+        let done = 0
+        for (const { file, dir } of items) {
+          this.progress = { done, total, current: file.name }
+          const label = dir ? `${dir}/${file.name}` : file.name
+          if ([...broken].some((b) => dir === b || dir.startsWith(b + '/'))) {
+            failed.push(`${label}: its folder could not be created`)
+          } else {
+            try {
+              await api.putFile(dir ? `${base}/${dir}` : base, file.name, file)
+            } catch (e) {
+              failed.push(`${label}: ${errorText(e, 'could not be uploaded')}`)
+            }
+          }
+          done++
         }
       } finally {
         this.uploading = false
+        this.progress = { done: 0, total: 0, current: '' }
       }
-      const folder = this.path
-      await this.open(folder)
+      await this.open(base)
       if (failed.length) this.error = `Not uploaded — ${failed.join(' ')}`
     },
     async newFolder(name: string) {

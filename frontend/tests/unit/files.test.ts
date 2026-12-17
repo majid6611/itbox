@@ -118,3 +118,60 @@ it('itemPath joins folder and name, and uses the full path for search results', 
   expect(itemPath('alice/docs', { name: 'a b.txt', dir: false, size: 0 }, false)).toBe('alice/docs/a b.txt')
   expect(itemPath('alice', { name: 'shared/x.txt', dir: false, size: 0 }, true)).toBe('shared/x.txt')
 })
+
+it('uploading a folder makes its folders first (parents before children) and sends each file into its own folder', async () => {
+  const calls: string[] = []
+  vi.spyOn(api, 'post').mockImplementation(async (p: string, b?: unknown) => {
+    const body = b as { path: string; name: string }
+    calls.push(`mkdir ${body.path}/${body.name}`)
+    return { success: true }
+  })
+  vi.spyOn(api, 'putFile').mockImplementation(async (folder: string, name: string) => {
+    calls.push(`put ${folder}/${name}`)
+    return { name }
+  })
+  vi.spyOn(api, 'get').mockResolvedValue({ items: [] })
+  const s = useFilesStore()
+  s.path = 'alice'
+  await s.uploadItems([
+    { file: file('x.jpg'), dir: 'Photos/2026' },
+    { file: file('1.jpg'), dir: 'Photos' },
+    { file: file('loose.txt'), dir: '' },
+  ], ['Empty'])
+  expect(calls).toEqual([
+    'mkdir alice/Empty',
+    'mkdir alice/Photos',
+    'mkdir alice/Photos/2026',
+    'put alice/Photos/2026/x.jpg',
+    'put alice/Photos/1.jpg',
+    'put alice/loose.txt',
+  ])
+})
+
+it('a folder that already exists is fine, and the progress counts files as they finish', async () => {
+  vi.spyOn(api, 'post').mockRejectedValue(new ApiError(409, JSON.stringify({ detail: 'exists' })))
+  const seen: string[] = []
+  const s = useFilesStore()
+  vi.spyOn(api, 'putFile').mockImplementation(async (_f: string, name: string) => {
+    seen.push(`${s.progress.done}/${s.progress.total} ${s.progress.current}`)
+    return { name }
+  })
+  vi.spyOn(api, 'get').mockResolvedValue({ items: [] })
+  s.path = 'alice'
+  await s.uploadItems([{ file: file('a.txt'), dir: 'D' }, { file: file('b.txt'), dir: 'D' }], [])
+  expect(seen).toEqual(['0/2 a.txt', '1/2 b.txt'])
+  expect(s.error).toBe('')
+  expect(s.progress.total).toBe(0) // cleared afterwards
+})
+
+it('files inside a folder that could not be made are reported, not silently dropped', async () => {
+  vi.spyOn(api, 'post').mockRejectedValue(new ApiError(500, JSON.stringify({ detail: 'disk full' })))
+  const put = vi.spyOn(api, 'putFile').mockResolvedValue({ name: 'x' })
+  vi.spyOn(api, 'get').mockResolvedValue({ items: [] })
+  const s = useFilesStore()
+  s.path = 'alice'
+  await s.uploadItems([{ file: file('a.txt'), dir: 'D' }, { file: file('b.txt'), dir: '' }], [])
+  expect(put).toHaveBeenCalledTimes(1) // only b.txt
+  expect(s.error).toContain('a.txt')
+  expect(s.error).toContain('D')
+})

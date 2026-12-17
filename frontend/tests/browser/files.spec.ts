@@ -65,9 +65,9 @@ test('browse, upload, search, folder, rename, delete to Trash, restore', async (
   await expect(page.getByRole('button', { name: 'Upload files' })).toHaveCount(0) // nothing can be put at the top level
 
   await page.getByRole('link', { name: 'My files', exact: true }).first().click()
-  await expect(page.getByText('Nothing here yet — drag files in or press Upload files.')).toBeVisible()
+  await expect(page.getByText('Nothing here yet — drag files or folders in, or press Upload files.')).toBeVisible()
 
-  await page.locator('input[type=file]').setInputFiles({ name: 'Budget 2026.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
+  await page.getByLabel('Choose files to upload').setInputFiles({ name: 'Budget 2026.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
   await expect(page.getByRole('link', { name: 'Budget 2026.txt' })).toBeVisible()
 
   await page.getByRole('button', { name: 'New folder' }).click()
@@ -114,4 +114,50 @@ test('the drive guide is one tab away', async ({ page }) => {
   await page.goto('/portal/files')
   await page.getByRole('tab', { name: 'Connect as a drive' }).click()
   await expect(page.getByText('Address to type')).toBeVisible()
+})
+
+// Drops files the way a browser does: dragenter, dragover, drop, all carrying real File objects.
+async function dropFiles(page: Page, names: string[]) {
+  await page.evaluate(names => {
+    const dt = new DataTransfer()
+    for (const n of names) dt.items.add(new File(['hello ' + n], n, { type: 'text/plain' }))
+    const el = document.querySelector('.browser')!
+    for (const type of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }))
+  }, names)
+}
+
+test('several files dropped at once all upload, and the outline shows while dragging', async ({ page }) => {
+  await fileshare(page)
+  await page.goto('/portal/files')
+  await page.getByRole('link', { name: 'My files', exact: true }).first().click()
+  await expect(page.getByText('Nothing here yet')).toBeVisible()
+  await page.evaluate(() => {
+    const dt = new DataTransfer(); dt.items.add(new File(['x'], 'a.txt'))
+    document.querySelector('.browser')!.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByText('Drop files or folders to upload them here')).toBeVisible()
+  await dropFiles(page, ['one.txt', 'two.txt', 'three.txt'])
+  for (const n of ['one.txt', 'two.txt', 'three.txt']) await expect(page.getByRole('link', { name: n })).toBeVisible()
+  await expect(page.getByText('Drop files or folders')).toHaveCount(0)
+})
+
+test('dropping at the top level explains where to drop instead of doing nothing', async ({ page }) => {
+  await fileshare(page)
+  await page.goto('/portal/files')
+  await expect(page.getByRole('link', { name: 'sales' })).toBeVisible()
+  await dropFiles(page, ['lost.txt'])
+  await expect(page.getByText('Open My files or a team folder first, then drop your files there.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'lost.txt' })).toHaveCount(0)
+})
+
+test('choosing several files in the picker uploads them all', async ({ page }) => {
+  await fileshare(page)
+  await page.goto('/portal/files')
+  await page.getByRole('link', { name: 'My files', exact: true }).first().click()
+  await page.getByLabel('Choose files to upload').setInputFiles([
+    { name: 'p1.txt', mimeType: 'text/plain', buffer: Buffer.from('1') },
+    { name: 'p2.txt', mimeType: 'text/plain', buffer: Buffer.from('2') },
+  ])
+  await expect(page.getByRole('link', { name: 'p1.txt' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'p2.txt' })).toBeVisible()
 })
