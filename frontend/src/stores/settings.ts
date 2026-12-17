@@ -10,6 +10,7 @@ export const useSettingsStore = defineStore('settings', {
     platformVersion: '',
     https: false,
     alertWebhook: '',
+    brandName: '',
     certMode: 'local' as CertMode,
     cert: undefined as CertInfo | undefined,
     letsEncrypt: undefined as LetsEncryptStatus | undefined,
@@ -26,15 +27,18 @@ export const useSettingsStore = defineStore('settings', {
         this.platformVersion = res.platform_version
         this.https = res.https
         this.alertWebhook = res.alert_webhook
+        this.brandName = res.brand_name
         this.takeCert(res)
       } finally {
         this.loading = false
       }
     },
-    async save(baseDomain: string, theme: ThemeName) {
-      const res = await api.post<SettingsResponse>('/settings', { base_domain: baseDomain, theme })
+    async save(baseDomain: string, theme: ThemeName, brandName: string) {
+      const res = await api.post<SettingsResponse>('/settings', { base_domain: baseDomain, theme, brand_name: brandName })
       this.baseDomain = res.base_domain
       this.theme = res.theme
+      this.brandName = res.brand_name
+      useThemeStore().name = res.brand_name
       // Applies to this tab immediately — no reload needed to see your own change.
       useThemeStore().apply(res.theme)
     },

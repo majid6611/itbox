@@ -9,12 +9,15 @@ import type { ThemeName, ThemeResponse } from '../api/types'
 export const useThemeStore = defineStore('theme', {
   state: () => ({
     theme: 'slate' as ThemeName,
+    // What this install is called (set in Settings); shown in the header, login and tab title.
+    name: 'IT Platform',
   }),
   actions: {
     async fetch() {
       try {
         const res = await api.get<ThemeResponse>('/theme')
         this.apply(res.theme)
+        if (res.name) this.name = res.name
       } catch {
         // Default (slate, already painted via :root) stands if this fails
         // — a themeless app is a bug, a wrong-color one for a moment isn't.
