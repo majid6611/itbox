@@ -111,3 +111,19 @@ test('conversations are listed by latest activity', async ({ page }) => {
   const dms = page.locator('.sidebar .target-list').last().locator('li')
   await expect(dms).toHaveText([/carol/, /bob\b/, /bobby/])
 })
+
+test('a conversation can be muted from the sidebar without opening it', async ({ page }) => {
+  const state = await chatService(page)
+  await page.goto('/portal/chat')
+  const row = page.locator('.sidebar li', { hasText: 'carol' })
+  await row.hover()
+  await row.getByRole('button', { name: 'Mute carol' }).click()
+  expect(state.muted).toEqual(['dm:carol'])
+  const undo = row.getByRole('button', { name: 'Unmute carol' })
+  await expect(undo).toBeVisible()
+  await expect(undo).toHaveAttribute('aria-pressed', 'true')
+  await undo.click()
+  expect(state.muted).toEqual([])
+  // the other conversations were not touched
+  await expect(page.getByRole('button', { name: 'Unmute bob' })).toHaveCount(0)
+})
