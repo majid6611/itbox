@@ -15,6 +15,7 @@ async function company(page: Page, opts: { wikiDown?: boolean; modules?: Record<
     if (path === '/portal/vpn') return reply({ available: false })
     if (path === '/portal/chat/unread') return reply({ counts: { 'dm:bob': 2, 'group:sales': 5, 'dm:eve': 0 } })
     if (path === '/portal/chat/groups') return reply({ groups: [] })
+    if (path === '/portal/chat/muted') return reply({ keys: [] })
     if (path === '/portal/calendar/settings') return reply({ start_time: '07:00', end_time: '20:00', slot_duration_minutes: 30, default_view: 'month', member_colors: {} })
     if (path === '/portal/directory/users') return reply({ users: [] })
     if (path === '/portal/calendar/events') return reply({ available: true, events: [
