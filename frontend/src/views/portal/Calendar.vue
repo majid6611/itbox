@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { spansMultipleDays } from '../../utils/calendarDays'
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import timeGridPlugin from '@fullcalendar/timegrid'
@@ -364,6 +365,8 @@ function handleDatesSet(arg: { startStr: string; endStr: string }) {
   calendar.fetchRange(arg.startStr, arg.endStr)
 }
 
+// Home links here with ?view=day to show today's events.
+const openDay = useRoute().query.view === 'day'
 const VIEW_NAME = { month: 'dayGridMonth', week: 'timeGridWeek', day: 'timeGridDay' } as const
 
 const calendarOptions = computed(() => ({
@@ -373,7 +376,7 @@ const calendarOptions = computed(() => ({
   // <FullCalendar> element is kept out of the template (see the v-if
   // below) until settings have actually loaded, rather than mounting it
   // early with a guess and hoping this prop updates it later.
-  initialView: VIEW_NAME[calendar.settings?.default_view ?? 'month'],
+  initialView: openDay ? VIEW_NAME.day : VIEW_NAME[calendar.settings?.default_view ?? 'month'],
   headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
   height: 'auto',
   selectable: true,

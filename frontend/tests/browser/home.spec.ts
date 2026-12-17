@@ -15,6 +15,8 @@ async function company(page: Page, opts: { wikiDown?: boolean; modules?: Record<
     if (path === '/portal/vpn') return reply({ available: false })
     if (path === '/portal/chat/unread') return reply({ counts: { 'dm:bob': 2, 'group:sales': 5, 'dm:eve': 0 } })
     if (path === '/portal/chat/groups') return reply({ groups: [] })
+    if (path === '/portal/calendar/settings') return reply({ start_time: '07:00', end_time: '20:00', slot_duration_minutes: 30, default_view: 'month', member_colors: {} })
+    if (path === '/portal/directory/users') return reply({ users: [] })
     if (path === '/portal/calendar/events') return reply({ available: true, events: [
       { uid: 'b', calendar: 'company', title: 'Lunch', description: '', start: at(12), end: at(13), all_day: false },
       { uid: 'a', calendar: 'company', title: 'Standup', description: '', start: at(9), end: at(10), all_day: false },
@@ -54,4 +56,12 @@ test('a module that is not installed gets no section', async ({ page }) => {
   await expect(page.getByText('Unread chats')).toHaveCount(0)
   await expect(page.getByText('Latest wiki pages')).toHaveCount(0)
   await expect(page.getByText('Recently changed files')).toBeVisible()
+})
+
+test('clicking a today event opens the calendar day view', async ({ page }) => {
+  await company(page)
+  await page.goto('/portal')
+  await page.locator('.panel', { hasText: 'Today' }).getByRole('link', { name: /Standup/ }).click()
+  await expect(page).toHaveURL(/\/portal\/calendar\?view=day/)
+  await expect(page.locator('.fc-timeGridDay-view')).toBeVisible()
 })

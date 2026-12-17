@@ -155,7 +155,7 @@ const cards = computed(() => {
             <p v-else-if="!events.data" class="hint">Loading…</p>
             <ul v-else-if="events.data.length" class="rows">
               <li v-for="e in events.data.slice(0, 5)" :key="e.uid + e.start">
-                <router-link :to="{ name: 'portal-calendar' }"><span>{{ e.title }}</span><span class="when">{{ eventTime(e) }}</span></router-link>
+                <router-link :to="{ name: 'portal-calendar', query: { view: 'day' } }"><span>{{ e.title }}</span><span class="when">{{ eventTime(e) }}</span></router-link>
               </li>
             </ul>
             <p v-else class="hint">Nothing on the calendar today.</p>
