@@ -908,10 +908,12 @@ onMounted(async () => {
   border-left: 3px solid var(--accent);
   border-radius: 4px;
   background: var(--accent-soft);
+  color: var(--text);
   font-size: 0.8rem;
   text-align: left;
   cursor: pointer;
 }
+.quote strong { color: var(--accent); }
 .message.highlight {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -1182,8 +1184,9 @@ onMounted(async () => {
 .image-link { display: inline-block; margin-top: .3rem; }
 .image-link img { display: block; max-width: min(100%, 22rem); max-height: 16rem; border-radius: 8px; }
 .reactions { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .35rem; }
-.reaction-chip { padding: .1rem .5rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; font-size: .8rem; cursor: pointer; }
-.reaction-chip.mine { border-color: var(--accent); background: var(--accent-soft); }
+.message.mine .reactions { justify-content: flex-end; }
+.reaction-chip { padding: .1rem .5rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface, #fff); color: var(--text); font-size: .8rem; cursor: pointer; }
+.reaction-chip.mine { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .reaction-picker { display: inline-flex; gap: .15rem; }
 .reaction-picker button { padding: .1rem .35rem; }
 .mention-list { list-style: none; margin: 0 0 .25rem; padding: .25rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, #fff); max-width: 16rem; }
