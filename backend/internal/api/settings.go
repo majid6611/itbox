@@ -23,6 +23,7 @@ type GetSettingsOutput struct {
 		PlatformVersion string `json:"platform_version"`
 		HTTPS           bool   `json:"https"`
 		AlertWebhook    string `json:"alert_webhook"`
+		BrandName       string `json:"brand_name" doc:"the name shown in the header and login screens"`
 		// CertMode is where HTTPS certificates come from: "local" (the
 		// platform's own authority) or "upload". Cert describes the uploaded
 		// one (absent for "local").
@@ -62,6 +63,8 @@ type UpdateSettingsInput struct {
 		// Optional too: left out, the alert address stays as it is ("" turns
 		// alerts off).
 		AlertWebhook *string `json:"alert_webhook,omitempty"`
+		// Optional too: the company or product name ("" goes back to the default).
+		BrandName *string `json:"brand_name,omitempty"`
 	}
 }
 
@@ -84,6 +87,7 @@ type CACertOutput struct {
 type GetThemeOutput struct {
 	Body struct {
 		Theme string `json:"theme"`
+		Name  string `json:"name" doc:"the name to show in the header and login screens"`
 	}
 }
 
@@ -103,6 +107,7 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.PlatformVersion = version.Version
 		out.Body.HTTPS = s.Modules.HTTPS()
 		out.Body.AlertWebhook = s.alertWebhook(ctx)
+		out.Body.BrandName = s.brandName(ctx)
 		s.fillCert(ctx, out)
 		return out, nil
 	})
@@ -141,6 +146,15 @@ func registerSettings(api huma.API, s *Server) {
 				return nil, internalError("save alert address", err)
 			}
 		}
+		if in.Body.BrandName != nil {
+			name, err := cleanBrandName(*in.Body.BrandName)
+			if err != nil {
+				return nil, huma.Error400BadRequest(err.Error())
+			}
+			if _, err := s.DB.Exec(ctx, `UPDATE platform_settings SET brand_name = $1 WHERE id = true`, name); err != nil {
+				return nil, internalError("save name", err)
+			}
+		}
 		if in.Body.HTTPS != nil && *in.Body.HTTPS != s.Modules.HTTPS() {
 			if err := s.Modules.SetHTTPS(ctx, *in.Body.HTTPS); err != nil {
 				return nil, internalError("switch https", err)
@@ -152,6 +166,7 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.PlatformVersion = version.Version
 		out.Body.HTTPS = s.Modules.HTTPS()
 		out.Body.AlertWebhook = s.alertWebhook(ctx)
+		out.Body.BrandName = s.brandName(ctx)
 		s.fillCert(ctx, out)
 		return out, nil
 	})
@@ -195,6 +210,7 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.PlatformVersion = version.Version
 		out.Body.HTTPS = s.Modules.HTTPS()
 		out.Body.AlertWebhook = s.alertWebhook(ctx)
+		out.Body.BrandName = s.brandName(ctx)
 		s.fillCert(ctx, out)
 		return out, nil
 	})
@@ -247,6 +263,7 @@ func registerSettings(api huma.API, s *Server) {
 	}, func(ctx context.Context, in *struct{}) (*GetThemeOutput, error) {
 		out := &GetThemeOutput{}
 		out.Body.Theme = s.Modules.Theme()
+		out.Body.Name = s.brandName(ctx)
 		return out, nil
 	})
 }

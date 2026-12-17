@@ -4,6 +4,7 @@ import { useAuthStore } from './stores/auth'
 import { usePortalStore } from './stores/portal'
 import { usePortalModulesStore } from './stores/portalModules'
 import { useChatStore } from './stores/chat'
+import { useThemeStore } from './stores/theme'
 import { useRoute, useRouter } from 'vue-router'
 import { signedOut } from './session'
 import { sessionRetry } from './router'
@@ -13,6 +14,7 @@ const auth = useAuthStore()
 const portal = usePortalStore()
 const portalModules = usePortalModulesStore()
 const chat = useChatStore()
+const themeStore = useThemeStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -50,12 +52,12 @@ watch(
 
 // Unread chat count in the browser tab's title, e.g. "(3) IT Platform" — the
 // one place you can see it while working in another tab.
-const baseTitle = document.title.replace(/^\(\d+\+?\)\s*/, '')
 watch(
-  () => chat.totalUnread,
-  (n) => {
-    document.title = n > 0 ? `(${n > 99 ? '99+' : n}) ${baseTitle}` : baseTitle
+  [() => chat.totalUnread, () => themeStore.name],
+  ([n, name]) => {
+    document.title = n > 0 ? `(${n > 99 ? '99+' : n}) ${name}` : name
   },
+  { immediate: true },
 )
 
 const signingOut = ref(false)
@@ -83,7 +85,7 @@ async function handleLogout() {
     <header v-if="inPortal && portal.username" class="topbar">
       <router-link :to="{ name: 'portal-home' }" class="brand brand-link" title="Home">
         <Icon name="mark" :size="20" />
-        <span>IT Platform</span>
+        <span>{{ themeStore.name }}</span>
       </router-link>
       <nav>
         <router-link v-if="portalModules.modules.wiki" :to="{ name: 'portal-wiki', params: { pathMatch: [] } }">
@@ -111,7 +113,7 @@ async function handleLogout() {
     <header v-else-if="!inPortal && auth.email" class="topbar admin" :class="{ expanded: menuOpen }">
       <div class="brand">
         <Icon name="mark" :size="20" />
-        <span>IT Platform<small>ADMIN WORKSPACE</small></span>
+        <span>{{ themeStore.name }}<small>ADMIN WORKSPACE</small></span>
       </div>
       <button class="menu-toggle secondary" :aria-expanded="menuOpen" aria-controls="admin-navigation" @click="menuOpen = !menuOpen">{{ menuOpen ? 'Close menu' : 'Menu' }}</button>
       <nav id="admin-navigation" aria-label="Administration">

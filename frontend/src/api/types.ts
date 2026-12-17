@@ -159,6 +159,7 @@ export interface SettingsResponse {
   platform_version: string
   https: boolean
   alert_webhook: string
+  brand_name: string
   cert_mode: CertMode
   cert?: CertInfo
   lets_encrypt?: LetsEncryptStatus
@@ -190,6 +191,7 @@ export interface DnsProvider {
 
 export interface ThemeResponse {
   theme: ThemeName
+  name?: string
 }
 
 export interface MeshDevice {

@@ -14,6 +14,7 @@ import SettingsBilling from '../components/SettingsBilling.vue'
 const settings = useSettingsStore()
 const domain = ref('')
 const theme = ref<ThemeName>('slate')
+const brand = ref('')
 const busy = ref(false)
 const saved = ref(false)
 const error = ref('')
@@ -24,9 +25,9 @@ const THEMES: { id: ThemeName; name: string; blurb: string; swatches: string[] }
 ]
 
 const ready = ref(false)
-const dirty = computed(() => ready.value && (domain.value !== settings.baseDomain || theme.value !== settings.theme))
+const dirty = computed(() => ready.value && (domain.value !== settings.baseDomain || theme.value !== settings.theme || brand.value.trim() !== settings.brandName))
 useUnsavedChanges(dirty, busy)
-watch([domain, theme], () => {
+watch([domain, theme, brand], () => {
   saved.value = false
   error.value = ''
 }, { flush: 'sync' })
@@ -37,6 +38,7 @@ async function load() {
     await settings.fetch()
     domain.value = settings.baseDomain
     theme.value = settings.theme
+    brand.value = settings.brandName
     ready.value = true
   } catch {
     error.value = 'Couldn’t load settings. Check your connection and try again.'
@@ -50,9 +52,10 @@ async function save() {
   saved.value = false
   error.value = ''
   try {
-    await settings.save(domain.value, theme.value)
+    await settings.save(domain.value, theme.value, brand.value)
     domain.value = settings.baseDomain
     theme.value = settings.theme
+    brand.value = settings.brandName
     saved.value = true
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 400
@@ -90,6 +93,12 @@ async function save() {
             Changing this only affects services you install <strong>after</strong> saving —
             anything already installed keeps using the old address until it's reinstalled.
           </p>
+        </section>
+
+        <section class="field-group">
+          <label class="field-label" for="brand">Name</label>
+          <input id="brand" :disabled="busy" v-model="brand" type="text" maxlength="60" placeholder="IT Platform" />
+          <p class="hint">Your company or product name. It appears in the header, on the sign-in pages and in the browser tab. Leave it empty to use “IT Platform”.</p>
         </section>
 
         <section class="field-group">

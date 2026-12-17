@@ -2,10 +2,12 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useThemeStore } from '../stores/theme'
 import { loginError } from '../api/client'
 import Icon from '../components/Icon.vue'
 
 const auth = useAuthStore()
+const theme = useThemeStore()
 const router = useRouter()
 
 const email = ref('')
@@ -31,7 +33,7 @@ async function handleSubmit() {
 <template>
   <div class="login">
     <form class="card" @submit.prevent="handleSubmit">
-      <div class="login-brand"><div class="mark"><Icon name="mark" :size="22" /></div><strong>IT Platform</strong></div>
+      <div class="login-brand"><div class="mark"><Icon name="mark" :size="22" /></div><strong>{{ theme.name }}</strong></div>
       <h1>Welcome back</h1>
       <p class="subtitle">Sign in to manage your IT workspace.</p>
       <label>
