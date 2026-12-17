@@ -1,7 +1,7 @@
 {
   "name": "itbox-chat",
   "productName": "ITBox Chat",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Desktop app for the ITBox company chat",
   "main": "src/main.js",
   "author": "ITBox",
