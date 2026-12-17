@@ -1177,7 +1177,6 @@ onMounted(async () => {
 .unread-count.mention { background: var(--accent); color: var(--accent-contrast, #fff); }
 .mention-tag { padding: 0 .2rem; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .mention-tag.me { background: var(--accent); color: var(--accent-contrast, #fff); }
-.message.mentions-me { box-shadow: inset 3px 0 0 var(--accent); }
 .message.pending { opacity: .85; }
 .message.failed { border: 1px solid var(--danger, #c0392b); }
 .pending-failed { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; color: var(--danger, #c0392b); font-size: .85rem; }
