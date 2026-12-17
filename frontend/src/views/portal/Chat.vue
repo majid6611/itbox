@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { OS_LABEL, RELEASES_API, RELEASES_PAGE, detectOS, pickDownload } from '../../utils/desktopApp'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { usePortalStore } from '../../stores/portal'
@@ -523,6 +524,23 @@ onMounted(async () => {
     await selectTarget('group', chat.channels[0])
   }
 })
+
+const desktopOS = detectOS(navigator.userAgent)
+
+// Goes straight to the installer for this computer. If GitHub can't be
+// reached (offline office, no release yet) the plain link opens the
+// downloads page instead.
+async function downloadDesktop(e: MouseEvent) {
+  if (!desktopOS) return
+  e.preventDefault()
+  let url: string | null = null
+  try {
+    const res = await fetch(RELEASES_API)
+    if (res.ok) url = pickDownload(await res.json(), desktopOS)
+  } catch { /* fall back below */ }
+  if (url) window.location.assign(url)
+  else window.open(RELEASES_PAGE, '_blank', 'noopener')
+}
 </script>
 
 <template>
@@ -587,6 +605,7 @@ onMounted(async () => {
       </ul>
       <p v-if="chat.channels.length === 0 && chat.users.length === 0" class="hint">Nothing to show yet.</p>
       </template>
+      <a class="desktop-link" :href="RELEASES_PAGE" target="_blank" rel="noopener" @click="downloadDesktop">⬇ {{ desktopOS ? 'Download for ' + OS_LABEL[desktopOS] : 'Get the desktop app' }}</a>
     </aside>
 
     <main class="thread-pane" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave.self="dragging = false" @drop.prevent="onDrop">
@@ -799,6 +818,17 @@ onMounted(async () => {
 }
 .sidebar h2:first-child {
   margin-top: 0;
+}
+.desktop-link {
+  display: block;
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+.desktop-link:hover {
+  color: var(--text);
 }
 .new-group-btn {
   font-size: 0.8rem;

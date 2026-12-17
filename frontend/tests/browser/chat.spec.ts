@@ -127,3 +127,31 @@ test('a conversation can be muted from the sidebar without opening it', async ({
   // the other conversations were not touched
   await expect(page.getByRole('button', { name: 'Unmute bob' })).toHaveCount(0)
 })
+
+test('the desktop app link downloads the installer for this computer', async ({ page }) => {
+  await chatService(page)
+  await page.route('https://api.github.com/**', route => route.fulfill({ json: [
+    { tag_name: 'v1.0.2', assets: [] },
+    { tag_name: 'desktop-v1.0.1', assets: [
+      { name: 'ITBox.Chat.Setup.1.0.1.exe', browser_download_url: 'https://dl.test/win.exe' },
+      { name: 'ITBox-Chat-1.0.1.dmg', browser_download_url: 'https://dl.test/mac.dmg' },
+      { name: 'ITBox-Chat-1.0.1.AppImage', browser_download_url: 'https://dl.test/linux.AppImage' },
+    ] },
+  ] }))
+  await page.route('https://dl.test/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: 'download' }))
+  await page.goto('/portal/chat')
+  const link = page.getByRole('link', { name: /Download for Linux/ })
+  await expect(link).toBeVisible()
+  await link.click()
+  await expect(page).toHaveURL('https://dl.test/linux.AppImage')
+})
+
+test('the desktop app link falls back to the downloads page when GitHub is unreachable', async ({ page, context }) => {
+  await chatService(page)
+  await page.route('https://api.github.com/**', route => route.abort())
+  await context.route('https://github.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: 'releases' }))
+  await page.goto('/portal/chat')
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('link', { name: /Download for Linux/ }).click()
+  expect((await popup).url()).toContain('github.com/majid6611/itbox/releases')
+})
