@@ -545,8 +545,9 @@ onMounted(async () => {
         <li v-for="c in sortedChannels" :key="c">
           <button :class="{ active: active?.kind === 'group' && active.name === c, muted: isMuted('group', c) }" @click="selectTarget('group', c)">
             <span v-if="unreadCount('group', c)" class="unread-count" :class="{ mention: mentionCount('group', c) }">{{ mentionCount('group', c) ? '@' : '' }}{{ unreadLabel('group', c) }}</span>
-            # {{ c }}<span v-if="isMuted('group', c)" class="mute-mark" title="Muted">🔕</span>
+            # {{ c }}
           </button>
+          <button type="button" class="mute-toggle" :class="{ on: isMuted('group', c) }" :aria-pressed="isMuted('group', c)" :aria-label="(isMuted('group', c) ? 'Unmute ' : 'Mute ') + c" :title="isMuted('group', c) ? 'Muted — click to unmute' : 'Mute'" @click="chat.toggleMute(keyFor('group', c))">{{ isMuted('group', c) ? '🔕' : '🔔' }}</button>
         </li>
       </ul>
 
@@ -567,8 +568,9 @@ onMounted(async () => {
         <li v-for="g in sortedGroups" :key="g.id">
           <button :class="{ active: active?.kind === 'custom' && active.name === g.id, muted: isMuted('custom', g.id) }" @click="selectTarget('custom', g.id)">
             <span v-if="unreadCount('custom', g.id)" class="unread-count" :class="{ mention: mentionCount('custom', g.id) }">{{ mentionCount('custom', g.id) ? '@' : '' }}{{ unreadLabel('custom', g.id) }}</span>
-            🔒 {{ g.name }}<span v-if="isMuted('custom', g.id)" class="mute-mark" title="Muted">🔕</span>
+            🔒 {{ g.name }}
           </button>
+          <button type="button" class="mute-toggle" :class="{ on: isMuted('custom', g.id) }" :aria-pressed="isMuted('custom', g.id)" :aria-label="(isMuted('custom', g.id) ? 'Unmute ' : 'Mute ') + g.name" :title="isMuted('custom', g.id) ? 'Muted — click to unmute' : 'Mute'" @click="chat.toggleMute(keyFor('custom', g.id))">{{ isMuted('custom', g.id) ? '🔕' : '🔔' }}</button>
         </li>
       </ul>
 
@@ -578,8 +580,9 @@ onMounted(async () => {
           <button :class="{ active: active?.kind === 'dm' && active.name === u.username, muted: isMuted('dm', u.username) }" @click="selectTarget('dm', u.username)">
             <span v-if="unreadCount('dm', u.username)" class="unread-count" :class="{ mention: mentionCount('dm', u.username) }">{{ mentionCount('dm', u.username) ? '@' : '' }}{{ unreadLabel('dm', u.username) }}</span>
             <span class="dot" :class="{ online: u.online }"></span>
-            {{ u.username }}<span v-if="isMuted('dm', u.username)" class="mute-mark" title="Muted">🔕</span>
+            {{ u.username }}
           </button>
+          <button type="button" class="mute-toggle" :class="{ on: isMuted('dm', u.username) }" :aria-pressed="isMuted('dm', u.username)" :aria-label="(isMuted('dm', u.username) ? 'Unmute ' : 'Mute ') + u.username" :title="isMuted('dm', u.username) ? 'Muted — click to unmute' : 'Mute'" @click="chat.toggleMute(keyFor('dm', u.username))">{{ isMuted('dm', u.username) ? '🔕' : '🔔' }}</button>
         </li>
       </ul>
       <p v-if="chat.channels.length === 0 && chat.users.length === 0" class="hint">Nothing to show yet.</p>
@@ -1175,7 +1178,13 @@ onMounted(async () => {
 .conn-bar { margin: 0 0 .5rem; padding: .4rem .75rem; border-radius: 6px; background: var(--surface-hover, #eee); color: var(--text-dim); font-size: .85rem; }
 .thread-pane.dragging { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .target-list button.muted { opacity: .6; }
-.mute-mark { margin-left: .35rem; font-size: .75rem; }
+/* Quick mute next to each conversation: shown on hover or keyboard focus, and
+   always for a muted one so it can be found and undone. */
+.target-list li { position: relative; }
+.target-list li .mute-toggle { position: absolute; right: .25rem; top: 50%; transform: translateY(-50%); width: auto; padding: .1rem .3rem; font-size: .75rem; opacity: 0; background: var(--surface, #fff); }
+.target-list li:hover .mute-toggle, .target-list li .mute-toggle:focus-visible, .target-list li .mute-toggle.on { opacity: 1; }
+.target-list li .unread-count { margin-right: .1rem; }
+@media (hover: none) { .target-list li .mute-toggle { opacity: .6; } }
 .unread-count.mention { background: var(--accent); color: var(--accent-contrast, #fff); }
 .mention-tag { padding: 0 .2rem; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .mention-tag.me { background: var(--accent); color: var(--accent-contrast, #fff); }
