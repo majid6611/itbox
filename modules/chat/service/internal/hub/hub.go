@@ -81,6 +81,12 @@ type Message struct {
 	DeletedAt         string      `json:"deleted_at,omitempty"`
 	Attachment        *Attachment `json:"attachment,omitempty"`
 	ReplyTo           *Reply      `json:"reply_to,omitempty"`
+	Reactions         []Reaction  `json:"reactions,omitempty"`
+}
+
+type Reaction struct {
+	Emoji string   `json:"emoji"`
+	Users []string `json:"users"`
 }
 
 type Attachment struct {

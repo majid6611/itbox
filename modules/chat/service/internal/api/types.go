@@ -20,6 +20,14 @@ type MessageOut struct {
 	DeletedAt         string         `json:"deleted_at,omitempty"`
 	Attachment        *AttachmentOut `json:"attachment,omitempty"`
 	ReplyTo           *ReplyOut      `json:"reply_to,omitempty"`
+	Reactions         []ReactionOut  `json:"reactions,omitempty"`
+}
+
+// ReactionOut is one emoji on a message and who put it there, in the order
+// the first person to use it did.
+type ReactionOut struct {
+	Emoji string   `json:"emoji"`
+	Users []string `json:"users"`
 }
 
 // ReplyOut is the quote shown above a reply: who said it and the start of

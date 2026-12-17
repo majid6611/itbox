@@ -259,7 +259,12 @@ func (s *Server) collectMessages(ctx context.Context, rows pgx.Rows) ([]MessageO
 	if err != nil {
 		return nil, err
 	}
+	reactions, err := s.reactionsFor(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	for i := range messages {
+		messages[i].Reactions = reactions[messages[i].ID]
 		if a, ok := attachments[messages[i].ID]; ok {
 			messages[i].Attachment = &a
 		}
@@ -364,6 +369,9 @@ func (s *Server) pushEvent(ctx context.Context, m *MessageOut, eventType string)
 	}
 	if m.ReplyTo != nil {
 		hm.ReplyTo = &hub.Reply{ID: m.ReplyTo.ID, Sender: m.ReplyTo.Sender, Content: m.ReplyTo.Content, Deleted: m.ReplyTo.Deleted}
+	}
+	for _, r := range m.Reactions {
+		hm.Reactions = append(hm.Reactions, hub.Reaction{Emoji: r.Emoji, Users: r.Users})
 	}
 	event := hub.Event{Type: eventType, Message: hm}
 	switch {
