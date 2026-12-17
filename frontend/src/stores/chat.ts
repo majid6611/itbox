@@ -1,8 +1,21 @@
 import { defineStore } from 'pinia'
-import { api } from '../api/client'
+import { api, errorText } from '../api/client'
 import type { ChatCustomGroup, ChatEvent, ChatMessage, ChatUser } from '../api/types'
+import { mentionsUser } from '../utils/chatText'
 
 export type TargetKind = 'group' | 'dm' | 'custom'
+
+// A message the person has sent that the server hasn't confirmed yet, or
+// couldn't take. It lives in the thread until it either arrives or is
+// discarded, so a failed send is never lost.
+export interface PendingMessage {
+  tempId: number
+  content: string
+  replyToId?: number
+  status: 'sending' | 'failed'
+  error: string
+}
+let pendingSeq = 0
 
 // Matches the server's history page size — a shorter page means no more.
 const PAGE_SIZE = 50
@@ -38,6 +51,16 @@ export const useChatStore = defineStore('chat', {
     // Unread count per thread. Loaded from the server (read state is stored
     // there, so it survives a reload) and bumped live by the WS handler.
     unread: {} as Record<string, number>,
+    // How many of those unread mention me, per thread.
+    mentions: {} as Record<string, number>,
+    // Newest message id per thread, to list conversations by recent activity.
+    latest: {} as Record<string, number>,
+    // Conversations I've muted (thread key -> true).
+    muted: {} as Record<string, boolean>,
+    pending: {} as Record<string, PendingMessage[]>,
+    // Set once the live connection has been up, so a later drop reads as
+    // "reconnecting" rather than "connecting".
+    everConnected: false,
     // Whether a thread may have older messages than the ones loaded.
     hasMore: {} as Record<string, boolean>,
     // Who is typing where: thread key -> username -> when that notice
@@ -48,8 +71,22 @@ export const useChatStore = defineStore('chat', {
     wsConnected: false,
   }),
   getters: {
-    hasUnread: (state) => Object.values(state.unread).some((n) => n > 0),
-    totalUnread: (state) => Object.values(state.unread).reduce((a, n) => a + n, 0),
+    // What to show as unread: a muted thread only counts messages that
+    // mention me.
+    visibleUnread: (state): Record<string, number> => {
+      const out: Record<string, number> = {}
+      for (const [k, n] of Object.entries(state.unread)) {
+        const shown = state.muted[k] ? Math.min(n, state.mentions[k] ?? 0) : n
+        if (shown > 0) out[k] = shown
+      }
+      return out
+    },
+    hasUnread(): boolean {
+      return Object.keys(this.visibleUnread).length > 0
+    },
+    totalUnread(): number {
+      return Object.values(this.visibleUnread).reduce((a, n) => a + n, 0)
+    },
   },
   actions: {
     async fetchChannels() {
@@ -94,14 +131,21 @@ export const useChatStore = defineStore('chat', {
       this.hasMore[key] = older.length >= PAGE_SIZE
     },
     async fetchUnread() {
-      const res = await api.get<{ counts: Record<string, number> }>('/portal/chat/unread')
+      const res = await api.get<{ counts: Record<string, number>; mentions?: Record<string, number>; latest?: Record<string, number> }>(
+        '/portal/chat/unread',
+      )
       this.unread = res.counts ?? {}
+      this.mentions = res.mentions ?? {}
+      this.latest = res.latest ?? {}
+      const m = await api.get<{ keys: string[] }>('/portal/chat/muted')
+      this.muted = Object.fromEntries((m.keys ?? []).map((k) => [k, true]))
     },
     // Tell the server a thread is read up to its newest loaded message, and
     // clear the local count. Read state is stored per person on the server,
     // so another tab or device (and a reload) agree on it.
     markRead(key: string) {
       this.unread[key] = 0
+      this.mentions[key] = 0
       const list = this.messagesByTarget[key]
       const last = list?.[list.length - 1]
       if (last) api.post('/portal/chat/read', { key, message_id: last.id }).catch(() => {})
@@ -133,6 +177,7 @@ export const useChatStore = defineStore('chat', {
     // since a backfill and a live push can both deliver the same message.
     addMessage(m: ChatMessage) {
       const key = keyForMessage(m, this.myUsername)
+      if (m.id > (this.latest[key] ?? 0)) this.latest[key] = m.id
       const list = this.messagesByTarget[key]
       // A thread that hasn't been opened has no list yet; its history is
       // fetched in full when it is, so don't start it with just this one
@@ -142,16 +187,67 @@ export const useChatStore = defineStore('chat', {
       list.push(m)
       return true
     },
+    // Sends a message. It shows in the thread at once as "sending" and, if the
+    // server can't take it, stays there as "not sent" with the reason, ready
+    // to retry — it never just disappears. The server's answer is added
+    // directly (the live push of the same message is then ignored as a duplicate).
     async sendMessage(kind: TargetKind, name: string | number, content: string, replyToId?: number) {
+      const key = targetKey(kind, name)
+      const p: PendingMessage = { tempId: ++pendingSeq, content, replyToId, status: 'sending', error: '' }
+      ;(this.pending[key] ??= []).push(p)
+      await this.deliver(kind, name, p.tempId)
+    },
+    async deliver(kind: TargetKind, name: string | number, tempId: number) {
+      const key = targetKey(kind, name)
+      const p = this.pending[key]?.find((x) => x.tempId === tempId)
+      if (!p) return
+      p.status = 'sending'
+      p.error = ''
       const target =
         kind === 'group' ? { group_name: name } : kind === 'custom' ? { custom_group_id: name } : { recipient_username: name }
-      const body = { ...target, content, ...(replyToId ? { reply_to_id: replyToId } : {}) }
-      // Not appended locally here on purpose — the server echoes every
-      // sent message back over the WebSocket (group/custom group: to
-      // everyone who can see it, DM: to both participants, including the
-      // sender's own other tabs), so the WS handler below is the single
-      // place messages get added. Avoids ever showing a message twice.
-      await api.post('/portal/chat/messages', body)
+      try {
+        const sent = await api.post<ChatMessage>('/portal/chat/messages', {
+          ...target,
+          content: p.content,
+          ...(p.replyToId ? { reply_to_id: p.replyToId } : {}),
+        })
+        this.addMessage(sent)
+        this.pending[key] = (this.pending[key] ?? []).filter((x) => x.tempId !== tempId)
+      } catch (e) {
+        p.status = 'failed'
+        p.error = errorText(e, "Couldn't reach the server.")
+      }
+    },
+    retryPending(kind: TargetKind, name: string | number, tempId: number) {
+      return this.deliver(kind, name, tempId)
+    },
+    discardPending(kind: TargetKind, name: string | number, tempId: number) {
+      const key = targetKey(kind, name)
+      this.pending[key] = (this.pending[key] ?? []).filter((x) => x.tempId !== tempId)
+    },
+    pendingFor(kind: TargetKind, name: string | number): PendingMessage[] {
+      return this.pending[targetKey(kind, name)] ?? []
+    },
+    async toggleMute(key: string) {
+      const next = !this.muted[key]
+      this.muted[key] = next
+      try {
+        await api.put('/portal/chat/muted', { key, muted: next })
+      } catch {
+        this.muted[key] = !next
+      }
+    },
+    // Add my reaction to a message, or take it back. The server pushes the
+    // result to everyone; applying the answer here too keeps this tab right
+    // even if the live connection is down.
+    async react(m: ChatMessage, emoji: string) {
+      const updated = await api.post<ChatMessage>(`/portal/chat/messages/${m.id}/reactions`, { emoji })
+      this.replaceMessage(updated)
+    },
+    replaceMessage(m: ChatMessage) {
+      const list = this.messagesByTarget[keyForMessage(m, this.myUsername)]
+      const i = list?.findIndex((x) => x.id === m.id) ?? -1
+      if (list && i !== -1) list[i] = m
     },
     async sendFile(kind: TargetKind, name: string | number, file: File, caption: string) {
       const form = new FormData()
@@ -236,6 +332,8 @@ export const useChatStore = defineStore('chat', {
     },
     notifyNewMessage(m: ChatMessage) {
       if (!('Notification' in window) || Notification.permission !== 'granted') return
+      const key = keyForMessage(m, this.myUsername)
+      if (this.muted[key] && !mentionsUser(m.content, this.myUsername)) return
       if (document.visibilityState === 'visible') return
       const title = m.group_name ? `#${m.group_name}` : m.sender_username
       const body = m.attachment ? `📎 ${m.attachment.filename}` : m.content
@@ -252,6 +350,7 @@ export const useChatStore = defineStore('chat', {
       const ws = new WebSocket(`${proto}//${window.location.host}/api/portal/chat/ws`)
       ws.onopen = () => {
         this.wsConnected = true
+        this.everConnected = true
         this.backfill()
       }
       ws.onclose = () => {
@@ -296,19 +395,14 @@ export const useChatStore = defineStore('chat', {
             this.markRead(key)
           } else {
             this.unread[key] = (this.unread[key] ?? 0) + 1
+            if (mentionsUser(m.content, this.myUsername)) this.mentions[key] = (this.mentions[key] ?? 0) + 1
             this.notifyNewMessage(m)
           }
         } else if (event.type === 'message_updated' && event.message) {
           // An edit or a delete on a message already in the thread —
           // find it by id and replace it in place, same as any other
           // live-arriving message just without appending.
-          const m = event.message
-          const key = keyForMessage(m, this.myUsername)
-          const list = this.messagesByTarget[key]
-          if (list) {
-            const i = list.findIndex((x) => x.id === m.id)
-            if (i !== -1) list[i] = m
-          }
+          this.replaceMessage(event.message)
         }
       }
       this.ws = ws
@@ -317,6 +411,11 @@ export const useChatStore = defineStore('chat', {
       this.myUsername = ''
       this.activeKey = null
       this.unread = {}
+      this.mentions = {}
+      this.latest = {}
+      this.muted = {}
+      this.pending = {}
+      this.everConnected = false
       this.ws?.close()
       this.ws = null
     },

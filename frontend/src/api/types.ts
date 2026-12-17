@@ -288,6 +288,12 @@ export interface ChatMessage {
   deleted_at?: string
   attachment?: ChatAttachment
   reply_to?: ChatReply
+  reactions?: ChatReaction[]
+}
+
+export interface ChatReaction {
+  emoji: string
+  users: string[]
 }
 
 export interface ChatReply {

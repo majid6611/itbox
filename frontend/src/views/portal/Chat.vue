@@ -5,6 +5,7 @@ import { usePortalStore } from '../../stores/portal'
 import { usePortalModulesStore } from '../../stores/portalModules'
 import { useChatStore, type TargetKind } from '../../stores/chat'
 import type { ChatMessage } from '../../api/types'
+import { applyMention, isImageName, mentionQuery, mentionTokens, mentionsUser } from '../../utils/chatText'
 
 const portal = usePortalStore()
 const portalModules = usePortalModulesStore()
@@ -145,8 +146,23 @@ function keyFor(kind: TargetKind, name: string | number) {
   return `${kind}:${name}`
 }
 function unreadCount(kind: TargetKind, name: string | number) {
-  return chat.unread[keyFor(kind, name)] ?? 0
+  return chat.visibleUnread[keyFor(kind, name)] ?? 0
 }
+function mentionCount(kind: TargetKind, name: string | number) {
+  return chat.mentions[keyFor(kind, name)] ?? 0
+}
+function isMuted(kind: TargetKind, name: string | number) {
+  return !!chat.muted[keyFor(kind, name)]
+}
+// Conversations by recent activity: whoever wrote last is on top, the rest
+// stay in alphabetical order.
+function byActivity<T>(list: T[], kind: TargetKind, nameOf: (x: T) => string | number): T[] {
+  const rank = (x: T) => chat.latest[keyFor(kind, nameOf(x))] ?? 0
+  return [...list].sort((a, b) => rank(b) - rank(a) || String(nameOf(a)).localeCompare(String(nameOf(b))))
+}
+const sortedChannels = computed(() => byActivity(chat.channels, 'group', (c) => c))
+const sortedGroups = computed(() => byActivity(chat.customGroups, 'custom', (g) => g.id))
+const sortedUsers = computed(() => byActivity(chat.users, 'dm', (u) => u.username))
 function unreadLabel(kind: TargetKind, name: string | number) {
   const n = unreadCount(kind, name)
   return n > 99 ? '99+' : String(n)
@@ -180,6 +196,14 @@ watch(
   },
 )
 
+watch(
+  () => (active.value ? chat.pendingFor(active.value.kind, active.value.name).length : 0),
+  async () => {
+    await nextTick()
+    scrollToBottom()
+  },
+)
+
 const hasOlder = computed(() => !!active.value && !!chat.hasMore[keyFor(active.value.kind, active.value.name)])
 const loadingOlder = ref(false)
 async function loadOlder() {
@@ -203,31 +227,28 @@ function onVisible() {
   if (document.visibilityState === 'visible' && chat.activeKey) chat.markRead(chat.activeKey)
 }
 
-async function send() {
+function send() {
   const text = draft.value.trim()
   if (!text || !active.value) return
+  const reply = replyingTo.value?.id
   draft.value = ''
+  mention.value = null
   showEmoji.value = false
-  sending.value = true
-  sendError.value = ''
-  try {
-    await chat.sendMessage(active.value.kind, active.value.name, text, replyingTo.value?.id)
-    replyingTo.value = null
-  } catch (e) {
-    // Put the text back — a refused send (too long, sending too fast) must
-    // not eat what the person typed.
-    draft.value = text
-    sendError.value = errorText(e)
-  } finally {
-    sending.value = false
-  }
+  replyingTo.value = null
+  // Not awaited: the message appears in the thread as "Sending…" at once and
+  // stays there with a Retry button if it can't go — it is never lost.
+  chat.sendMessage(active.value.kind, active.value.name, text, reply)
 }
 
 async function pickFile(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file || !active.value) return
+  if (file) await sendFile(file)
+}
+
+async function sendFile(file: File) {
+  if (!active.value) return
   sending.value = true
   sendError.value = ''
   try {
@@ -308,7 +329,86 @@ const typingText = computed(() => {
 })
 function onDraftInput() {
   if (active.value && draft.value) chat.sendTyping(active.value.kind, active.value.name)
+  updateMention()
 }
+
+// --- @mentions while typing ---------------------------------------------------
+const mention = ref<{ start: number; query: string } | null>(null)
+const mentionPick = ref(0)
+const mentionChoices = computed(() => {
+  if (!mention.value) return []
+  const q = mention.value.query.toLowerCase()
+  return chat.users
+    .map((u) => u.username)
+    .filter((n) => n !== portal.username && n.toLowerCase().includes(q))
+    .sort((a, b) => Number(b.toLowerCase().startsWith(q)) - Number(a.toLowerCase().startsWith(q)) || a.localeCompare(b))
+    .slice(0, 6)
+})
+function updateMention() {
+  const el = draftInput.value
+  mention.value = el ? mentionQuery(draft.value, el.selectionStart ?? draft.value.length) : null
+  mentionPick.value = 0
+}
+async function chooseMention(name: string) {
+  const el = draftInput.value
+  if (!mention.value || !el) return
+  const r = applyMention(draft.value, mention.value.start, el.selectionStart ?? draft.value.length, name)
+  draft.value = r.text
+  mention.value = null
+  await nextTick()
+  el.focus()
+  el.setSelectionRange(r.caret, r.caret)
+}
+function onDraftKey(e: KeyboardEvent) {
+  if (!mention.value || mentionChoices.value.length === 0) return
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const n = mentionChoices.value.length
+    mentionPick.value = (mentionPick.value + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
+  } else if (e.key === 'Enter' || e.key === 'Tab') {
+    e.preventDefault()
+    chooseMention(mentionChoices.value[mentionPick.value])
+  } else if (e.key === 'Escape') {
+    mention.value = null
+  }
+}
+const userNames = computed(() => chat.users.map((u) => u.username).concat(portal.username ? [portal.username] : []))
+function mentionsMe(m: ChatMessage) {
+  return !!portal.username && m.sender_username !== portal.username && !m.deleted_at && mentionsUser(m.content, portal.username)
+}
+
+// --- pictures: paste or drop to send, show inline -----------------------------
+const brokenImages = ref<Set<number>>(new Set())
+function showAsImage(m: ChatMessage) {
+  return !!m.attachment && isImageName(m.attachment.filename) && !brokenImages.value.has(m.attachment.id)
+}
+function onPaste(e: ClipboardEvent) {
+  const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith('image/'))
+  if (!file) return
+  e.preventDefault()
+  // A pasted screenshot has a generic name; give it a useful one.
+  const ext = file.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png'
+  sendFile(file.name && file.name !== 'image.png' ? file : new File([file], `Pasted image.${ext}`, { type: file.type }))
+}
+const dragging = ref(false)
+function onDrop(e: DragEvent) {
+  dragging.value = false
+  const file = e.dataTransfer?.files?.[0]
+  if (file) sendFile(file)
+}
+
+// --- reactions ---------------------------------------------------------------
+const REACTIONS = ['👍', '❤️', '😂', '🎉', '😮', '🙏']
+const reactionPickerFor = ref<number | null>(null)
+async function react(m: ChatMessage, emoji: string) {
+  reactionPickerFor.value = null
+  try {
+    await chat.react(m, emoji)
+  } catch (e) {
+    sendError.value = errorText(e)
+  }
+}
+const iReacted = (r: { users: string[] }) => !!portal.username && r.users.includes(portal.username)
 
 // --- links inside a message -----------------------------------------------
 // Only http(s) addresses become links, built as text/href pairs and
@@ -440,10 +540,10 @@ onMounted(async () => {
       <template v-else>
       <h2>Channels</h2>
       <ul class="target-list">
-        <li v-for="c in chat.channels" :key="c">
-          <button :class="{ active: active?.kind === 'group' && active.name === c }" @click="selectTarget('group', c)">
-            <span v-if="unreadCount('group', c)" class="unread-count">{{ unreadLabel('group', c) }}</span>
-            # {{ c }}
+        <li v-for="c in sortedChannels" :key="c">
+          <button :class="{ active: active?.kind === 'group' && active.name === c, muted: isMuted('group', c) }" @click="selectTarget('group', c)">
+            <span v-if="unreadCount('group', c)" class="unread-count" :class="{ mention: mentionCount('group', c) }">{{ mentionCount('group', c) ? '@' : '' }}{{ unreadLabel('group', c) }}</span>
+            # {{ c }}<span v-if="isMuted('group', c)" class="mute-mark" title="Muted">🔕</span>
           </button>
         </li>
       </ul>
@@ -462,21 +562,21 @@ onMounted(async () => {
         <button type="submit">Create</button>
       </form>
       <ul class="target-list">
-        <li v-for="g in chat.customGroups" :key="g.id">
-          <button :class="{ active: active?.kind === 'custom' && active.name === g.id }" @click="selectTarget('custom', g.id)">
-            <span v-if="unreadCount('custom', g.id)" class="unread-count">{{ unreadLabel('custom', g.id) }}</span>
-            🔒 {{ g.name }}
+        <li v-for="g in sortedGroups" :key="g.id">
+          <button :class="{ active: active?.kind === 'custom' && active.name === g.id, muted: isMuted('custom', g.id) }" @click="selectTarget('custom', g.id)">
+            <span v-if="unreadCount('custom', g.id)" class="unread-count" :class="{ mention: mentionCount('custom', g.id) }">{{ mentionCount('custom', g.id) ? '@' : '' }}{{ unreadLabel('custom', g.id) }}</span>
+            🔒 {{ g.name }}<span v-if="isMuted('custom', g.id)" class="mute-mark" title="Muted">🔕</span>
           </button>
         </li>
       </ul>
 
       <h2>Direct Messages</h2>
       <ul class="target-list">
-        <li v-for="u in chat.users" :key="u.username">
-          <button :class="{ active: active?.kind === 'dm' && active.name === u.username }" @click="selectTarget('dm', u.username)">
-            <span v-if="unreadCount('dm', u.username)" class="unread-count">{{ unreadLabel('dm', u.username) }}</span>
+        <li v-for="u in sortedUsers" :key="u.username">
+          <button :class="{ active: active?.kind === 'dm' && active.name === u.username, muted: isMuted('dm', u.username) }" @click="selectTarget('dm', u.username)">
+            <span v-if="unreadCount('dm', u.username)" class="unread-count" :class="{ mention: mentionCount('dm', u.username) }">{{ mentionCount('dm', u.username) ? '@' : '' }}{{ unreadLabel('dm', u.username) }}</span>
             <span class="dot" :class="{ online: u.online }"></span>
-            {{ u.username }}
+            {{ u.username }}<span v-if="isMuted('dm', u.username)" class="mute-mark" title="Muted">🔕</span>
           </button>
         </li>
       </ul>
@@ -484,7 +584,10 @@ onMounted(async () => {
       </template>
     </aside>
 
-    <main class="thread-pane">
+    <main class="thread-pane" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave.self="dragging = false" @drop.prevent="onDrop">
+      <p v-if="!chat.wsConnected" class="conn-bar" role="status">
+        {{ chat.everConnected ? 'Reconnecting… messages you miss will appear when the connection is back.' : 'Connecting…' }}
+      </p>
       <div v-if="!active" class="empty-state">
         <p>Pick a channel, group, or person to start chatting.</p>
       </div>
@@ -511,6 +614,13 @@ onMounted(async () => {
               <button @click="showAddMember = !showAddMember">+ Add person</button>
               <button type="button" class="secondary" @click="leaveGroup">Leave group</button>
             </div>
+            <button
+              type="button"
+              class="secondary"
+              :aria-pressed="isMuted(active.kind, active.name)"
+              :title="isMuted(active.kind, active.name) ? 'Unmute this conversation' : 'Mute this conversation — no alerts, unless someone mentions you'"
+              @click="chat.toggleMute(keyFor(active.kind, active.name))"
+            >{{ isMuted(active.kind, active.name) ? '🔕 Muted' : '🔔 Mute' }}</button>
             <button v-if="portalModules.videoCallBaseURL" class="secondary" @click="startCall">📹 Start call</button>
             <button v-if="notifPermission === 'default'" class="notif-btn" @click="enableNotifications">🔔 Enable notifications</button>
             <span v-else-if="notifPermission === 'denied'" class="hint-inline">Notifications blocked in browser settings</span>
@@ -534,7 +644,7 @@ onMounted(async () => {
             :id="`msg-${m.id}`"
             :key="m.id"
             class="message"
-            :class="{ mine: m.sender_username === portal.username, highlight: highlightId === m.id }"
+            :class="{ mine: m.sender_username === portal.username, highlight: highlightId === m.id, 'mentions-me': mentionsMe(m) }"
           >
             <div class="message-meta">
               <strong>{{ m.sender_username }}</strong>
@@ -568,13 +678,37 @@ onMounted(async () => {
               <p v-else-if="m.content">
                 <template v-for="(seg, i) in segments(m.content)" :key="i">
                   <a v-if="seg.href" :href="seg.href" target="_blank" rel="noopener noreferrer">{{ seg.text }}</a>
-                  <template v-else>{{ seg.text }}</template>
+                  <template v-else>
+                    <template v-for="(piece, j) in mentionTokens(seg.text, userNames, portal.username ?? '')" :key="j">
+                      <span v-if="piece.mention" class="mention-tag" :class="{ me: piece.mention === 'me' }">{{ piece.text }}</span>
+                      <template v-else>{{ piece.text }}</template>
+                    </template>
+                  </template>
                 </template>
               </p>
-              <a v-if="m.attachment" :href="`/api/portal/chat/attachments/${m.attachment.id}`" target="_blank" rel="noopener" class="attachment-link">
+              <a v-if="showAsImage(m)" :href="`/api/portal/chat/attachments/${m.attachment!.id}`" target="_blank" rel="noopener" class="image-link">
+                <img :src="`/api/portal/chat/attachments/${m.attachment!.id}`" :alt="m.attachment!.filename" loading="lazy" @error="brokenImages.add(m.attachment!.id)" />
+              </a>
+              <a v-else-if="m.attachment" :href="`/api/portal/chat/attachments/${m.attachment.id}`" target="_blank" rel="noopener" class="attachment-link">
                 📎 {{ m.attachment.filename }} ({{ Math.ceil(m.attachment.size_bytes / 1024) }} KB)
               </a>
+              <div v-if="m.reactions?.length" class="reactions">
+                <button
+                  v-for="r in m.reactions"
+                  :key="r.emoji"
+                  type="button"
+                  class="reaction-chip"
+                  :class="{ mine: iReacted(r) }"
+                  :title="r.users.join(', ')"
+                  :aria-pressed="iReacted(r)"
+                  @click="react(m, r.emoji)"
+                >{{ r.emoji }} {{ r.users.length }}</button>
+              </div>
               <div class="message-actions">
+                <button type="button" :aria-expanded="reactionPickerFor === m.id" @click="reactionPickerFor = reactionPickerFor === m.id ? null : m.id">React</button>
+                <span v-if="reactionPickerFor === m.id" class="reaction-picker">
+                  <button v-for="e in REACTIONS" :key="e" type="button" :aria-label="`React with ${e}`" @click="react(m, e)">{{ e }}</button>
+                </span>
                 <button type="button" @click="startReply(m)">Reply</button>
                 <template v-if="m.sender_username === portal.username">
                   <button type="button" @click="startEdit(m)">Edit</button>
@@ -583,7 +717,21 @@ onMounted(async () => {
               </div>
             </template>
           </div>
-          <p v-if="messages.length === 0" class="hint">No messages yet — say hello.</p>
+          <div
+            v-for="p in chat.pendingFor(active.kind, active.name)"
+            :key="'p' + p.tempId"
+            class="message mine pending"
+            :class="{ failed: p.status === 'failed' }"
+          >
+            <p>{{ p.content }}</p>
+            <div v-if="p.status === 'sending'" class="hint-inline">Sending…</div>
+            <div v-else class="pending-failed" role="alert">
+              <span>Not sent — {{ p.error }}</span>
+              <button type="button" @click="chat.retryPending(active.kind, active.name, p.tempId)">Retry</button>
+              <button type="button" class="secondary" @click="chat.discardPending(active.kind, active.name, p.tempId)">Discard</button>
+            </div>
+          </div>
+          <p v-if="messages.length === 0 && chat.pendingFor(active.kind, active.name).length === 0" class="hint">No messages yet — say hello.</p>
         </div>
 
         <div v-if="showEmoji" class="emoji-picker">
@@ -595,11 +743,21 @@ onMounted(async () => {
           <button type="button" aria-label="Cancel reply" @click="replyingTo = null">×</button>
         </div>
         <p v-if="sendError" class="send-error">{{ sendError }}</p>
+        <ul v-if="mention && mentionChoices.length" class="mention-list" role="listbox" aria-label="People to mention">
+          <li
+            v-for="(n, i) in mentionChoices"
+            :key="n"
+            role="option"
+            :aria-selected="i === mentionPick"
+            :class="{ picked: i === mentionPick }"
+            @mousedown.prevent="chooseMention(n)"
+          >@{{ n }}</li>
+        </ul>
         <form class="composer" @submit.prevent="send">
           <button type="button" :disabled="sending" @click="showEmoji = !showEmoji">😊</button>
           <button type="button" :disabled="sending" @click="fileInput?.click()">📎</button>
           <input ref="fileInput" type="file" hidden @change="pickFile" />
-          <input ref="draftInput" v-model="draft" type="text" maxlength="4000" placeholder="Type a message…" :disabled="sending" @input="onDraftInput" />
+          <input ref="draftInput" v-model="draft" type="text" maxlength="4000" placeholder="Type a message…  (@ to mention someone)" :disabled="sending" @input="onDraftInput" @keydown="onDraftKey" @click="updateMention" @paste="onPaste" />
           <button type="submit" :disabled="sending || !draft.trim()">Send</button>
         </form>
       </template>
@@ -1009,4 +1167,26 @@ onMounted(async () => {
     gap: 0.35rem 0.75rem;
   }
 }
+
+.conn-bar { margin: 0 0 .5rem; padding: .4rem .75rem; border-radius: 6px; background: var(--surface-hover, #eee); color: var(--text-dim); font-size: .85rem; }
+.thread-pane.dragging { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.target-list button.muted { opacity: .6; }
+.mute-mark { margin-left: .35rem; font-size: .75rem; }
+.unread-count.mention { background: var(--accent); color: var(--accent-contrast, #fff); }
+.mention-tag { padding: 0 .2rem; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.mention-tag.me { background: var(--accent); color: var(--accent-contrast, #fff); }
+.message.mentions-me { box-shadow: inset 3px 0 0 var(--accent); }
+.message.pending { opacity: .85; }
+.message.failed { border: 1px solid var(--danger, #c0392b); }
+.pending-failed { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; color: var(--danger, #c0392b); font-size: .85rem; }
+.image-link { display: inline-block; margin-top: .3rem; }
+.image-link img { display: block; max-width: min(100%, 22rem); max-height: 16rem; border-radius: 8px; }
+.reactions { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .35rem; }
+.reaction-chip { padding: .1rem .5rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; font-size: .8rem; cursor: pointer; }
+.reaction-chip.mine { border-color: var(--accent); background: var(--accent-soft); }
+.reaction-picker { display: inline-flex; gap: .15rem; }
+.reaction-picker button { padding: .1rem .35rem; }
+.mention-list { list-style: none; margin: 0 0 .25rem; padding: .25rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, #fff); max-width: 16rem; }
+.mention-list li { padding: .3rem .5rem; border-radius: 6px; cursor: pointer; }
+.mention-list li.picked { background: var(--accent-soft); }
 </style>
