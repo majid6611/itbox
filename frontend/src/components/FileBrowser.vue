@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from './Icon.vue'
 import FileTrash from './FileTrash.vue'
 import { itemPath, useFilesStore, type FileItem } from '../stores/files'
+import { itemsFromDrop, itemsFromFileList, MAX_FILES, type UploadItem } from '../utils/dropEntries'
 
 const files = useFilesStore()
 const view = ref<'files' | 'trash'>('files')
@@ -10,6 +11,7 @@ const query = ref('')
 const notice = ref('')
 const dragging = ref(false)
 const picker = ref<HTMLInputElement | null>(null)
+const folderPicker = ref<HTMLInputElement | null>(null)
 
 let timer: ReturnType<typeof setTimeout> | undefined
 function onSearchInput() {
@@ -68,20 +70,46 @@ function size(n: number) {
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '')
 
 // ---- upload ----
-async function send(list: File[]) {
-  if (!list.length || atTop.value || searching.value) return
+const TOP_HINT = 'Open My files or a team folder first, then drop your files there.'
+async function send(items: UploadItem[], folders: string[] = [], truncated = false) {
+  if (searching.value) return
+  if (atTop.value) {
+    notice.value = TOP_HINT
+    return
+  }
+  if (!items.length && !folders.length) return
   notice.value = ''
-  await files.upload(list)
+  await files.uploadItems(items, folders)
+  if (truncated) notice.value = `Only the first ${MAX_FILES} files were uploaded — drop the rest again.`
 }
 function onPick(e: Event) {
   const input = e.target as HTMLInputElement
   const list = Array.from(input.files ?? [])
   input.value = ''
-  send(list)
+  send(itemsFromFileList(list))
 }
-function onDrop(e: DragEvent) {
+
+// A counter, not a flag: moving over a child element fires dragleave on the
+// one just left, which would make the "drop here" outline flicker off.
+let dragDepth = 0
+const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
+function onDragEnter(e: DragEvent) {
+  if (!carriesFiles(e)) return
+  dragDepth++
+  dragging.value = true
+}
+function onDragLeave() {
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) dragging.value = false
+}
+async function onDrop(e: DragEvent) {
+  dragDepth = 0
   dragging.value = false
-  send(Array.from(e.dataTransfer?.files ?? []))
+  if (!e.dataTransfer || searching.value) return
+  // Read the drop right now: the browser empties it as soon as this handler yields.
+  const dropped = itemsFromDrop(e.dataTransfer)
+  const r = await dropped
+  await send(r.items, r.folders, r.truncated)
 }
 
 // ---- new folder / rename ----
@@ -136,8 +164,9 @@ async function restored(path: string) {
     v-else
     class="browser"
     :class="{ dragging }"
-    @dragover.prevent="dragging = !atTop && !searching"
-    @dragleave.prevent="dragging = false"
+    @dragenter.prevent="onDragEnter"
+    @dragover.prevent
+    @dragleave.prevent="onDragLeave"
     @drop.prevent="onDrop"
   >
     <div class="toolbar">
@@ -147,8 +176,10 @@ async function restored(path: string) {
       </label>
       <template v-if="!atTop && !searching">
         <button type="button" :disabled="files.uploading" @click="picker?.click()">Upload files</button>
+        <button type="button" class="secondary" :disabled="files.uploading" @click="folderPicker?.click()">Upload folder</button>
         <button type="button" class="secondary" @click="startFolder">New folder</button>
-        <input ref="picker" type="file" multiple hidden @change="onPick" />
+        <input ref="picker" type="file" multiple hidden aria-label="Choose files to upload" @change="onPick" />
+        <input ref="folderPicker" type="file" webkitdirectory hidden aria-label="Choose a folder to upload" @change="onPick" />
       </template>
       <button type="button" class="secondary" @click="openTrash">Trash</button>
     </div>
@@ -169,7 +200,10 @@ async function restored(path: string) {
       {{ files.error }} <button type="button" class="secondary small" @click="files.refresh()">Try again</button>
     </p>
     <p v-if="notice" role="status" class="notice">{{ notice }}</p>
-    <p v-if="files.uploading" role="status" class="notice">Uploading…</p>
+    <p v-if="files.uploading" role="status" class="notice">
+      <template v-if="files.progress.total">Uploading {{ Math.min(files.progress.done + 1, files.progress.total) }} of {{ files.progress.total }} — {{ files.progress.current }}</template>
+      <template v-else>Uploading…</template>
+    </p>
 
     <form v-if="creating" class="inline" @submit.prevent="makeFolder">
       <input id="new-folder-name" v-model="folderName" placeholder="Folder name" aria-label="Folder name" maxlength="255" />
@@ -181,7 +215,7 @@ async function restored(path: string) {
     <p v-else-if="rows.length === 0 && !files.error" class="empty">
       <template v-if="searching">No file or folder has that name.</template>
       <template v-else-if="atTop">Nothing to show yet.</template>
-      <template v-else>Nothing here yet — drag files in or press Upload files.</template>
+      <template v-else>Nothing here yet — drag files or folders in, or press Upload files.</template>
     </p>
     <p v-if="searching && files.partial" class="hint">Showing the first matches only — try a longer name to narrow it down.</p>
 
@@ -209,7 +243,7 @@ async function restored(path: string) {
         </template>
       </li>
     </ul>
-    <p v-if="dragging" class="drop">Drop files to upload them here</p>
+    <p v-if="dragging" class="drop">{{ atTop ? 'Open My files or a team folder first, then drop your files there.' : 'Drop files or folders to upload them here' }}</p>
   </div>
 </template>
 
