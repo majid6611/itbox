@@ -21,6 +21,7 @@
     "productName": "ITBox Chat",
     "files": [
       "src/**/*",
+      "build/icon.png",
       "build/tray*.png",
       "build/badge.png",
       "package.json"
