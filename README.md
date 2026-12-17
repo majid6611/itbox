@@ -562,7 +562,7 @@ across multiple requests can still expose intermediate versions.
 
 Employees open **Files** in the portal and work with the company files without
 connecting a drive: browse folders, search by file name, upload (button or
-drag and drop), download, make folders, rename and delete. **Connect as a
+drag and drop, many files at once, whole folders too), download, make folders, rename and delete. **Connect as a
 drive** is the second tab, with the Windows/Mac/Linux/phone guide.
 
 - **Who sees what** is the same as on the drive: your own folder, your
@@ -582,6 +582,12 @@ drive** is the second tab, with the Windows/Mac/Linux/phone guide.
   the person's three folders, with a 30-second cache that any change made
   through the browser drops. Very large folders are read only partway and the
   page says so.
+- **Drag and drop** works inside a folder (the top-level lists explain "open My
+  files or a team folder first"). Dropped or picked folders (**Upload folder**
+  button) keep their structure: sub-folders are created first, an existing
+  folder is merged into, and one failing file doesn't stop the rest. Progress
+  shows "Uploading 2 of 5", and a drop is capped at 1000 files. Empty folders
+  come through drops only; the folder picker skips them.
 - **Uploads** stream straight through to the file share and never overwrite:
   an existing name becomes `name (2).ext`. The limit is 4 GB per file (nginx
   `location = /api/portal/files/upload` and the backend's `maxUploadBytes`).
@@ -675,3 +681,5 @@ Home shows what needs the person first — unread chats and today's calendar eve
 ## Chat
 
 Besides direct messages, channels and private groups, chat supports: **@mentions** (typing `@` offers people; a mention counts as unread and notifies you even in a muted conversation), **mute** per conversation, conversations **sorted by latest activity**, **reactions** (👍 ❤️ 😂 🎉 😮 🙏), **images shown inline** (paste or drop one to send it), and **safe sending** — a message that can't be sent stays in the thread as "Not sent" with Retry/Discard, and a bar shows while the live connection is reconnecting. Mentions are not stored: the unread count looks for `@name` as its own word in unread messages.
+
+The chat sidebar ends with a **Download for Windows / macOS / Linux** link for the desktop app (phones get "Get the desktop app"). A click asks GitHub for the newest `desktop-v…` release and downloads the installer matching the visitor's computer; if GitHub can't be reached (for example an office with no internet) it opens the releases page instead.
