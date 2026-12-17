@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/emersion/go-ical"
 	"github.com/emersion/go-webdav/caldav"
@@ -146,4 +147,24 @@ func ListRawOne(ctx context.Context, baseURL, authUser, authPass, calendarPath, 
 		return nil, fmt.Errorf("get event %s: %w", uid, err)
 	}
 	return obj.Data, nil
+}
+
+// RawSummary is what a chat notice about an event needs: its title, when it
+// starts and ends (in the zone the event was written in, so the zone name
+// printed with them is the one its author meant), and whether it repeats.
+func RawSummary(cal *ical.Calendar) (title string, start, end time.Time, allDay, repeats bool) {
+	for _, c := range cal.Children {
+		if c.Name != ical.CompEvent {
+			continue
+		}
+		title, _ = c.Props.Text(ical.PropSummary)
+		start, _ = c.Props.DateTime(ical.PropDateTimeStart, time.UTC)
+		end, _ = c.Props.DateTime(ical.PropDateTimeEnd, time.UTC)
+		if p := c.Props.Get(ical.PropDateTimeStart); p != nil {
+			allDay = p.Params.Get(ical.ParamValue) == string(ical.ValueDate)
+		}
+		repeats = c.Props.Get(ical.PropRecurrenceRule) != nil
+		return
+	}
+	return
 }

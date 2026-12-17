@@ -242,7 +242,10 @@ func (s *Server) inviteAttendees(ctx context.Context, baseURL, password string, 
 		if path, ok := s.invitedCalendar(ctx, baseURL, password, a); ok {
 			if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
 				log.Printf("invite %s to %s: %v", a, ev.UID, err)
+				continue
 			}
+			loc := eventZone(ev.TZ)
+			s.notifyInvited(ctx, ev.CreatedBy, a, inviteNotice(ev.Title, ev.Start.In(loc), ev.End.In(loc), ev.AllDay, ev.Repeat != ""))
 		}
 	}
 	for _, a := range kept {
@@ -624,4 +627,13 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// eventZone is the zone to show an event's times in: the one its author
+// worked in, or UTC when none was recorded.
+func eventZone(name string) *time.Location {
+	if loc, err := time.LoadLocation(name); err == nil && name != "" {
+		return loc
+	}
+	return time.UTC
 }

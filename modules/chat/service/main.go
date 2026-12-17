@@ -35,7 +35,9 @@ func main() {
 	dbx.EnableSystemLog(pool, "chat")
 	dbx.SystemLog("info", "Started")
 
-	router := api.NewRouter(&api.Server{DB: pool, Hub: hub.New()})
+	server := &api.Server{DB: pool, Hub: hub.New()}
+	router := api.NewRouter(server)
+	go server.ListenForExternalMessages(ctx)
 
 	log.Printf("chat module listening on %s", listenAddr)
 	if err := http.ListenAndServe(listenAddr, router); err != nil {

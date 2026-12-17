@@ -125,8 +125,12 @@ func (s *Server) syncPhoneInvites(ctx context.Context) {
 					log.Printf("invite sync: invite %s to %s: %v", g, e.UID, err)
 					continue
 				}
-				if _, err := s.DB.Exec(ctx, `INSERT INTO calendar_invites (uid, organizer, guest) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, e.UID, org, g); err != nil {
+				tag, err := s.DB.Exec(ctx, `INSERT INTO calendar_invites (uid, organizer, guest) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, e.UID, org, g)
+				if err != nil {
 					log.Printf("invite sync: record %s for %s: %v", e.UID, g, err)
+				} else if tag.RowsAffected() == 1 { // told once, however often the scan sees it
+					title, st, en, allDay, repeats := caldavclient.RawSummary(e.Cal)
+					s.notifyInvited(ctx, org, g, inviteNotice(title, st, en, allDay, repeats))
 				}
 			}
 			for _, g := range kept {
