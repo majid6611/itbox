@@ -334,7 +334,7 @@ export const useChatStore = defineStore('chat', {
       if (!('Notification' in window) || Notification.permission !== 'granted') return
       const key = keyForMessage(m, this.myUsername)
       if (this.muted[key] && !mentionsUser(m.content, this.myUsername)) return
-      if (document.visibilityState === 'visible') return
+      if (document.visibilityState === 'visible' && document.hasFocus()) return
       const title = m.group_name ? `#${m.group_name}` : m.sender_username
       const body = m.attachment ? `📎 ${m.attachment.filename}` : m.content
       const n = new Notification(title, { body, tag: `chat-${m.sender_username}-${m.group_name ?? ''}` })
@@ -391,7 +391,7 @@ export const useChatStore = defineStore('chat', {
           // A message in the thread you're looking at is read on arrival; in
           // any other thread (or a background tab) it's unread, visible in
           // the sidebar without needing a refresh to notice.
-          if (key === this.activeKey && document.visibilityState === 'visible') {
+          if (key === this.activeKey && document.visibilityState === 'visible' && document.hasFocus()) {
             this.markRead(key)
           } else {
             this.unread[key] = (this.unread[key] ?? 0) + 1
