@@ -145,6 +145,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	s.workers = ctx
 	s.reportKick = make(chan struct{}, 1) // before the watcher and the reporter start
 	s.startBackupScheduler(ctx)
+	s.startInviteSync(ctx)
 	s.Audit.StartPruning(ctx)
 	s.SystemLog.StartPruning(ctx)
 	s.startHealthWatch(ctx)
