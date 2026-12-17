@@ -66,7 +66,7 @@ watch(
   { immediate: true },
 )
 
-const unread = computed(() => unreadRows(chat.unread, chat.customGroups))
+const unread = computed(() => unreadRows(chat.visibleUnread, chat.customGroups))
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const dateFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const eventTime = (e: CalendarEvent) => (e.all_day ? 'All day' : timeFmt.format(new Date(e.start)))
