@@ -497,11 +497,13 @@ onUnmounted(() => {
   clearInterval(clock)
   clearTimeout(searchTimer)
   document.removeEventListener('visibilitychange', onVisible)
+  window.removeEventListener('focus', onVisible)
   chat.clearActive()
 })
 
 onMounted(async () => {
   document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('focus', onVisible)
   try {
     await Promise.all([chat.fetchChannels(), chat.fetchUsers(), chat.fetchCustomGroups(), chat.fetchUnread()])
   } catch {
