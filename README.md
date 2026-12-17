@@ -671,3 +671,7 @@ nginx/      edge nginx: static template (platform UI) + conf.d (module vhosts, g
 ## Employee Home page
 
 Home shows what needs the person first — unread chats and today's calendar events — then what's new: the latest wiki pages they may read and the files changed most recently in their own, team and shared folders (`GET /api/portal/files/recent`). Each section only appears when its module is installed, and loads on its own, so one module being down never blanks the page. The module cards sit below as shortcuts.
+
+## Chat
+
+Besides direct messages, channels and private groups, chat supports: **@mentions** (typing `@` offers people; a mention counts as unread and notifies you even in a muted conversation), **mute** per conversation, conversations **sorted by latest activity**, **reactions** (👍 ❤️ 😂 🎉 😮 🙏), **images shown inline** (paste or drop one to send it), and **safe sending** — a message that can't be sent stays in the thread as "Not sent" with Retry/Discard, and a bar shows while the live connection is reconnecting. Mentions are not stored: the unread count looks for `@name` as its own word in unread messages.
