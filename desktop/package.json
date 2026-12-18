@@ -5,7 +5,7 @@
   "description": "Desktop app for the ITBox company chat",
   "main": "src/main.js",
   "author": "ITBox",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "private": true,
   "scripts": {
     "start": "electron .",
