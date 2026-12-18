@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { spansMultipleDays } from '../../utils/calendarDays'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
@@ -23,6 +23,20 @@ const portalModules = usePortalModulesStore()
 const portal = usePortalStore()
 
 const showSubscribeInfo = ref(false)
+
+// "Wide view": the calendar uses the whole browser width and most of its
+// height (the page stays a normal page, this is not browser full screen).
+// The page's <main> has a max width, so it is widened by a class on it.
+const wide = ref(localStorage.getItem('calendar-wide') === '1')
+function applyWide() {
+  document.getElementById('main-content')?.classList.toggle('calendar-wide', wide.value)
+}
+watch(wide, (on) => {
+  localStorage.setItem('calendar-wide', on ? '1' : '0')
+  applyWide()
+})
+onMounted(applyWide)
+onBeforeUnmount(() => document.getElementById('main-content')?.classList.remove('calendar-wide'))
 // Same path convention as the backend's own radicalefs.CompanyCalendarPath
 // / PersonalCalendarPath — these are the exact URLs a phone or desktop
 // calendar app subscribes to directly (bypassing this platform's own API
@@ -382,7 +396,7 @@ const calendarOptions = computed(() => ({
   // early with a guess and hoping this prop updates it later.
   initialView: openDay ? VIEW_NAME.day : VIEW_NAME[calendar.settings?.default_view ?? 'month'],
   headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
-  height: 'auto',
+  height: wide.value ? 'max(36rem, calc(100vh - 13rem))' : 'auto',
   selectable: true,
   editable: true,
   slotMinTime: (calendar.settings?.start_time ?? '07:00') + ':00',
@@ -434,6 +448,14 @@ function toggleAttendee(username: string) {
           @click="showSubscribeInfo = !showSubscribeInfo"
         >
           📱 Subscribe from phone/computer
+        </button>
+        <button
+          type="button"
+          class="secondary subscribe-toggle"
+          :aria-pressed="wide"
+          @click="wide = !wide"
+        >
+          {{ wide ? '⤡ Normal width' : '⤢ Wide view' }}
         </button>
       </div>
 
@@ -584,6 +606,9 @@ h1 {
   border-radius: 50%;
   display: inline-block;
 }
+.subscribe-toggle + .subscribe-toggle {
+  margin-left: 0;
+}
 .subscribe-toggle {
   margin-left: auto;
   white-space: normal;
@@ -718,5 +743,12 @@ button.danger {
   color: var(--danger-text);
   border-color: var(--danger-text);
   background: transparent;
+}
+</style>
+
+<style>
+/* Not scoped: the class goes on App.vue's <main>. */
+main.calendar-wide {
+  max-width: none;
 }
 </style>
