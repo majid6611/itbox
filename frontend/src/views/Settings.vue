@@ -8,6 +8,7 @@ import SettingsConnection from '../components/SettingsConnection.vue'
 import SettingsAlerts from '../components/SettingsAlerts.vue'
 import SettingsAccount from '../components/SettingsAccount.vue'
 import SettingsSupport from '../components/SettingsSupport.vue'
+import SettingsTickets from '../components/SettingsTickets.vue'
 import SettingsSupportAccess from '../components/SettingsSupportAccess.vue'
 import SettingsBilling from '../components/SettingsBilling.vue'
 
@@ -130,6 +131,7 @@ async function save() {
         <SettingsAlerts />
         <SettingsAccount />
         <SettingsSupport />
+        <SettingsTickets />
         <SettingsBilling />
         <SettingsSupportAccess />
       </div>

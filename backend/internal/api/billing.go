@@ -6,6 +6,7 @@ package api
 // an amount; it asks the vendor's receiver, using the licence key.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -60,35 +61,60 @@ func (e *vendorError) Error() string { return e.msg }
 func (s *Server) billingAvailable(l licenceRow) bool { return s.accessAvailable(l) }
 
 func (s *Server) billingCall(ctx context.Context, l licenceRow, method, path string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(s.MonitorURL, "/")+path, nil)
+	return s.vendorCall(ctx, l, method, path, nil, out)
+}
+
+// vendorCall asks the vendor's receiver something, as this installation: the
+// licence key and install id travel in headers, an optional body as JSON.
+func (s *Server) vendorCall(ctx context.Context, l licenceRow, method, path string, body, out any) error {
+	var rdr io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rdr = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(s.MonitorURL, "/")+path, rdr)
 	if err != nil {
 		return err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", "Bearer "+l.Key)
 	req.Header.Set("X-Install-Id", l.InstallID)
 	resp, err := supportClient.Do(req)
 	if err != nil {
-		return &vendorError{http.StatusBadGateway, "Couldn't reach the billing server. Check your internet connection and try again."}
+		return &vendorError{http.StatusBadGateway, "Couldn't reach the support server. Check your internet connection and try again."}
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode/100 != 2 {
 		var e struct {
 			Error string `json:"error"`
 		}
-		_ = json.Unmarshal(body, &e)
+		_ = json.Unmarshal(data, &e)
 		switch resp.StatusCode {
 		case http.StatusUnauthorized:
-			return &vendorError{http.StatusBadGateway, "The billing server did not recognise your licence key. Check it in About."}
+			return &vendorError{http.StatusBadGateway, "The support server did not recognise your licence key. Check it in About."}
+		case http.StatusBadRequest:
+			if e.Error != "" {
+				return &vendorError{http.StatusBadRequest, e.Error}
+			}
+		case http.StatusForbidden:
+			return &vendorError{http.StatusConflict, "Your licence is in use by another installation, so this one can't use it right now."}
+		case http.StatusTooManyRequests:
+			return &vendorError{http.StatusTooManyRequests, "You have sent a lot of messages in a short time. Try again in a few minutes."}
 		case http.StatusServiceUnavailable, http.StatusNotFound, http.StatusConflict:
 			if e.Error != "" {
 				return &vendorError{resp.StatusCode, e.Error}
 			}
 		}
-		return &vendorError{http.StatusBadGateway, fmt.Sprintf("The billing server answered %d. Try again in a moment.", resp.StatusCode)}
+		return &vendorError{http.StatusBadGateway, fmt.Sprintf("The support server answered %d. Try again in a moment.", resp.StatusCode)}
 	}
 	if out != nil {
-		return json.Unmarshal(body, out)
+		return json.Unmarshal(data, out)
 	}
 	return nil
 }

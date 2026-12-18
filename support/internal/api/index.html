@@ -124,10 +124,10 @@ function login() {
 let tab = 'installs'
 function nav() {
   const t = (id, label) => h('button', { class: tab === id ? 'on' : '', onclick: () => { tab = id; start() } }, label)
-  $nav.replaceChildren(h('div', { class: 'tabs', style: 'margin:0' }, t('installs', 'Installs'), t('licences', 'Licences'), t('access', 'Support access'), t('billing', 'Billing'),
+  $nav.replaceChildren(h('div', { class: 'tabs', style: 'margin:0' }, t('installs', 'Installs'), t('licences', 'Licences'), t('access', 'Support access'), t('billing', 'Billing'), t('tickets', 'Tickets'),
     h('button', { onclick: async () => { await api('/logout', { method: 'POST' }); login() } }, 'Sign out')))
 }
-function start() { nav(); tab === 'licences' ? licences() : tab === 'access' ? access() : tab === 'billing' ? billing() : installs() }
+function start() { nav(); ticketBadge(); tab === 'licences' ? licences() : tab === 'access' ? access() : tab === 'billing' ? billing() : tab === 'tickets' ? tickets() : installs() }
 
 async function installs(q = '') {
   const search = h('input', { type: 'search', placeholder: 'Search customer or install id', value: q, class: 'grow' })
@@ -296,6 +296,55 @@ function invoicePill(i) {
   if (i.status === 'void') return h('span', { class: 'pill revoked' }, 'void')
   return i.overdue ? h('span', { class: 'pill bad' }, 'overdue') : h('span', { class: 'pill warn' }, 'open')
 }
+// ---- tickets ----
+// The Tickets tab shows how many are waiting on support, wherever you are.
+async function ticketBadge() {
+  try {
+    const list = await api('/tickets?status=open')
+    const n = list.filter(t => t.waiting_on === 'support').length
+    const btn = [...$nav.querySelectorAll('button')].find(b => b.textContent.startsWith('Tickets'))
+    if (btn) btn.textContent = n ? 'Tickets (' + n + ')' : 'Tickets'
+  } catch (x) { /* the badge is a convenience */ }
+}
+let ticketFilter = 'open'
+async function tickets() {
+  setTick(null)
+  const err = h('div', { class: 'err', role: 'alert' })
+  const list = h('div', {}, 'Loading…')
+  const pick = h('select', { 'aria-label': 'Show' }, [['open', 'Open'], ['closed', 'Closed'], ['', 'All']].map(([v, l]) => h('option', { value: v }, l)))
+  pick.value = ticketFilter
+  pick.addEventListener('change', () => { ticketFilter = pick.value; tickets() })
+  show(h('div', { class: 'row', style: 'margin-bottom:.8rem' }, h('h3', { style: 'margin:0' }, 'Support tickets'), pick, h('button', { onclick: () => tickets() }, 'Refresh')), err, list)
+  try {
+    const all = await api('/tickets' + (ticketFilter ? '?status=' + ticketFilter : ''))
+    list.replaceChildren(...(all.length ? all.map(ticketCard) : [h('p', { class: 'dim' }, 'No tickets here.')]))
+    const b = [...$nav.querySelectorAll('button')].find(x => x.textContent.startsWith('Tickets'))
+    if (b && ticketFilter === 'open') { const n = all.filter(t => t.waiting_on === 'support').length; b.textContent = n ? 'Tickets (' + n + ')' : 'Tickets' }
+  } catch (x) { err.textContent = x.message }
+  function ticketCard(t) {
+    const waiting = t.status === 'open' && t.waiting_on === 'support'
+    const reply = h('textarea', { rows: 3, maxLength: 5000, placeholder: 'Your answer to ' + t.customer, 'aria-label': 'Reply', style: 'width:100%' })
+    const e2 = h('div', { class: 'err', role: 'alert' })
+    const act = async (path, body) => { e2.textContent = ''; try { await api('/tickets/' + t.id + path, { method: 'POST', body }); tickets() } catch (x) { e2.textContent = x.message } }
+    return h('details', { class: 'card', open: waiting },
+      h('summary', { style: 'cursor:pointer' },
+        h('b', {}, '#' + t.id + ' ' + t.title), ' ',
+        t.severity === 'urgent' && h('span', { class: 'pill bad' }, 'urgent'), ' ',
+        pill(t.status === 'closed' ? 'offline' : waiting ? 'warn' : 'ok'), ' ',
+        h('span', { class: 'dim small' }, t.customer + ' · ' + ago(t.updated_at) + (t.status === 'closed' ? ' · closed' : waiting ? ' · waiting on you' : ' · waiting on the customer'))),
+      h('div', { style: 'margin-top:.6rem' }, ...t.messages.map(m =>
+        h('div', { style: 'margin:.5rem 0;padding:.5rem .7rem;border-radius:8px;border:1px solid var(--line);' + (m.author === 'support' ? 'background:var(--bg)' : '') },
+          h('div', { class: 'dim small' }, (m.author === 'support' ? 'Support' : t.customer) + ' · ' + when(m.at)),
+          h('pre', {}, m.body)))),
+      t.file_id && h('p', { class: 'small' }, 'Support file sent with this ticket: ', h('a', { href: '/admin/api/files/' + t.file_id, target: '_blank', rel: 'noopener' }, 'open')),
+      h('div', { style: 'margin-top:.6rem' }, reply),
+      h('div', { class: 'row', style: 'margin-top:.5rem' },
+        h('button', { class: 'primary', onclick: () => reply.value.trim() ? act('/reply', { body: reply.value }) : (e2.textContent = 'Write an answer first.') }, 'Send reply'),
+        t.status === 'open' ? h('button', { onclick: () => act('/close') }, 'Close ticket') : h('button', { onclick: () => act('/reopen') }, 'Reopen'),
+        e2))
+  }
+}
+
 async function billing() {
   setTick(null)
   const err = h('div', { class: 'err', role: 'alert' })

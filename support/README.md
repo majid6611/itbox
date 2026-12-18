@@ -120,6 +120,22 @@ dashboard's connect command has the right jump host. Support opens the
 dashboard's **Support access** tab, enters the client's code, downloads the key
 and runs the command shown.
 
+## Support tickets
+
+A licensed client's admin can open a ticket from ITBox (Settings → Support
+tickets). It needs a valid licence key; the receiver checks it again. The
+dashboard's **Tickets** tab lists them (the count in the tab is how many wait on
+support). Support replies there, and can close or reopen a ticket; the client
+sees the answers in ITBox (it checks every 30 seconds). A client reply on a
+closed ticket reopens it.
+
+- A new ticket can attach the client's diagnostic file (sent along when the box is
+  asked to); it shows as a download link in the ticket.
+- Limits: 5 new tickets per licence per hour, 120 characters of subject, 5000 of
+  text. Clients only ever see their own licence's tickets.
+- The alert channel (Telegram/webhook) gets a message for every new ticket and
+  every client reply.
+
 ## Billing: invoices and Stripe payments
 
 Support issues invoices to a licence from the dashboard's **Billing** tab. The
