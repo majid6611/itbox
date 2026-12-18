@@ -167,7 +167,9 @@ func occurrences(start time.Time, dur time.Duration, props []ical.Prop, from, to
 }
 
 func newHTTPClient(username, password string) *http.Client {
-	return &http.Client{Transport: basicAuthTransport{username: username, password: password}}
+	// A timeout, so a calendar server that restarts mid-request can't leave a
+	// caller (and anything waiting behind it) hanging forever.
+	return &http.Client{Transport: basicAuthTransport{username: username, password: password}, Timeout: 60 * time.Second}
 }
 
 type basicAuthTransport struct {

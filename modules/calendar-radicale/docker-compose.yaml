@@ -55,6 +55,14 @@ services:
 
         [storage]
         filesystem_folder = /data/collections
+        # After every change, tell the platform who made it, so an invitation
+        # made in a phone's calendar app is delivered within seconds. Radicale
+        # runs this while it holds its write lock, so it waits for the answer
+        # (a few milliseconds; 2 seconds at most if the platform is down) and
+        # nothing is left running afterwards. It must not be put in the
+        # background: Radicale kills everything the command started the moment
+        # it returns. The platform ignores the call if the key is wrong.
+        hook = wget -q -T 2 -t 1 -O /dev/null --header="X-Service-Key: ${service_password}" "http://backend:8080/api/internal/calendar-changed?user=%(user)s"
         EOF
         cat > /config/rights <<'EOF'
         [service-account]
@@ -101,6 +109,11 @@ services:
     # Ceiling so one runaway module can't starve the rest of a small server
     # (the restart policy above brings it back if it is killed for it).
     mem_limit: 256m
+    # Radicale only reads its config at start. Changing this value makes an
+    # update recreate the container, so a changed config (the storage hook)
+    # takes effect without a manual restart. Bump it when the config changes.
+    labels:
+      com.itbox.config-revision: "2"
     volumes:
       - radicale_config:/config:ro
       - radicale_data:/data

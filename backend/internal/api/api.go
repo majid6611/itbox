@@ -37,6 +37,13 @@ type Server struct {
 	stopping bool
 	workers  context.Context
 
+	// Calendar invitations: whose calendar changed in their own calendar app
+	// and still needs reading, and a lock so passes don't overlap.
+	changedMu   sync.Mutex
+	changed     map[string]bool
+	changedKick chan struct{}
+	inviteMu    sync.Mutex
+
 	Auth      *auth.Service
 	Employee  *employee.Service
 	Docker    *docker.Client
