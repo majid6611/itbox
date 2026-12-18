@@ -28,7 +28,7 @@ PY
 
 # Fetch the Go modules while there is still a network; the test itself runs in
 # Pebble's isolated network namespace.
-docker run --rm -v "$PWD":/repo:ro -v itbox-gomod:/go/pkg/mod -w /repo/backend golang:1.25-alpine go mod download
+docker run --rm -v "$PWD":/repo:ro -v itbox-gomod:/go/pkg/mod -w /repo/backend golang:1.26-alpine go mod download
 
 docker rm -f itbox-pebble itbox-challsrv >/dev/null 2>&1 || true
 docker run -d --name itbox-pebble --network none -e PEBBLE_VA_NOSLEEP=1 -v "$tmp":/cfg:ro "$PEBBLE" \
@@ -41,4 +41,4 @@ docker run --rm --network container:itbox-pebble \
   -v "$PWD":/repo:ro -v itbox-gomod:/go/pkg/mod -v itbox-gocache:/root/.cache/go-build -v "$tmp":/pebble:ro \
   -e ACME_TEST_DIRECTORY=https://localhost:14000/dir -e ACME_TEST_CHALLSRV=http://localhost:8055 \
   -e LEGO_CA_CERTIFICATES=/pebble/pebble.minica.pem -e GOFLAGS=-mod=mod -e GOPROXY=off \
-  -w /repo/backend golang:1.25-alpine go test -count=1 -v ${ACME_TEST_RUN:+-run "$ACME_TEST_RUN"} ./internal/acme
+  -w /repo/backend golang:1.26-alpine go test -count=1 -v ${ACME_TEST_RUN:+-run "$ACME_TEST_RUN"} ./internal/acme
