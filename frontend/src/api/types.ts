@@ -327,6 +327,8 @@ export interface CalendarEvent {
   all_day: boolean
   created_by?: string
   attendees?: string[]
+  // Invited colleagues who removed it from their own calendar (shown to the organizer only).
+  declined?: string[]
   video_call_url?: string
   // '' / undefined = once; custom = set up in another calendar app.
   repeat?: '' | 'daily' | 'weekly' | 'monthly' | 'custom'

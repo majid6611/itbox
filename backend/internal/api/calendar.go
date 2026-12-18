@@ -244,6 +244,7 @@ func (s *Server) inviteAttendees(ctx context.Context, baseURL, password string, 
 				log.Printf("invite %s to %s: %v", a, ev.UID, err)
 				continue
 			}
+			s.recordInvite(ctx, ev.UID, ev.CreatedBy, a)
 			loc := eventZone(ev.TZ)
 			s.notifyInvited(ctx, ev.CreatedBy, a, inviteNotice(ev.Title, ev.Start.In(loc), ev.End.In(loc), ev.AllDay, ev.Repeat != ""))
 		}
@@ -266,6 +267,11 @@ func (s *Server) inviteAttendees(ctx context.Context, baseURL, password string, 
 // calendars — only copies the organizer made, never an unrelated event that
 // happens to share an id.
 func (s *Server) removeInvitations(ctx context.Context, baseURL, password, uid, organizer string, guests []string) {
+	if len(guests) > 0 {
+		if _, err := s.DB.Exec(ctx, `DELETE FROM calendar_invites WHERE uid = $1 AND organizer = $2 AND guest = ANY($3)`, uid, organizer, guests); err != nil {
+			log.Printf("forget invites for %s: %v", uid, err)
+		}
+	}
 	for _, a := range guests {
 		path, ok := s.invitedCalendar(ctx, baseURL, password, a)
 		if !ok {
@@ -312,16 +318,19 @@ func calendarPathFor(kind, username string) (path string, ok bool) {
 }
 
 type CalendarEventOut struct {
-	UID          string    `json:"uid"`
-	Calendar     string    `json:"calendar"` // "company" or "personal"
-	Title        string    `json:"title"`
-	Description  string    `json:"description"`
-	Start        time.Time `json:"start"`
-	End          time.Time `json:"end"`
-	AllDay       bool      `json:"all_day"`
-	CreatedBy    string    `json:"created_by,omitempty"`
-	Attendees    []string  `json:"attendees,omitempty"`
-	VideoCallURL string    `json:"video_call_url,omitempty"`
+	UID         string    `json:"uid"`
+	Calendar    string    `json:"calendar"` // "company" or "personal"
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	Start       time.Time `json:"start"`
+	End         time.Time `json:"end"`
+	AllDay      bool      `json:"all_day"`
+	CreatedBy   string    `json:"created_by,omitempty"`
+	Attendees   []string  `json:"attendees,omitempty"`
+	// Declined is which invited colleagues removed the event from their own
+	// calendar. Only the person who made the event is told.
+	Declined     []string `json:"declined,omitempty"`
+	VideoCallURL string   `json:"video_call_url,omitempty"`
 	// Repeat is "" (once), "daily", "weekly", "monthly", or "custom" (set up
 	// in another calendar app). A repeating event is listed once per
 	// occurrence; SeriesStart/SeriesEnd are the whole series' own start and
@@ -453,6 +462,7 @@ func registerCalendar(api huma.API, s *Server) {
 			return nil, huma.Error400BadRequest("invalid end")
 		}
 
+		declined := s.declinedBy(ctx, username)
 		for _, kind := range []string{"company", "personal"} {
 			path, _ := calendarPathFor(kind, username)
 			events, err := caldavclient.ListEvents(ctx, baseURL, radicalefs.ServiceAccount, password, path, start, end)
@@ -476,6 +486,9 @@ func registerCalendar(api huma.API, s *Server) {
 					UID: ev.UID, Calendar: kind, Title: ev.Title, Description: ev.Description,
 					Start: ev.Start, End: ev.End, AllDay: ev.AllDay, CreatedBy: ev.CreatedBy,
 					Attendees: ev.Attendees, VideoCallURL: videoCallURL, Repeat: ev.Repeat,
+				}
+				if kind == "personal" {
+					row.Declined = declined[ev.UID]
 				}
 				if ev.Repeat != "" {
 					ss, se := ev.SeriesStart, ev.SeriesEnd
