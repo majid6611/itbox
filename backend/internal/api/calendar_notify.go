@@ -11,6 +11,11 @@ import (
 // the title, when, and whether it repeats. The time carries its zone name
 // (CET, UTC, ...) because the people involved may not share one.
 func inviteNotice(title string, start, end time.Time, allDay, repeats bool) string {
+	// The title is whatever the organizer typed; chat's own length limit
+	// doesn't apply to a notice the platform writes, so keep it short here.
+	if r := []rune(title); len(r) > 80 {
+		title = string(r[:80]) + "…"
+	}
 	when := start.Format("Mon 2 Jan 2006")
 	if !allDay {
 		when += ", " + start.Format("15:04")

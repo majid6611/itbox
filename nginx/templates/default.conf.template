@@ -21,6 +21,28 @@ server {
     # this server block first).
     client_max_body_size 30m;
 
+    # Browser protections for every page of the platform: nobody else's site
+    # may put this one in a frame (clickjacking), browsers must not guess file
+    # types, links to other sites don't carry the address, and the nginx
+    # version isn't announced. (HSTS is left out on purpose: on a company LAN
+    # with the platform's own certificate it would make a certificate warning
+    # impossible to click through.) These are inherited by every location
+    # below and by the included files, as long as none of them sets its own
+    # add_header: if one ever does, repeat these lines there.
+    server_tokens off;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Content-Security-Policy "frame-ancestors 'self'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    # The calendar server's change notice (see calendarChanged in the backend)
+    # is for containers on the internal network only; it is never reachable
+    # from outside. Its own key would stop a stranger anyway — this means a
+    # stranger can't even try.
+    location ^~ /api/internal/ {
+        return 404;
+    }
+
     # Feature-modules (wiki, and later chat) that serve specific paths
     # under this same domain instead of a subdomain of their own — see
     # PathRoute in modules/manifest.go and proxy.Manager.SetPathRoutes.

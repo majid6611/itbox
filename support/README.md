@@ -5,7 +5,7 @@ The vendor-side service that licensed ITBox installs report to
 
 ## Run the tests
 
-    docker run --rm -v "$PWD":/src -w /src golang:1.25-alpine go test ./...
+    docker run --rm -v "$PWD":/src -w /src golang:1.26-alpine go test ./...
     test/run.sh        # dashboard in a real browser (needs the Playwright image)
 
 ## Alerts
