@@ -52,3 +52,33 @@ func (s *Server) notifyInvited(ctx context.Context, organizer, guest, text strin
 		log.Printf("notify chat of message %d: %v", id, err)
 	}
 }
+
+// recordInvite notes that a colleague was sent a copy of an event. A fresh
+// invitation (including one sent again after being taken off the list) starts
+// out not declined.
+func (s *Server) recordInvite(ctx context.Context, uid, organizer, guest string) {
+	if _, err := s.DB.Exec(ctx, `
+		INSERT INTO calendar_invites (uid, organizer, guest) VALUES ($1,$2,$3)
+		ON CONFLICT (uid, guest) DO UPDATE SET organizer = $2, declined = false`, uid, organizer, guest); err != nil {
+		log.Printf("record invite of %s to %s: %v", guest, uid, err)
+	}
+}
+
+// declinedBy maps event uid -> the colleagues who declined it, for events this
+// person organized.
+func (s *Server) declinedBy(ctx context.Context, organizer string) map[string][]string {
+	out := map[string][]string{}
+	rows, err := s.DB.Query(ctx, `SELECT uid, guest FROM calendar_invites WHERE organizer = $1 AND declined ORDER BY guest`, organizer)
+	if err != nil {
+		log.Printf("read declined invites: %v", err)
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var uid, guest string
+		if rows.Scan(&uid, &guest) == nil {
+			out[uid] = append(out[uid], guest)
+		}
+	}
+	return out
+}

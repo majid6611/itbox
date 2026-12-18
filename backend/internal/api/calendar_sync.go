@@ -87,6 +87,8 @@ func (s *Server) syncPhoneInvites(ctx context.Context) {
 	}
 	rows.Close()
 
+	s.markDeclined(ctx, baseURL, password)
+
 	for _, p := range people {
 		org := p.Username
 		path := radicalefs.PersonalCalendarPath(org)
@@ -162,11 +164,46 @@ func (s *Server) syncPhoneInvites(ctx context.Context) {
 // dropInvites removes the copies of an event from the given guests'
 // calendars and forgets they were invited.
 func (s *Server) dropInvites(ctx context.Context, baseURL, password, uid, org string, guests []string) {
-	if len(guests) == 0 {
+	s.removeInvitations(ctx, baseURL, password, uid, org, guests)
+}
+
+// markDeclined notices invitations whose copy the guest deleted from their own
+// calendar — that is how a guest declines — so the organizer can be shown it.
+// A guest whose calendar can't be read right now is left alone rather than
+// counted as having declined everything.
+func (s *Server) markDeclined(ctx context.Context, baseURL, password string) {
+	rows, err := s.DB.Query(ctx, `SELECT guest, uid FROM calendar_invites WHERE NOT declined`)
+	if err != nil {
+		log.Printf("invite sync: read invites: %v", err)
 		return
 	}
-	s.removeInvitations(ctx, baseURL, password, uid, org, guests)
-	if _, err := s.DB.Exec(ctx, `DELETE FROM calendar_invites WHERE uid = $1 AND organizer = $2 AND guest = ANY($3)`, uid, org, guests); err != nil {
-		log.Printf("invite sync: forget invites for %s: %v", uid, err)
+	pending := map[string][]string{}
+	for rows.Next() {
+		var guest, uid string
+		if rows.Scan(&guest, &uid) == nil {
+			pending[guest] = append(pending[guest], uid)
+		}
+	}
+	rows.Close()
+	for guest, uids := range pending {
+		path, ok := s.invitedCalendar(ctx, baseURL, password, guest)
+		if !ok {
+			continue
+		}
+		events, err := caldavclient.ListRaw(ctx, baseURL, radicalefs.ServiceAccount, password, path)
+		if err != nil {
+			continue
+		}
+		have := map[string]bool{}
+		for _, e := range events {
+			have[e.UID] = true
+		}
+		for _, uid := range uids {
+			if !have[uid] {
+				if _, err := s.DB.Exec(ctx, `UPDATE calendar_invites SET declined = true WHERE uid = $1 AND guest = $2`, uid, guest); err != nil {
+					log.Printf("invite sync: mark %s declined %s: %v", guest, uid, err)
+				}
+			}
+		}
 	}
 }

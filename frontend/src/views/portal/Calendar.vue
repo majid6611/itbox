@@ -57,6 +57,7 @@ const form = reactive({
   end: '',
   allDay: false,
   attendees: [] as string[],
+  declined: [] as string[],
   videoCallURL: '',
   repeat: '' as '' | 'daily' | 'weekly' | 'monthly' | 'custom',
 })
@@ -116,6 +117,7 @@ const fcEvents = computed<FCEventInput[]>(() =>
       seriesEnd: e.series_end ?? '',
       description: e.description,
       attendees: e.attendees ?? [],
+      declined: e.declined ?? [],
       videoCallURL: e.video_call_url ?? '',
     },
   })),
@@ -157,6 +159,7 @@ function resetForm(kind: CalendarKind, start: Date, end: Date, allDay: boolean) 
   form.start = allDay ? toDateLocal(start) : toDateTimeLocal(start)
   form.end = allDay ? toDateLocal(end) : toDateTimeLocal(end)
   form.attendees = []
+  form.declined = []
   form.videoCallURL = ''
 }
 
@@ -225,6 +228,7 @@ function handleEventClick(arg: EventClickArg) {
   form.title = arg.event.title
   form.description = (arg.event.extendedProps.description as string) ?? ''
   form.attendees = [...((arg.event.extendedProps.attendees as string[]) ?? [])]
+  form.declined = [...((arg.event.extendedProps.declined as string[]) ?? [])]
   form.videoCallURL = (arg.event.extendedProps.videoCallURL as string) ?? ''
   showForm.value = true
 }
@@ -511,6 +515,7 @@ function toggleAttendee(username: string) {
                   @change="toggleAttendee(u.username)"
                 />
                 {{ u.name || u.username }}
+                <span v-if="form.declined.includes(u.username) && form.attendees.includes(u.username)" class="declined-tag">declined</span>
               </label>
             </div>
           </div>
@@ -674,6 +679,13 @@ h1 {
   gap: 0.5rem;
   font-size: 0.85rem;
   font-weight: 400;
+}
+.declined-tag {
+  font-size: 0.75rem;
+  color: #b42318;
+  background: #fee4e2;
+  border-radius: 999px;
+  padding: 0 0.5rem;
 }
 .video-call-field {
   display: flex;
