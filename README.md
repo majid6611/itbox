@@ -683,3 +683,9 @@ Home shows what needs the person first — unread chats and today's calendar eve
 Besides direct messages, channels and private groups, chat supports: **@mentions** (typing `@` offers people; a mention counts as unread and notifies you even in a muted conversation), **mute** per conversation, conversations **sorted by latest activity**, **reactions** (👍 ❤️ 😂 🎉 😮 🙏), **images shown inline** (paste or drop one to send it), and **safe sending** — a message that can't be sent stays in the thread as "Not sent" with Retry/Discard, and a bar shows while the live connection is reconnecting. Mentions are not stored: the unread count looks for `@name` as its own word in unread messages.
 
 The chat sidebar ends with a **Download for Windows / macOS / Linux** link for the desktop app (phones get "Get the desktop app"). A click asks GitHub for the newest `desktop-v…` release and downloads the installer matching the visitor's computer; if GitHub can't be reached (for example an office with no internet) it opens the releases page instead.
+
+## Licence
+
+ITBox is free software under the GNU Affero General Public License v3.0 (see
+`LICENSE`). The modules it installs (Radicale, Jitsi, Asterisk and others) are
+separate projects and keep their own licences.
