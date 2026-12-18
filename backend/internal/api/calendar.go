@@ -408,6 +408,7 @@ type ListDirectoryUsersOutput struct {
 }
 
 func registerCalendar(api huma.API, s *Server) {
+	registerCalendarChanged(api, s)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-directory-users-portal",
 		Method:      "GET",
