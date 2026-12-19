@@ -1,0 +1,60 @@
+# Cap each container's log (Docker keeps them forever otherwise, and a chatty
+# container can fill a small disk): 3 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Two containers from one image. "scanner" looks at the office network and
+# leaves what it finds in a file on a shared volume; "devices" keeps the list
+# in the platform's database, answers the page, and sends the alert. They
+# can't talk over the network — the scanner lives on the host's — so the
+# file is the whole hand-over.
+networks:
+  edge:
+    external: true
+    name: it-platform-edge
+
+volumes:
+  scan:
+
+services:
+  devices:
+    logging: *logging
+    # Built from the source shipped with the module (MODULE_DIR/MODULE_VERSION
+    # are filled in by the platform). The version in the tag is what keeps the
+    # previous version's image around for a rollback — so bump the module's
+    # version in manifest.yaml whenever its code changes.
+    # The image name is the published one: pulled when that version exists,
+    # built from source above when it does not.
+    build: ${MODULE_DIR}/service
+    image: majidphp/itbox-network-devices:${MODULE_VERSION}
+    restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 128m
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    volumes:
+      - scan:/scan:ro
+    networks:
+      - edge
+
+  scanner:
+    logging: *logging
+    build: ${MODULE_DIR}/service
+    image: majidphp/itbox-network-devices:${MODULE_VERSION}
+    command: ["scan"]
+    restart: unless-stopped
+    mem_limit: 64m
+    # Host networking: a normal container sits behind Docker's own network
+    # and can't see who is on the office LAN. Asking the LAN "who has this
+    # address?" also needs permission to send raw packets, and nothing else.
+    network_mode: host
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW
+    volumes:
+      - scan:/scan

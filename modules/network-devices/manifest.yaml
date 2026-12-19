@@ -1,0 +1,20 @@
+id: network-devices
+name: Network devices
+description: >-
+  Watches the office network and keeps a list of every device that has
+  connected — laptops, phones, printers, anything. The first scan trusts what
+  is already there; after that, a device nobody has approved shows up as
+  New and, if it stays for ten minutes, raises an alert to the address set in
+  Settings. The administrator approves each device by giving it a name. Only
+  the main office network is scanned (not a separate guest network), and a
+  phone using a private Wi-Fi address can look new each time it joins. Needs
+  to run on a machine that is plugged into the office network itself.
+category: management
+version: "1.0.0"
+compose_file: docker-compose.yaml
+needs_database: true
+path_routes:
+  - path: /api/devices
+    service: devices
+    port: 8080
+internal_panel: /devices
