@@ -479,3 +479,23 @@ export interface Asset {
   // expired | soon (ends within two months) | ok | '' (no end date)
   warranty: 'expired' | 'soon' | 'ok' | ''
 }
+
+export interface NetworkDevice {
+  id: number
+  mac: string
+  ip: string
+  vendor: string
+  name: string
+  approved: boolean
+  online: boolean
+  // The address is a randomised one (a phone's "private Wi-Fi address").
+  private_mac: boolean
+  first_seen: string
+  last_seen: string
+}
+
+export interface DeviceScanner {
+  ok: boolean
+  at: string
+  subnet: string
+}

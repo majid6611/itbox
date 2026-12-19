@@ -15,6 +15,7 @@ const WikiPermissions = () => import('../views/WikiPermissions.vue')
 const ComputeMesh = () => import('../views/ComputeMesh.vue')
 const CalendarSettings = () => import('../views/CalendarSettings.vue')
 const Assets = () => import('../views/Assets.vue')
+const Devices = () => import('../views/Devices.vue')
 const Voip = () => import('../views/Voip.vue')
 const PortalLogin = () => import('../views/portal/PortalLogin.vue')
 const Wiki = () => import('../views/portal/Wiki.vue')
@@ -43,6 +44,7 @@ const router = createRouter({
     { path: '/compute-mesh', name: 'compute-mesh', component: ComputeMesh },
     { path: '/calendar-settings', name: 'calendar-settings', component: CalendarSettings },
     { path: '/assets', name: 'assets', component: Assets },
+    { path: '/devices', name: 'devices', component: Devices },
     { path: '/voip', name: 'voip', component: Voip },
     { path: '/portal/login', name: 'portal-login', component: PortalLogin },
     { path: '/portal', name: 'portal-home', component: Home },

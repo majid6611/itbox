@@ -19,7 +19,7 @@ const route = useRoute()
 const router = useRouter()
 
 const menuOpen = ref(false)
-const pageTitle = computed(() => (({ dashboard: 'Overview', modules: 'Module Store', users: 'Users', logs: 'Activity logs', settings: 'Settings', about: 'About', vpn: 'VPN', backup: 'Backup', voip: 'Phone system', 'compute-mesh': 'Compute Mesh', 'wiki-permissions': 'Wiki permissions', 'calendar-settings': 'Calendar', assets: 'Equipment list', 'file-share': 'File sharing' } as Record<string, string>)[String(route.name)] || 'Workspace'))
+const pageTitle = computed(() => (({ dashboard: 'Overview', modules: 'Module Store', users: 'Users', logs: 'Activity logs', settings: 'Settings', about: 'About', vpn: 'VPN', backup: 'Backup', voip: 'Phone system', 'compute-mesh': 'Compute Mesh', 'wiki-permissions': 'Wiki permissions', 'calendar-settings': 'Calendar', assets: 'Equipment list', devices: 'Network devices', 'file-share': 'File sharing' } as Record<string, string>)[String(route.name)] || 'Workspace'))
 watch(() => route.path, () => { menuOpen.value = false })
 
 const inPortal = computed(() => route.path.startsWith('/portal'))
