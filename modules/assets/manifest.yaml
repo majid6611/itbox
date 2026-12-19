@@ -1,0 +1,19 @@
+id: assets
+name: Equipment list
+description: >-
+  A simple list of the company's equipment — laptops, phones, printers, the
+  router — with who has each one, its serial number, when it was bought and
+  when its warranty ends. Items whose warranty has ended, or ends within two
+  months, are flagged so a replacement never comes as a surprise. Managed
+  by the administrator from the admin workspace; employees don't see it.
+  Talks straight to this platform's own database rather than running one of
+  its own; creates its table on install if it doesn't already exist.
+category: management
+version: "1.0.1"
+compose_file: docker-compose.yaml
+needs_database: true
+path_routes:
+  - path: /api/assets
+    service: assets
+    port: 8080
+internal_panel: /assets

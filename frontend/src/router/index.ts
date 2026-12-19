@@ -14,11 +14,13 @@ const Backup = () => import('../views/Backup.vue')
 const WikiPermissions = () => import('../views/WikiPermissions.vue')
 const ComputeMesh = () => import('../views/ComputeMesh.vue')
 const CalendarSettings = () => import('../views/CalendarSettings.vue')
+const Assets = () => import('../views/Assets.vue')
 const Voip = () => import('../views/Voip.vue')
 const PortalLogin = () => import('../views/portal/PortalLogin.vue')
 const Wiki = () => import('../views/portal/Wiki.vue')
 const Chat = () => import('../views/portal/Chat.vue')
 const Calendar = () => import('../views/portal/Calendar.vue')
+const Contacts = () => import('../views/portal/Contacts.vue')
 const Phone = () => import('../views/portal/Phone.vue')
 const Files = () => import('../views/portal/Files.vue')
 const Home = () => import('../views/portal/Home.vue')
@@ -40,12 +42,14 @@ const router = createRouter({
     { path: '/wiki-permissions', name: 'wiki-permissions', component: WikiPermissions },
     { path: '/compute-mesh', name: 'compute-mesh', component: ComputeMesh },
     { path: '/calendar-settings', name: 'calendar-settings', component: CalendarSettings },
+    { path: '/assets', name: 'assets', component: Assets },
     { path: '/voip', name: 'voip', component: Voip },
     { path: '/portal/login', name: 'portal-login', component: PortalLogin },
     { path: '/portal', name: 'portal-home', component: Home },
     { path: '/portal/wiki/:pathMatch(.*)*', name: 'portal-wiki', component: Wiki },
     { path: '/portal/chat', name: 'portal-chat', component: Chat },
     { path: '/portal/calendar', name: 'portal-calendar', component: Calendar },
+    { path: '/portal/contacts', name: 'portal-contacts', component: Contacts },
     { path: '/portal/phone', name: 'portal-phone', component: Phone },
     { path: '/portal/files', name: 'portal-files', component: Files },
     { path: '/portal/account', name: 'portal-account', component: Account },

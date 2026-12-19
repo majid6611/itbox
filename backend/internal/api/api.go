@@ -134,6 +134,7 @@ func NewRouter(s *Server) http.Handler {
 	registerBackup(api, s)
 	registerComputeMesh(api, s)
 	registerCalendar(api, s)
+	registerContacts(api, s)
 	registerCalendarSettings(api, s)
 	registerPortal(api, s)
 	registerFiles(api, s)

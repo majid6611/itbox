@@ -1,0 +1,107 @@
+# Cap each container's log (Docker keeps them forever otherwise, and a chatty
+# container can fill a small disk): 3 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Radicale (CardDAV) is the engine, but nobody ever sees its own UI. The
+# backend talks to it over the shared edge network to manage contacts
+# server-side for the portal's own contacts page; it's also routed
+# publicly so phone and desktop contacts apps can add the address book
+# directly — same dual-access shape as calendar-radicale.
+networks:
+  default: {}
+  edge:
+    external: true
+    name: it-platform-edge
+
+volumes:
+  radicale_config:
+  radicale_data:
+
+services:
+  # Writes the static config Radicale needs (server/auth/rights wiring)
+  # plus an empty users file so Radicale has something to start against
+  # before the backend's own bootstrap step fills it in. No secrets here:
+  # those go through backend/internal/radicalefs, written straight into
+  # this volume, since htpasswd needs a bcrypt hash the backend computes.
+  radicale-config:
+    logging: *logging
+    image: busybox@sha256:dc2d74b28e4cf8984fa52af1f39bc7c3d9c73760b41a74d629f5d11b1ab28616  # busybox 1.38.0, pinned (was :latest)
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat > /config/config <<'EOF'
+        [server]
+        hosts = 0.0.0.0:5232
+
+        [auth]
+        type = htpasswd
+        htpasswd_filename = /config/users
+        htpasswd_encryption = bcrypt
+
+        [rights]
+        type = from_file
+        file = /config/rights
+
+        [storage]
+        filesystem_folder = /data/collections
+        EOF
+        cat > /config/rights <<'EOF'
+        [service-account]
+        user: platform-service
+        collection: .*
+        permissions: RWrw
+
+        # Contacts apps that are only given the server address start at its
+        # root to find the signed-in user's address books. Read-only, and
+        # Radicale only lists what the user is allowed to see (their own
+        # and the company one).
+        [root]
+        user: .+
+        collection:
+        permissions: R
+
+        [own-principal]
+        user: .+
+        collection: {user}
+        permissions: RW
+
+        [own-books]
+        user: .+
+        collection: {user}/.*
+        permissions: RWrw
+
+        [company-principal]
+        user: .+
+        collection: company
+        permissions: RW
+
+        [company-book]
+        user: .+
+        collection: company/.*
+        permissions: RWrw
+        EOF
+        touch /config/users
+    volumes:
+      - radicale_config:/config
+
+  radicale:
+    logging: *logging
+    image: tomsquest/docker-radicale:3.7.6.0
+    restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 128m
+    volumes:
+      - radicale_config:/config:ro
+      - radicale_data:/data
+    depends_on:
+      radicale-config:
+        condition: service_completed_successfully
+    networks:
+      - default
+      - edge

@@ -19,7 +19,7 @@ const route = useRoute()
 const router = useRouter()
 
 const menuOpen = ref(false)
-const pageTitle = computed(() => (({ dashboard: 'Overview', modules: 'Module Store', users: 'Users', logs: 'Activity logs', settings: 'Settings', about: 'About', vpn: 'VPN', backup: 'Backup', voip: 'Phone system', 'compute-mesh': 'Compute Mesh', 'wiki-permissions': 'Wiki permissions', 'calendar-settings': 'Calendar', 'file-share': 'File sharing' } as Record<string, string>)[String(route.name)] || 'Workspace'))
+const pageTitle = computed(() => (({ dashboard: 'Overview', modules: 'Module Store', users: 'Users', logs: 'Activity logs', settings: 'Settings', about: 'About', vpn: 'VPN', backup: 'Backup', voip: 'Phone system', 'compute-mesh': 'Compute Mesh', 'wiki-permissions': 'Wiki permissions', 'calendar-settings': 'Calendar', assets: 'Equipment list', 'file-share': 'File sharing' } as Record<string, string>)[String(route.name)] || 'Workspace'))
 watch(() => route.path, () => { menuOpen.value = false })
 
 const inPortal = computed(() => route.path.startsWith('/portal'))
@@ -97,6 +97,9 @@ async function handleLogout() {
         </router-link>
         <router-link v-if="portalModules.calendarAvailable" :to="{ name: 'portal-calendar' }">
           <Icon name="calendar" :size="16" /> Calendar
+        </router-link>
+        <router-link v-if="portalModules.contactsAvailable" :to="{ name: 'portal-contacts' }">
+          <Icon name="contacts" :size="16" /> Contacts
         </router-link>
         <router-link v-if="portalModules.fileshareHostname" :to="{ name: 'portal-files' }">
           <Icon name="folder" :size="16" /> Files

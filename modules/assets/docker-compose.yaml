@@ -1,0 +1,32 @@
+# Cap each container's log (Docker keeps them forever otherwise, and a chatty
+# container can fill a small disk): 3 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  edge:
+    external: true
+    name: it-platform-edge
+
+services:
+  assets:
+    logging: *logging
+    # Built from the source shipped with the module (MODULE_DIR/MODULE_VERSION
+    # are filled in by the platform). The version in the tag is what keeps the
+    # previous version's image around for a rollback — so bump the module's
+    # version in manifest.yaml whenever its code changes.
+    # The image name is the published one: pulled when that version exists,
+    # built from source above when it does not.
+    build: ${MODULE_DIR}/service
+    image: majidphp/itbox-assets:${MODULE_VERSION}
+    restart: unless-stopped
+    # Ceiling so one runaway module can't starve the rest of a small server
+    # (the restart policy above brings it back if it is killed for it).
+    mem_limit: 128m
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    networks:
+      - edge

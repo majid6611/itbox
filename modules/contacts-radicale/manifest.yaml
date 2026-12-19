@@ -1,0 +1,34 @@
+id: contacts-radicale
+name: Contacts
+description: >-
+  A shared company address book plus a personal address book for every
+  employee, right in the employee portal: names, companies, phone numbers
+  and emails, searchable. Self-hosts Radicale (a CardDAV server) as the
+  engine, but you only ever see this platform's own contacts page —
+  Radicale's own interface is never exposed. Anyone who wants it can also
+  add the address book to a phone or desktop contacts app (iPhone,
+  Android, Outlook, Thunderbird, ...) using their existing company login,
+  since Radicale speaks the same protocol those apps already understand.
+category: collaboration
+version: "1.0.0"
+compose_file: docker-compose.yaml
+config_schema:
+  # Generated once at install. Two internal Radicale accounts share this
+  # one secret — "platform-service" (which the backend uses for every
+  # day-to-day contact read/write) and "company" (used exactly once, to
+  # bootstrap the shared company address book: Radicale only lets an
+  # account create collections inside its own home). Never shown in any
+  # UI, admin or employee.
+  - key: service_password
+    label: Internal Radicale service-account password
+    type: secret
+    hidden: true
+soft_dependencies:
+  - id: ldap-openldap
+    integration: sso
+routes:
+  - service: radicale
+    port: 5232
+backup_volumes:
+  - radicale_config
+  - radicale_data

@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"it-platform/backend/internal/caldavclient"
+	"it-platform/backend/internal/carddavclient"
 )
 
 type VolumeRW interface {
@@ -37,6 +38,17 @@ const (
 	// writes, which grants every authenticated user rw here specifically.
 	CompanyCalendarPath = "/company/calendar/"
 )
+
+// The contacts module (contacts-radicale) is a second Radicale with the same
+// two internal accounts and the same file layout, holding address books
+// instead of calendars: one shared company book and one personal book each.
+const (
+	CompanyContactsPath = "/company/contacts/"
+)
+
+func personalContactsPath(username string) string {
+	return "/" + username + "/contacts/"
+}
 
 func personalCalendarPath(username string) string {
 	return "/" + username + "/personal/"
@@ -143,6 +155,20 @@ func waitForLogin(ctx context.Context, baseURL, username, password string) error
 // comment — which is the whole reason CompanyAccount exists as a
 // separate login from ServiceAccount rather than folding into it.
 func Bootstrap(ctx context.Context, docker VolumeRW, volume, containerName, baseURL, servicePassword string) error {
+	return bootstrap(ctx, docker, volume, containerName, baseURL, servicePassword, func() error {
+		return caldavclient.EnsureCalendarAsOwner(ctx, baseURL, CompanyAccount, servicePassword, CompanyCalendarPath, "Company")
+	})
+}
+
+// BootstrapContacts is Bootstrap for the contacts module: the same two
+// accounts, and the shared company address book instead of a calendar.
+func BootstrapContacts(ctx context.Context, docker VolumeRW, volume, containerName, baseURL, servicePassword string) error {
+	return bootstrap(ctx, docker, volume, containerName, baseURL, servicePassword, func() error {
+		return carddavclient.EnsureBookAsOwner(ctx, baseURL, CompanyAccount, servicePassword, CompanyContactsPath, "Company")
+	})
+}
+
+func bootstrap(ctx context.Context, docker VolumeRW, volume, containerName, baseURL, servicePassword string, ensureShared func() error) error {
 	hash, err := hashPassword(servicePassword)
 	if err != nil {
 		return err
@@ -160,7 +186,7 @@ func Bootstrap(ctx context.Context, docker VolumeRW, volume, containerName, base
 	if err := waitForLogin(ctx, baseURL, CompanyAccount, servicePassword); err != nil {
 		return err
 	}
-	return caldavclient.EnsureCalendarAsOwner(ctx, baseURL, CompanyAccount, servicePassword, CompanyCalendarPath, "Company")
+	return ensureShared()
 }
 
 // SyncUser adds or updates one employee's Radicale login to match their
@@ -170,6 +196,20 @@ func Bootstrap(ctx context.Context, docker VolumeRW, volume, containerName, base
 // systems' passwords ourselves, so there's no separate secret to
 // generate or show anyone), then ensures their personal calendar exists.
 func SyncUser(ctx context.Context, docker VolumeRW, volume, containerName, baseURL, username, password string) error {
+	return syncUser(ctx, docker, volume, containerName, baseURL, username, password, func() error {
+		return caldavclient.EnsureCalendarAsOwner(ctx, baseURL, username, password, personalCalendarPath(username), "Personal")
+	})
+}
+
+// SyncContactsUser is SyncUser for the contacts module: the login, then the
+// employee's personal address book.
+func SyncContactsUser(ctx context.Context, docker VolumeRW, volume, containerName, baseURL, username, password string) error {
+	return syncUser(ctx, docker, volume, containerName, baseURL, username, password, func() error {
+		return carddavclient.EnsureBookAsOwner(ctx, baseURL, username, password, personalContactsPath(username), "Personal")
+	})
+}
+
+func syncUser(ctx context.Context, docker VolumeRW, volume, containerName, baseURL, username, password string, ensurePersonal func() error) error {
 	hash, err := hashPassword(password)
 	if err != nil {
 		return err
@@ -186,7 +226,7 @@ func SyncUser(ctx context.Context, docker VolumeRW, volume, containerName, baseU
 	if err := waitForLogin(ctx, baseURL, username, password); err != nil {
 		return err
 	}
-	return caldavclient.EnsureCalendarAsOwner(ctx, baseURL, username, password, personalCalendarPath(username), "Personal")
+	return ensurePersonal()
 }
 
 // RemoveUser removes an employee's Radicale login, if present, and
@@ -208,3 +248,6 @@ func RemoveUser(ctx context.Context, docker VolumeRW, volume, containerName, use
 // PersonalCalendarPath is exported for the API layer to build event
 // paths without duplicating the "/<user>/personal/" convention.
 func PersonalCalendarPath(username string) string { return personalCalendarPath(username) }
+
+// PersonalContactsPath is exported for the API layer, like PersonalCalendarPath.
+func PersonalContactsPath(username string) string { return personalContactsPath(username) }

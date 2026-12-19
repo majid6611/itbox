@@ -7,6 +7,8 @@ export const usePortalModulesStore = defineStore('portalModules', {
     videoCallBaseURL: '',
     calendarAvailable: false,
     calendarCalDAVBaseURL: '',
+    contactsAvailable: false,
+    contactsCardDAVBaseURL: '',
     fileshareHostname: '',
     checked: false,
     loading: false,
@@ -27,12 +29,16 @@ export const usePortalModulesStore = defineStore('portalModules', {
           video_call_base_url?: string
           calendar_available?: boolean
           calendar_caldav_base_url?: string
+          contacts_available?: boolean
+          contacts_carddav_base_url?: string
           fileshare_hostname?: string
         }>('/portal/modules')
         this.modules = res.modules ?? {}
         this.videoCallBaseURL = res.video_call_base_url ?? ''
         this.calendarAvailable = res.calendar_available ?? false
         this.calendarCalDAVBaseURL = res.calendar_caldav_base_url ?? ''
+        this.contactsAvailable = res.contacts_available ?? false
+        this.contactsCardDAVBaseURL = res.contacts_carddav_base_url ?? ''
         this.fileshareHostname = res.fileshare_hostname ?? ''
         this.checked = true
       } catch (e) {

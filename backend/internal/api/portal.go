@@ -141,6 +141,11 @@ type PortalModulesOutput struct {
 		// see radicalefs.CompanyCalendarPath/PersonalCalendarPath for the
 		// paths appended to it.
 		CalendarCalDAVBaseURL string `json:"calendar_caldav_base_url,omitempty"`
+		// ContactsAvailable and ContactsCardDAVBaseURL are the same two
+		// things for contacts-radicale: whether the page is offered, and the
+		// address a phone's contacts app adds the address book at.
+		ContactsAvailable      bool   `json:"contacts_available"`
+		ContactsCardDAVBaseURL string `json:"contacts_carddav_base_url,omitempty"`
 		// FileShareHostname is fileshare-webdav's routed hostname, or "" if
 		// it isn't installed and running. The page builds the full address
 		// from it using the port this site itself was opened on.
@@ -192,6 +197,7 @@ func registerPortal(api huma.API, s *Server) {
 		// a cheap existence check first so this is a no-op — no restart,
 		// one PROPFIND — on every login after the first.
 		s.ensurePersonalCalendar(ctx, in.Body.Username, in.Body.Password)
+		s.ensurePersonalContacts(ctx, in.Body.Username, in.Body.Password)
 		out := &PortalLoginOutput{}
 		out.Body.Username = in.Body.Username
 		out.SetCookie = []string{(&http.Cookie{
@@ -302,6 +308,9 @@ func registerPortal(api huma.API, s *Server) {
 		if err := s.syncCalendarLogin(ctx, username, used); err != nil {
 			log.Printf("sync calendar login for %s: %v", username, err)
 		}
+		if err := s.syncContactsLogin(ctx, username, used); err != nil {
+			log.Printf("sync contacts login for %s: %v", username, err)
+		}
 		if revokeErr != nil {
 			return nil, internalError("password changed but session revocation failed", revokeErr)
 		}
@@ -340,6 +349,14 @@ func registerPortal(api huma.API, s *Server) {
 				scheme = "https://"
 			}
 			out.Body.CalendarCalDAVBaseURL = scheme + s.Modules.Hostname("calendar-radicale", "")
+		}
+		if s.moduleUp(ctx, "contacts-radicale") {
+			out.Body.ContactsAvailable = true
+			scheme := "http://"
+			if s.Modules.HTTPS() {
+				scheme = "https://"
+			}
+			out.Body.ContactsCardDAVBaseURL = scheme + s.Modules.Hostname("contacts-radicale", "")
 		}
 		if s.moduleUp(ctx, "fileshare-webdav") {
 			out.Body.FileShareHostname = s.Modules.Hostname("fileshare-webdav", "")
