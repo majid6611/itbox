@@ -470,6 +470,9 @@ func registerUsers(api huma.API, s *Server) {
 		if err := s.syncCalendarLogin(ctx, in.Body.Username, used); err != nil {
 			log.Printf("sync calendar login for %s: %v", in.Body.Username, err)
 		}
+		if err := s.syncContactsLogin(ctx, in.Body.Username, used); err != nil {
+			log.Printf("sync contacts login for %s: %v", in.Body.Username, err)
+		}
 		out := &CreateUserOutput{}
 		out.Body.Success = true
 		out.Body.Password = used
@@ -583,6 +586,9 @@ func registerUsers(api huma.API, s *Server) {
 		if err := s.syncCalendarLogin(ctx, in.Username, used); err != nil {
 			log.Printf("sync calendar login for %s: %v", in.Username, err)
 		}
+		if err := s.syncContactsLogin(ctx, in.Username, used); err != nil {
+			log.Printf("sync contacts login for %s: %v", in.Username, err)
+		}
 		if revokeErr != nil {
 			return nil, internalError("password reset but session revocation failed", revokeErr)
 		}
@@ -649,6 +655,9 @@ func registerUsers(api huma.API, s *Server) {
 		if err := s.removeCalendarLogin(ctx, in.Username); err != nil {
 			log.Printf("remove calendar login for %s: %v", in.Username, err)
 		}
+		if err := s.removeContactsLogin(ctx, in.Username); err != nil {
+			log.Printf("remove contacts login for %s: %v", in.Username, err)
+		}
 		if revokeErr != nil {
 			return nil, internalError("revoke employee sessions", revokeErr)
 		}
@@ -692,6 +701,9 @@ func registerUsers(api huma.API, s *Server) {
 		}
 		if err := s.removeCalendarLogin(ctx, in.Username); err != nil {
 			log.Printf("remove calendar login for disabled user %s: %v", in.Username, err)
+		}
+		if err := s.removeContactsLogin(ctx, in.Username); err != nil {
+			log.Printf("remove contacts login for disabled user %s: %v", in.Username, err)
 		}
 		if nb, ok, err := s.netbirdClient(ctx); err == nil && ok {
 			if err := s.revokeVpnAccess(ctx, nb, in.Username); err != nil {
@@ -742,6 +754,9 @@ func registerUsers(api huma.API, s *Server) {
 		}
 		if err := s.syncCalendarLogin(ctx, in.Username, used); err != nil {
 			log.Printf("sync calendar login for re-enabled user %s: %v", in.Username, err)
+		}
+		if err := s.syncContactsLogin(ctx, in.Username, used); err != nil {
+			log.Printf("sync contacts login for re-enabled user %s: %v", in.Username, err)
 		}
 		if revokeErr != nil {
 			return nil, internalError("revoke employee sessions", revokeErr)

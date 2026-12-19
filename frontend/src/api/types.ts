@@ -440,3 +440,42 @@ export interface PhoneMenu {
   greeting_updated_at?: string
   options: PhoneMenuKey[]
 }
+
+export type ContactBook = 'company' | 'personal'
+
+export interface ContactField {
+  label: string
+  value: string
+}
+
+export interface Contact {
+  id: string
+  book: ContactBook
+  name: string
+  organization?: string
+  title?: string
+  phones: ContactField[]
+  emails: ContactField[]
+  notes?: string
+  created_by?: string
+}
+
+export interface ContactsResponse {
+  available: boolean
+  contacts: Contact[]
+}
+
+export type AssetKind = 'laptop' | 'desktop' | 'phone' | 'tablet' | 'printer' | 'network' | 'other'
+
+export interface Asset {
+  id: number
+  name: string
+  kind: AssetKind
+  assigned_to: string
+  serial: string
+  purchased: string
+  warranty_ends: string
+  notes: string
+  // expired | soon (ends within two months) | ok | '' (no end date)
+  warranty: 'expired' | 'soon' | 'ok' | ''
+}

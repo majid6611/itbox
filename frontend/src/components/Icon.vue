@@ -64,6 +64,12 @@ withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
       <line x1="7.5" y1="3" x2="7.5" y2="6.5" />
       <line x1="16.5" y1="3" x2="16.5" y2="6.5" />
     </template>
+    <template v-else-if="name === 'contacts'">
+      <circle cx="12" cy="9" r="3.2" />
+      <path d="M5.5 19.5c.8-3.2 3.3-4.8 6.5-4.8s5.7 1.6 6.5 4.8" />
+      <line x1="3.5" y1="7" x2="3.5" y2="11" />
+      <line x1="20.5" y1="7" x2="20.5" y2="11" />
+    </template>
     <template v-else-if="name === 'phone'">
       <rect x="7" y="2.5" width="10" height="19" rx="2" />
       <line x1="11" y1="18" x2="13" y2="18" />

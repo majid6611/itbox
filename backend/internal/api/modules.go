@@ -206,6 +206,11 @@ func registerModules(api huma.API, s *Server) {
 			// calendar — see bootstrapCalendar's own doc comment.
 			go s.bootstrapCalendar(s.workerContext())
 		}
+		if in.ID == "contacts-radicale" {
+			// Same as the calendar: seed Radicale's internal accounts and
+			// the shared company address book once it is up.
+			go s.bootstrapContacts(s.workerContext())
+		}
 		if in.ID == "fileshare-webdav" {
 			// Every other user/group management endpoint creates a WebDAV
 			// folder at the moment it creates the LDAP account/group — but

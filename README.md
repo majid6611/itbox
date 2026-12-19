@@ -163,6 +163,7 @@ Modules currently in the catalog:
 | `video-jitsi` | implemented — feature module, self-hosted video calls (Jitsi Meet), linkable from chat |
 | `compute-mesh` | implemented — remote power control (Intel AMT: on/off/cycle) via a self-hosted MeshCentral engine behind our own UI |
 | `calendar-radicale` | implemented — feature module, shared company calendar + a personal one per employee, via a self-hosted Radicale (CalDAV) engine; also subscribable from native calendar apps |
+| `contacts-radicale` | implemented — feature module, shared company address book + a personal one per employee, via a self-hosted Radicale (CardDAV) engine; searchable on the Contacts page and also addable to phone and desktop contacts apps. Edits made in the portal keep everything else a phone put on a card |
 | `voip` | implemented — feature module, office phone system (Asterisk): extensions, a main number that rings a group, one SIP outside line, voicemail, call log — all managed from our own panel; employees get their phone setup + a directory in the portal |
 
 **Why Garage, not MinIO:** MinIO was the original pick, but its
