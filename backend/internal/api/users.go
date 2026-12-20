@@ -164,14 +164,23 @@ func (s *Server) backfillWebdavFolders(ctx context.Context) {
 		}
 	}
 
-	dirClient, dirAvailable, err := s.directoryClient(ctx)
-	if err != nil || !dirAvailable {
-		return // no LDAP module, or it errored — nothing to back-fill
-	}
-	usernames, _, groupNames, err := webdavGroupContext(dirClient)
-	if err != nil {
-		log.Printf("webdav folder backfill: list directory: %v", err)
-		return
+	// After a restore the directory is often still starting when we get here,
+	// so keep asking until it answers (or the two minutes run out). Giving up
+	// at the first refusal left every empty group folder missing.
+	var usernames, groupNames []string
+	for {
+		dirClient, dirAvailable, err := s.directoryClient(ctx)
+		if err != nil || !dirAvailable {
+			return // no LDAP module, or it errored — nothing to back-fill
+		}
+		usernames, _, groupNames, err = webdavGroupContext(dirClient)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) || !waitForRetry(ctx, 3*time.Second) {
+			log.Printf("webdav folder backfill: list directory: %v", err)
+			return
+		}
 	}
 
 	names := append([]string{"shared"}, usernames...)
