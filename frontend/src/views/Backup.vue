@@ -84,6 +84,12 @@ const form = reactive<BackupConfig>({
   aws_secret_access_key: '',
   aws_bucket: '',
   aws_region: '',
+  sftp_host: '',
+  sftp_port: 22,
+  sftp_user: '',
+  sftp_password: '',
+  sftp_path: '',
+  sftp_fingerprint: '',
   schedule: 'off',
 })
 
@@ -117,8 +123,10 @@ async function save() {
     // The server never echoes the secret back — keep whatever we just
     // sent showing in the field instead of it going blank after reload.
     const sentSecret = form.aws_secret_access_key
+    const sentSftpPassword = form.sftp_password
     if (backup.config) Object.assign(form, backup.config)
     if (sentSecret) form.aws_secret_access_key = sentSecret
+    if (sentSftpPassword) form.sftp_password = sentSftpPassword
   } catch (e) {
     problem.value = sentence(e)
   } finally {
@@ -154,11 +162,11 @@ function formatTime(iso: string) {
     <h1>Backup</h1>
     <p class="hint">
       Backs up everyone's files plus the platform itself — users, settings,
-      wiki, chat and each module's data — to S3-compatible storage: either
-      the backup bucket built into this platform (no setup needed), or your
-      own AWS S3 bucket. The built-in bucket lives on this same server, so
-      it protects against deleted files but not a dead disk — use AWS for
-      that. "Restore files" recovers missing files and keeps newer copies. "Restore everything" is
+      wiki, chat and each module's data — to one of: the backup storage
+      built into this platform (no setup needed), your own AWS S3 bucket, or
+      an SFTP server. The built-in storage lives on this same server, so
+      it protects against deleted files but not a dead disk — use AWS or
+      SFTP on another machine for that. "Restore files" recovers missing files and keeps newer copies. "Restore everything" is
       for rebuilding a fresh install after a failure.
     </p>
 
@@ -190,6 +198,10 @@ function formatTime(iso: string) {
           <input type="radio" v-model="form.destination" value="aws" />
           My own AWS S3 bucket
         </label>
+        <label class="radio">
+          <input type="radio" v-model="form.destination" value="sftp" />
+          An SFTP server (a NAS, or another machine)
+        </label>
 
         <template v-if="form.destination === 'aws'">
           <label>
@@ -208,6 +220,35 @@ function formatTime(iso: string) {
             Region
             <input v-model="form.aws_region" type="text" placeholder="e.g. us-east-1" required />
           </label>
+        </template>
+
+        <template v-if="form.destination === 'sftp'">
+          <label>
+            Server address
+            <input v-model="form.sftp_host" type="text" placeholder="e.g. nas.office.local" required />
+          </label>
+          <label>
+            Port
+            <input v-model.number="form.sftp_port" type="number" min="1" max="65535" required />
+          </label>
+          <label>
+            User name
+            <input v-model="form.sftp_user" type="text" autocomplete="off" required />
+          </label>
+          <label>
+            Password
+            <input v-model="form.sftp_password" type="password" autocomplete="new-password" placeholder="Leave blank to keep the current one" />
+          </label>
+          <label>
+            Folder for the backups
+            <input v-model="form.sftp_path" type="text" placeholder="e.g. /backups/itbox" required />
+          </label>
+          <p class="hint">
+            Saving connects to the server and remembers its identity; later
+            backups are refused if a different machine answers. Press Save
+            again if you replace that server.
+            <template v-if="form.sftp_fingerprint"><br />Server identity: <code>{{ form.sftp_fingerprint }}</code></template>
+          </p>
         </template>
 
         <h2>Schedule</h2>
