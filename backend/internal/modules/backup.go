@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 )
 
 // BackupVolumes returns the full docker volume names (keyed by the
@@ -79,8 +80,8 @@ func (m *Manager) RestoreModule(ctx context.Context, moduleID string, restoreDat
 	// service keeps serving what it already had in memory (a restored user
 	// stays missing until someone restarts it) and may write over the
 	// files being restored. Volumes survive "down"; where nothing is
-	// running (a fresh machine) there is nothing to stop.
-	if !stopped {
+	// running (a fresh machine, with no module files yet) there is nothing to stop.
+	if _, serr := os.Stat(m.projectDir(moduleID)); !stopped && serr == nil {
 		if derr := m.docker.ComposeDown(ctx, m.projectDir(moduleID), m.projectName(moduleID)); derr != nil {
 			log.Printf("restore %s: stop before restoring data: %v", moduleID, derr)
 		}
