@@ -205,11 +205,17 @@ export interface MeshDevicesResponse {
 }
 
 export interface BackupConfig {
-  destination: 'local' | 'aws'
+  destination: 'local' | 'aws' | 'sftp'
   aws_access_key_id: string
   aws_secret_access_key: string
   aws_bucket: string
   aws_region: string
+  sftp_host: string
+  sftp_port: number
+  sftp_user: string
+  sftp_password: string
+  sftp_path: string
+  sftp_fingerprint: string
   schedule: 'off' | 'daily' | 'weekly'
 }
 

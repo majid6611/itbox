@@ -25,37 +25,52 @@ import (
 const webdavBackupNetwork = "it-platform-edge"
 
 type BackupConfig struct {
-	Destination        string `json:"destination"` // "local" or "aws"
+	Destination        string `json:"destination"` // "local", "aws" or "sftp"
 	AWSAccessKeyID     string `json:"aws_access_key_id"`
 	AWSSecretAccessKey string `json:"aws_secret_access_key"`
 	AWSBucket          string `json:"aws_bucket"`
 	AWSRegion          string `json:"aws_region"`
-	Schedule           string `json:"schedule"` // "off", "daily", "weekly"
+	SFTPHost           string `json:"sftp_host"`
+	SFTPPort           int    `json:"sftp_port"`
+	SFTPUser           string `json:"sftp_user"`
+	SFTPPassword       string `json:"sftp_password"`
+	SFTPPath           string `json:"sftp_path"`
+	// SFTPHostKey is the server key saved when the settings were saved (set by
+	// the server, never read from the request). The fingerprint is for display.
+	SFTPHostKey     string `json:"-"`
+	SFTPFingerprint string `json:"sftp_fingerprint,omitempty"`
+	Schedule        string `json:"schedule"` // "off", "daily", "weekly"
 }
 
 func (s *Server) getBackupConfig(ctx context.Context) (BackupConfig, error) {
 	var c BackupConfig
 	err := s.DB.QueryRow(ctx, `
-		SELECT destination, aws_access_key_id, aws_secret_access_key, aws_bucket, aws_region, schedule
+		SELECT destination, aws_access_key_id, aws_secret_access_key, aws_bucket, aws_region,
+			sftp_host, sftp_port, sftp_user, sftp_password, sftp_path, sftp_host_key, schedule
 		FROM backup_config WHERE id = true
-	`).Scan(&c.Destination, &c.AWSAccessKeyID, &c.AWSSecretAccessKey, &c.AWSBucket, &c.AWSRegion, &c.Schedule)
+	`).Scan(&c.Destination, &c.AWSAccessKeyID, &c.AWSSecretAccessKey, &c.AWSBucket, &c.AWSRegion,
+		&c.SFTPHost, &c.SFTPPort, &c.SFTPUser, &c.SFTPPassword, &c.SFTPPath, &c.SFTPHostKey, &c.Schedule)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// No row yet — nobody has touched the settings. Backups are on by
 		// default (daily): a backup that has to be remembered gets forgotten.
 		// (They still need the Backup Storage module, or an AWS destination.)
-		return BackupConfig{Destination: "local", Schedule: "daily"}, nil
+		return BackupConfig{Destination: "local", SFTPPort: 22, Schedule: "daily"}, nil
 	}
+	c.SFTPFingerprint = fingerprintOf(c.SFTPHostKey)
 	return c, err
 }
 
 func (s *Server) saveBackupConfig(ctx context.Context, c BackupConfig) error {
 	_, err := s.DB.Exec(ctx, `
-		INSERT INTO backup_config (id, destination, aws_access_key_id, aws_secret_access_key, aws_bucket, aws_region, schedule)
-		VALUES (true, $1, $2, $3, $4, $5, $6)
+		INSERT INTO backup_config (id, destination, aws_access_key_id, aws_secret_access_key, aws_bucket, aws_region,
+			sftp_host, sftp_port, sftp_user, sftp_password, sftp_path, sftp_host_key, schedule)
+		VALUES (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		ON CONFLICT (id) DO UPDATE SET
 			destination = $1, aws_access_key_id = $2, aws_secret_access_key = $3,
-			aws_bucket = $4, aws_region = $5, schedule = $6
-	`, c.Destination, c.AWSAccessKeyID, c.AWSSecretAccessKey, c.AWSBucket, c.AWSRegion, c.Schedule)
+			aws_bucket = $4, aws_region = $5, sftp_host = $6, sftp_port = $7, sftp_user = $8,
+			sftp_password = $9, sftp_path = $10, sftp_host_key = $11, schedule = $12
+	`, c.Destination, c.AWSAccessKeyID, c.AWSSecretAccessKey, c.AWSBucket, c.AWSRegion,
+		c.SFTPHost, c.SFTPPort, c.SFTPUser, c.SFTPPassword, c.SFTPPath, c.SFTPHostKey, c.Schedule)
 	return err
 }
 
@@ -72,6 +87,8 @@ func (s *Server) rcloneRemote(ctx context.Context) (env map[string]string, remot
 	}
 
 	switch cfg.Destination {
+	case "sftp":
+		return s.sftpRemote(ctx, cfg)
 	case "aws":
 		if cfg.AWSAccessKeyID == "" || cfg.AWSSecretAccessKey == "" || cfg.AWSBucket == "" {
 			return nil, "", fmt.Errorf("AWS backup isn't fully configured yet — set access key, secret key, and bucket in Settings")
@@ -195,9 +212,15 @@ func (s *Server) destinationReachable(ctx context.Context, env map[string]string
 	defer cancel()
 	// List the bucket itself, not the account's bucket list: a key limited to
 	// one bucket (the safe way to set up AWS) isn't allowed to list them all.
-	if _, err := s.Docker.Rclone(ctx, webdavBackupNetwork, env, "lsd", root,
+	// An SFTP folder may not exist yet on the first backup: make it (harmless
+	// when it is already there) and that proves the login and the folder work.
+	check := "lsd"
+	if env["RCLONE_CONFIG_BACKUP_TYPE"] == "sftp" {
+		check = "mkdir"
+	}
+	if _, err := s.Docker.Rclone(ctx, webdavBackupNetwork, env, check, root,
 		"--contimeout", "10s", "--timeout", "20s", "--retries", "1", "--low-level-retries", "1"); err != nil {
-		return fmt.Errorf("can't reach the backup storage — is its module running, and are the address and keys right? (%v)", err)
+		return fmt.Errorf("can't reach the backup storage — is its module running, and are the address and keys (or SFTP user, password and folder) right? (%v)", err)
 	}
 	return nil
 }
@@ -436,7 +459,7 @@ func (s *Server) startBackupScheduler(ctx context.Context) {
 // backupStorageMissing is true when backups go to the platform's own storage
 // (the default) but that module isn't installed and running.
 func (s *Server) backupStorageMissing(ctx context.Context, cfg BackupConfig) bool {
-	if cfg.Destination == "aws" {
+	if cfg.Destination != "local" {
 		return false
 	}
 	st, ok, err := s.Modules.GetInstalled(ctx, "s3-storage")
@@ -518,7 +541,8 @@ func registerBackup(api huma.API, s *Server) {
 		if err != nil {
 			return nil, internalError("load backup config", err)
 		}
-		cfg.AWSSecretAccessKey = "" // never echo the secret back
+		cfg.AWSSecretAccessKey = "" // never echo the secrets back
+		cfg.SFTPPassword = ""
 		out := &GetBackupConfigOutput{Body: cfg}
 		return out, nil
 	})
@@ -532,8 +556,8 @@ func registerBackup(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
-		if in.Body.Destination != "local" && in.Body.Destination != "aws" {
-			return nil, huma.Error400BadRequest(`destination must be "local" or "aws"`)
+		if in.Body.Destination != "local" && in.Body.Destination != "aws" && in.Body.Destination != "sftp" {
+			return nil, huma.Error400BadRequest(`destination must be "local", "aws" or "sftp"`)
 		}
 		if in.Body.Schedule != "off" && in.Body.Schedule != "daily" && in.Body.Schedule != "weekly" {
 			return nil, huma.Error400BadRequest(`schedule must be "off", "daily", or "weekly"`)
@@ -547,6 +571,36 @@ func registerBackup(api huma.API, s *Server) {
 				return nil, internalError("load existing backup settings", err)
 			}
 			in.Body.AWSSecretAccessKey = existing.AWSSecretAccessKey
+		}
+		if in.Body.Destination != "sftp" {
+			// Keep the saved SFTP password and server key while another
+			// destination is chosen, so switching back doesn't lose them.
+			existing, err := s.getBackupConfig(ctx)
+			if err != nil {
+				return nil, internalError("load existing backup settings", err)
+			}
+			in.Body.SFTPPassword, in.Body.SFTPHostKey = existing.SFTPPassword, existing.SFTPHostKey
+		}
+		if in.Body.Destination == "sftp" {
+			if in.Body.SFTPPassword == "" {
+				existing, err := s.getBackupConfig(ctx)
+				if err != nil {
+					return nil, internalError("load existing backup settings", err)
+				}
+				in.Body.SFTPPassword = existing.SFTPPassword
+			}
+			folder, err := checkSFTPFields(&in.Body)
+			if err != nil {
+				return nil, err
+			}
+			in.Body.SFTPPath = folder
+			// Saving is the moment the administrator vouches for this server:
+			// remember its key, and refuse any other one from now on.
+			key, err := fetchSFTPHostKey(ctx, in.Body.SFTPHost, in.Body.SFTPPort)
+			if err != nil {
+				return nil, huma.Error400BadRequest(fmt.Sprintf("can't reach an SFTP server at %s:%d — check the address and port, and that it's switched on", in.Body.SFTPHost, in.Body.SFTPPort))
+			}
+			in.Body.SFTPHostKey = hostKeyLine(key)
 		}
 		if err := s.saveBackupConfig(ctx, in.Body); err != nil {
 			return nil, internalError("save backup config", err)

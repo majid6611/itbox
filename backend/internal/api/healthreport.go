@@ -107,7 +107,7 @@ func (s *Server) backupHealth(ctx context.Context) HealthCheck {
 	if cfg.Destination == "local" {
 		// The default destination lives on this very server: fine against a
 		// mistake, no help if the machine or its disk is lost.
-		detail += "; kept on this server — add an off-site copy (AWS) to survive losing it"
+		detail += "; kept on this server — add an off-site copy (AWS or SFTP) to survive losing it"
 	}
 	return HealthCheck{Name: "Backup", Status: "ok", Detail: detail}
 }
