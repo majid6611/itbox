@@ -82,6 +82,9 @@ func (s *Server) rcloneRemote(ctx context.Context) (env map[string]string, remot
 			"RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID":     cfg.AWSAccessKeyID,
 			"RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY": cfg.AWSSecretAccessKey,
 			"RCLONE_CONFIG_BACKUP_REGION":            cfg.AWSRegion,
+			// The bucket is the customer's own and already exists; a key limited
+			// to it isn't allowed to create buckets, which rclone otherwise tries.
+			"RCLONE_CONFIG_BACKUP_NO_CHECK_BUCKET": "true",
 		}
 		return env, "backup:" + cfg.AWSBucket, nil
 	default: // "local"
@@ -185,13 +188,14 @@ const platformDumpPath = "/platform/db.dump"
 // network). Without it rclone keeps retrying for a very long time, the run
 // stays "running" and every later run is refused.
 func (s *Server) destinationReachable(ctx context.Context, env map[string]string, root string) error {
-	i := strings.Index(root, ":")
-	if i < 0 {
+	if !strings.Contains(root, ":") {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	if _, err := s.Docker.Rclone(ctx, webdavBackupNetwork, env, "lsd", root[:i+1],
+	// List the bucket itself, not the account's bucket list: a key limited to
+	// one bucket (the safe way to set up AWS) isn't allowed to list them all.
+	if _, err := s.Docker.Rclone(ctx, webdavBackupNetwork, env, "lsd", root,
 		"--contimeout", "10s", "--timeout", "20s", "--retries", "1", "--low-level-retries", "1"); err != nil {
 		return fmt.Errorf("can't reach the backup storage — is its module running, and are the address and keys right? (%v)", err)
 	}
