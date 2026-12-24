@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { errorText } from '../api/client'
 import { ago, deviceTitle, matchesDevice, useDevicesStore } from '../stores/devices'
@@ -21,7 +22,7 @@ async function load() {
     if (!ready.value) return
     await devices.fetchAll()
   } catch (e) {
-    loadError.value = errorText(e, "Couldn't load the device list. Try again.")
+    loadError.value = errorText(e, t('devices.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -62,7 +63,7 @@ async function save() {
     editing.value = null
     await devices.fetchAll()
   } catch (e) {
-    error.value = errorText(e, "Couldn't save. Try again.")
+    error.value = errorText(e, t('assets.saveFailed'))
   } finally {
     saving.value = false
   }
@@ -70,7 +71,7 @@ async function save() {
 
 async function forget() {
   if (!editing.value) return
-  if (!window.confirm(`Forget this device? If it is still on the network it will show up as new again.`)) return
+  if (!window.confirm(t('devices.forgetConfirm'))) return
   saving.value = true
   error.value = ''
   try {
@@ -78,7 +79,7 @@ async function forget() {
     editing.value = null
     await devices.fetchAll()
   } catch (e) {
-    error.value = errorText(e, "Couldn't remove it. Try again.")
+    error.value = errorText(e, t('assets.removeFailed'))
   } finally {
     saving.value = false
   }
@@ -87,66 +88,65 @@ async function forget() {
 
 <template>
   <div>
-    <h1>Network devices</h1>
-    <p class="subtitle">Everything that has connected to the office network. Give each device you recognise a name; anything you haven't approved shows as new.</p>
+    <h1>{{ t('devices.title') }}</h1>
+    <p class="subtitle">{{ t('devices.lead') }}</p>
 
-    <p v-if="loading" class="hint">Loading…</p>
+    <p v-if="loading" class="hint">{{ t('common.loading') }}</p>
     <div v-else-if="!ready" class="notice">
-      The Network devices module isn't running. Install or start it in the
-      <router-link to="/modules">Module Store</router-link>.
+      {{ t('devices.notRunning') }} <router-link to="/modules">{{ t('mesh.store') }}</router-link>.
     </div>
-    <div v-else-if="loadError" class="notice">{{ loadError }} <button class="secondary" @click="load">Retry</button></div>
+    <div v-else-if="loadError" class="notice">{{ loadError }} <button class="secondary" @click="load">{{ t('common.retry') }}</button></div>
 
     <template v-else>
       <div class="summary">
-        <span class="pill" :class="devices.fresh ? 'pill-warn' : 'pill-neutral'">{{ devices.fresh }} new</span>
-        <span class="pill pill-neutral">{{ devices.online }} online now</span>
-        <span class="pill pill-neutral">{{ devices.devices.length }} known</span>
+        <span class="pill" :class="devices.fresh ? 'pill-warn' : 'pill-neutral'">{{ t('devices.new', { n: devices.fresh }) }}</span>
+        <span class="pill pill-neutral">{{ t('devices.online', { n: devices.online }) }}</span>
+        <span class="pill pill-neutral">{{ t('devices.known', { n: devices.devices.length }) }}</span>
       </div>
 
       <p v-if="!devices.scanner.at" class="notice">
-        The scanner hasn't reported yet. The first scan takes a minute or two after the module starts.
+        {{ t('devices.noReport') }}
       </p>
       <p v-else-if="!devices.scanner.ok" class="notice bad">
-        The scanner hasn't reported for a while, so this list may be out of date (last scan {{ ago(devices.scanner.at) }}).
+        {{ t('devices.stale', { when: ago(devices.scanner.at) }) }}
       </p>
       <p v-else class="hint">
-        Scanning {{ devices.scanner.subnet || 'the office network' }} · last scan {{ ago(devices.scanner.at) }}. A separate guest network isn't covered.
+        {{ t('devices.scanning', { subnet: devices.scanner.subnet || t('devices.officeNetwork'), when: ago(devices.scanner.at) }) }}
       </p>
 
       <div class="toolbar">
-        <input v-model="query" type="search" class="search" placeholder="Search name, maker, address" aria-label="Search devices" />
+        <input v-model="query" type="search" class="search" :placeholder="t('devices.searchPlaceholder')" :aria-label="t('devices.searchLabel')" />
       </div>
 
       <div v-if="!shown.length" class="card empty">
-        <template v-if="query">Nothing matches “{{ query }}”.</template>
-        <template v-else>No devices yet. They are listed here after the first scan.</template>
+        <template v-if="query">{{ t('devices.noMatch', { q: query }) }}</template>
+        <template v-else>{{ t('devices.empty') }}</template>
       </div>
 
       <div v-else class="table-wrap card">
         <table class="devices-table">
           <thead>
             <tr>
-              <th>Device</th>
-              <th>Status</th>
-              <th>Address</th>
-              <th>Last seen</th>
+              <th>{{ t('devices.device') }}</th>
+              <th>{{ t('devices.status') }}</th>
+              <th>{{ t('devices.address') }}</th>
+              <th>{{ t('devices.lastSeen') }}</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="d in shown" :key="d.id" :class="{ fresh: !d.approved }" tabindex="0" @click="open(d)" @keydown.enter="open(d)">
               <td>
-                <strong>{{ deviceTitle(d) }}</strong>
+                <strong dir="auto">{{ deviceTitle(d) }}</strong>
                 <div v-if="d.name && d.vendor" class="sub">{{ d.vendor }}</div>
               </td>
               <td>
-                <span v-if="!d.approved" class="pill pill-warn">New</span>
-                <span class="pill" :class="d.online ? 'pill-good' : 'pill-neutral'">{{ d.online ? 'Online' : 'Offline' }}</span>
+                <span v-if="!d.approved" class="pill pill-warn">{{ t('devices.newPill') }}</span>
+                <span class="pill" :class="d.online ? 'pill-good' : 'pill-neutral'">{{ d.online ? t('devices.onlinePill') : t('devices.offlinePill') }}</span>
               </td>
-              <td class="mono">{{ d.ip || '—' }}<div class="sub">{{ d.mac }}</div></td>
-              <td>{{ d.online ? 'now' : ago(d.last_seen) }}</td>
-              <td class="act"><button v-if="!d.approved" type="button" class="small" @click.stop="open(d)">Approve</button></td>
+              <td class="mono"><bdi dir="ltr">{{ d.ip || '—' }}</bdi><div class="sub"><bdi dir="ltr">{{ d.mac }}</bdi></div></td>
+              <td>{{ d.online ? t('devices.now') : ago(d.last_seen) }}</td>
+              <td class="act"><button v-if="!d.approved" type="button" class="small" @click.stop="open(d)">{{ t('devices.approve') }}</button></td>
             </tr>
           </tbody>
         </table>
@@ -154,21 +154,21 @@ async function forget() {
 
       <div v-if="editing" class="modal-backdrop" @click.self="editing = null">
         <form class="modal card" @submit.prevent="save">
-          <h2>{{ editing.approved ? 'Edit device' : 'Approve this device' }}</h2>
+          <h2>{{ editing.approved ? t('devices.editTitle') : t('devices.approveTitle') }}</h2>
           <p class="facts">
-            {{ editing.ip }} · {{ editing.mac }}<br />
-            {{ editing.vendor || 'Maker unknown' }}<template v-if="editing.private_mac"> · uses a private address, which is typical of a phone and changes between networks</template><br />
-            First seen {{ ago(editing.first_seen) }}
+            <bdi dir="ltr">{{ editing.ip }} · {{ editing.mac }}</bdi><br />
+            {{ editing.vendor || t('devices.makerUnknown') }}<template v-if="editing.private_mac"> {{ t('devices.privateMac') }}</template><br />
+            {{ t('devices.firstSeen', { when: ago(editing.first_seen) }) }}
           </p>
           <label>
-            Name
-            <input v-model="name" type="text" autofocus placeholder="e.g. Sara's laptop, Front desk printer" />
+            {{ t('common.name') }}
+            <input v-model="name" type="text" autofocus :placeholder="t('devices.namePlaceholder')" />
           </label>
           <p v-if="error" class="error-message">{{ error }}</p>
           <div class="modal-actions">
-            <button type="submit" :disabled="saving">{{ saving ? 'Saving…' : editing.approved ? 'Save' : 'Approve' }}</button>
-            <button type="button" class="secondary" @click="editing = null">Cancel</button>
-            <button type="button" class="danger" :disabled="saving" @click="forget">Forget</button>
+            <button type="submit" :disabled="saving">{{ saving ? t('common.saving') : editing.approved ? t('common.save') : t('devices.approve') }}</button>
+            <button type="button" class="secondary" @click="editing = null">{{ t('common.cancel') }}</button>
+            <button type="button" class="danger" :disabled="saving" @click="forget">{{ t('devices.forget') }}</button>
           </div>
         </form>
       </div>
@@ -231,7 +231,7 @@ h1 {
   width: 100%;
 }
 .devices-table th {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.8rem;
   font-family: var(--font-ui);
   font-size: 0.72rem;
@@ -253,7 +253,7 @@ h1 {
   border-bottom: 0;
 }
 .devices-table .pill + .pill {
-  margin-left: 0.3rem;
+  margin-inline-start: 0.3rem;
 }
 .sub {
   font-size: 0.78rem;
@@ -268,7 +268,7 @@ td > .sub:not(.mono) {
   font-size: 0.85rem;
 }
 .act {
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 .modal-backdrop {
@@ -316,7 +316,7 @@ td > .sub:not(.mono) {
   margin: 0;
 }
 button.danger {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--danger-text);
   border-color: var(--danger-text);
   background: transparent;

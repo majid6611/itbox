@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { onMounted, ref } from 'vue'
 import { api } from '../api/client'
 import { useSettingsStore } from '../stores/settings'
@@ -44,7 +45,7 @@ async function saveLicence() {
   failed.value = false
   try {
     load(await api.post<Licence>('/licence', { licence_key: key.value, send_monitoring: sendMonitoring.value }))
-    message.value = 'Saved.'
+    message.value = t('about.saved')
     if (preview.value) await fetchPreview()
   } catch (e) { failed.value = true; message.value = reason(e) }
   busy.value = false
@@ -56,7 +57,7 @@ async function sendNow() {
   try {
     const r = await api.post<{ licence: Licence }>('/licence/send')
     load(r.licence)
-    message.value = 'Report sent.'
+    message.value = t('about.reportSent')
   } catch (e) {
     failed.value = true
     message.value = reason(e)
@@ -78,9 +79,9 @@ async function fetchAbout() {
   loading.value = true
   loadError.value = ''
   const results = await Promise.allSettled([settings.fetch(), api.get<Licence>('/licence')])
-  if (results[0].status === 'rejected') loadError.value = 'Installation details are currently unavailable.'
+  if (results[0].status === 'rejected') loadError.value = t('about.detailsUnavailable')
   if (results[1].status === 'fulfilled') load(results[1].value)
-  else loadError.value += ' Licence details could not be loaded. Try again.'
+  else loadError.value += ' ' + t('about.licenceUnavailable')
   loading.value = false
 }
 onMounted(fetchAbout)
@@ -90,44 +91,44 @@ const SUPPORT_EMAIL = 'support@yycit.net'
 
 <template>
   <div class="about-page">
-    <header class="page-heading"><span class="eyebrow">THE PLATFORM BEHIND YOUR WORKSPACE</span><h1>About IT Platform</h1><p>Your company's tools, together in a workspace you control.</p></header>
+    <header class="page-heading"><span class="eyebrow">{{ t('about.eyebrow') }}</span><h1>{{ t('about.title') }}</h1><p>{{ t('about.lead') }}</p></header>
 
     <section class="card introduction" aria-labelledby="intro-title">
       <div class="product-mark"><Icon name="mark" :size="34" /></div>
-      <div class="intro-copy"><div class="product-title"><h2 id="intro-title">IT Platform</h2><span v-if="settings.platformVersion" class="version">v{{ settings.platformVersion }}</span></div><p>A self-hosted home for your team's services. Simple to manage, built to grow with you.</p>
-      <div class="traits"><span>Self-hosted</span><span>Open source</span><span>No per-seat fees</span></div></div>
-      <a class="source-link" href="https://github.com/majid6611/itbox" target="_blank" rel="noopener noreferrer">View source <Icon name="arrow" :size="16" /></a>
+      <div class="intro-copy"><div class="product-title"><h2 id="intro-title">IT Platform</h2><span v-if="settings.platformVersion" class="version">v{{ settings.platformVersion }}</span></div><p>{{ t('about.intro') }}</p>
+      <div class="traits"><span>{{ t('about.selfHosted') }}</span><span>{{ t('about.openSource') }}</span><span>{{ t('about.noSeatFees') }}</span></div></div>
+      <a class="source-link" href="https://github.com/majid6611/itbox" target="_blank" rel="noopener noreferrer">{{ t('about.viewSource') }} <Icon name="arrow" :size="16" /></a>
     </section>
 
-    <div v-if="loadError" class="load-error" role="alert"><span>{{ loadError }}</span><button class="secondary" :disabled="loading" @click="fetchAbout">{{ loading ? 'Loading…' : 'Try again' }}</button></div>
+    <div v-if="loadError" class="load-error" role="alert"><span>{{ loadError }}</span><button class="secondary" :disabled="loading" @click="fetchAbout">{{ loading ? t('common.loading') : t('common.tryAgain') }}</button></div>
     <div class="about-grid">
       <div class="primary-column">
         <section class="card section" aria-labelledby="ownership-title">
-          <div class="section-heading"><span class="section-icon"><Icon name="modules" :size="20" /></span><div><h2 id="ownership-title">Your infrastructure. Your choice.</h2><p>Free to run, inspect and make your own.</p></div></div>
-          <p>IT Platform is free, open-source software. Host it on your own infrastructure and modify it for your company without per-seat fees or vendor lock-in.</p>
-          <a class="text-link" href="https://github.com/majid6611/itbox" target="_blank" rel="noopener noreferrer">Explore the project on GitHub <Icon name="arrow" :size="15" /></a>
+          <div class="section-heading"><span class="section-icon"><Icon name="modules" :size="20" /></span><div><h2 id="ownership-title">{{ t('about.ownershipTitle') }}</h2><p>{{ t('about.ownershipLead') }}</p></div></div>
+          <p>{{ t('about.ownershipBody') }}</p>
+          <a class="text-link" href="https://github.com/majid6611/itbox" target="_blank" rel="noopener noreferrer">{{ t('about.explore') }} <Icon name="arrow" :size="15" /></a>
         </section>
 
         <section v-if="licence" class="card section licence-section" aria-labelledby="licence-title">
-          <div class="section-heading"><span class="section-icon"><Icon name="logs" :size="20" /></span><div><h2 id="licence-title">Licence &amp; monitoring</h2><p>Manage health reporting for this installation.</p></div><span class="pill" :class="licence.licensed ? 'pill-good' : 'pill-neutral'">{{ licence.licensed ? 'Licensed' : 'No licence' }}</span></div>
-          <p>A licence enables health reporting to help support spot problems and troubleshoot your installation.</p>
+          <div class="section-heading"><span class="section-icon"><Icon name="logs" :size="20" /></span><div><h2 id="licence-title">{{ t('about.licenceTitle') }}</h2><p>{{ t('about.licenceLead') }}</p></div><span class="pill" :class="licence.licensed ? 'pill-good' : 'pill-neutral'">{{ licence.licensed ? t('about.licensed') : t('about.noLicence') }}</span></div>
+          <p>{{ t('about.licenceBody') }}</p>
           <form @submit.prevent="saveLicence">
-            <label class="field-label" for="licence-key">Licence key</label>
-            <input id="licence-key" v-model="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your licence key" :disabled="busy" />
-            <label class="monitoring-toggle"><input v-model="sendMonitoring" type="checkbox" :disabled="busy" /><span><strong>Send monitoring data</strong><small>Share system health reports when a licence is configured.</small></span></label>
-            <div class="report-status" role="status"><span class="pill" :class="licence.sending ? 'pill-good' : 'pill-neutral'">{{ licence.sending ? 'Sending' : 'Not sending' }}</span><span v-if="!licence.licensed">Enter a licence key to enable reporting.</span><span v-else-if="!licence.send_monitoring">Monitoring is switched off.</span><span v-else-if="licence.monitor_url === 'off'">Disabled by the installation administrator.</span><span v-else-if="licence.last_error" class="error-text">{{ licence.last_error }}</span><span v-else-if="licence.last_sent_at">Last report {{ timeAgo(licence.last_sent_at) }}.</span><span v-else>The first report will be sent within a few minutes.</span></div>
-            <div class="actions"><button type="submit" :disabled="busy">{{ busy ? 'Working…' : 'Save changes' }}</button><button type="button" class="secondary" :disabled="busy || !licence.sending" @click="sendNow">Send report now</button><button type="button" class="preview-button secondary" :disabled="busy || previewBusy" :aria-expanded="!!preview" aria-controls="report-preview" @click="showSent">{{ previewBusy ? 'Loading…' : preview ? 'Hide report' : 'Preview report' }}</button></div>
+            <label class="field-label" for="licence-key">{{ t('about.licenceKey') }}</label>
+            <input id="licence-key" v-model="key" type="password" autocomplete="off" spellcheck="false" :placeholder="t('about.licencePlaceholder')" :disabled="busy" />
+            <label class="monitoring-toggle"><input v-model="sendMonitoring" type="checkbox" :disabled="busy" /><span><strong>{{ t('about.sendData') }}</strong><small>{{ t('about.sendDataHint') }}</small></span></label>
+            <div class="report-status" role="status"><span class="pill" :class="licence.sending ? 'pill-good' : 'pill-neutral'">{{ licence.sending ? t('about.sending') : t('about.notSending') }}</span><span v-if="!licence.licensed">{{ t('about.needKey') }}</span><span v-else-if="!licence.send_monitoring">{{ t('about.monitoringOff') }}</span><span v-else-if="licence.monitor_url === 'off'">{{ t('about.disabledByAdmin') }}</span><span v-else-if="licence.last_error" class="error-text">{{ licence.last_error }}</span><span v-else-if="licence.last_sent_at">{{ t('about.lastReport', { when: timeAgo(licence.last_sent_at) }) }}</span><span v-else>{{ t('about.firstReport') }}</span></div>
+            <div class="actions"><button type="submit" :disabled="busy">{{ busy ? t('about.working') : t('about.saveChanges') }}</button><button type="button" class="secondary" :disabled="busy || !licence.sending" @click="sendNow">{{ t('about.sendNow') }}</button><button type="button" class="preview-button secondary" :disabled="busy || previewBusy" :aria-expanded="!!preview" aria-controls="report-preview" @click="showSent">{{ previewBusy ? t('common.loading') : preview ? t('about.hideReport') : t('about.previewReport') }}</button></div>
           </form>
           <p v-if="message" class="feedback" :class="{ failed }" :role="failed ? 'alert' : 'status'">{{ message }}</p>
-          <div v-if="preview" id="report-preview" class="preview"><div class="preview-heading">Report preview <span>JSON</span></div><pre class="sent" tabindex="0" aria-label="Monitoring report contents">{{ preview }}</pre></div>
+          <div v-if="preview" id="report-preview" class="preview"><div class="preview-heading">{{ t('about.reportPreview') }} <span dir="ltr">JSON</span></div><pre class="sent" dir="ltr" tabindex="0" :aria-label="t('about.reportContents')">{{ preview }}</pre></div>
         </section>
-        <section v-else-if="loading" class="card section" role="status">Loading installation details…</section>
+        <section v-else-if="loading" class="card section" role="status">{{ t('about.loadingDetails') }}</section>
       </div>
 
       <aside class="secondary-column">
-        <section class="card section" aria-labelledby="installation-title"><h2 id="installation-title">This installation</h2><dl class="installation-details"><div><dt>Version</dt><dd>{{ settings.platformVersion ? `v${settings.platformVersion}` : loading ? 'Loading…' : 'Unavailable' }}</dd></div><div><dt>Domain</dt><dd>{{ settings.baseDomain || (loading ? 'Loading…' : 'Not configured') }}</dd></div><div v-if="licence"><dt>Installation ID</dt><dd class="installation-id">{{ licence.install_id }}</dd></div></dl></section>
-        <section class="card section privacy" aria-labelledby="privacy-title"><span class="eyebrow">REPORTING AT A GLANCE</span><h2 id="privacy-title">Know what you share</h2><p>Monitoring reports include CPU, memory and disk metrics, health checks and system log warnings.</p><p>People's names, files, messages and calls are excluded. Use the report preview to inspect the data.</p></section>
-        <section class="card section support" aria-labelledby="support-title"><span class="section-icon"><Icon name="chat" :size="20" /></span><h2 id="support-title">A little help goes a long way.</h2><p>Paid support is available for setup, upgrades and troubleshooting. If support needs to look at your server, you can let them connect from Settings; it only works while you allow it.</p><a class="text-link" :href="`mailto:${SUPPORT_EMAIL}`">Contact support <Icon name="arrow" :size="15" /></a></section>
+        <section class="card section" aria-labelledby="installation-title"><h2 id="installation-title">{{ t('about.thisInstallation') }}</h2><dl class="installation-details"><div><dt>{{ t('about.version') }}</dt><dd>{{ settings.platformVersion ? `v${settings.platformVersion}` : loading ? t('common.loading') : t('about.unavailable') }}</dd></div><div><dt>{{ t('about.domain') }}</dt><dd>{{ settings.baseDomain || (loading ? t('common.loading') : t('about.notConfigured')) }}</dd></div><div v-if="licence"><dt>{{ t('about.installId') }}</dt><dd class="installation-id" dir="ltr">{{ licence.install_id }}</dd></div></dl></section>
+        <section class="card section privacy" aria-labelledby="privacy-title"><span class="eyebrow">{{ t('about.privacyEyebrow') }}</span><h2 id="privacy-title">{{ t('about.privacyTitle') }}</h2><p>{{ t('about.privacyIncluded') }}</p><p>{{ t('about.privacyExcluded') }}</p></section>
+        <section class="card section support" aria-labelledby="support-title"><span class="section-icon"><Icon name="chat" :size="20" /></span><h2 id="support-title">{{ t('about.supportTitle') }}</h2><p>{{ t('about.supportBody') }}</p><a class="text-link" :href="`mailto:${SUPPORT_EMAIL}`">{{ t('about.contact') }} <Icon name="arrow" :size="15" /></a></section>
       </aside>
     </div>
   </div>
@@ -146,7 +147,7 @@ h1 { margin: .4rem 0; }
 .product-title h2 { font-size: 1.4rem; margin: 0; }
 .version { color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: .2rem .5rem; font-size: .75rem; overflow-wrap: anywhere; }
 .traits { display: flex; flex-wrap: wrap; gap: .5rem 1.2rem; margin-top: 1rem; font-size: .72rem; font-weight: 600; color: var(--text-dim); }
-.traits span::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); margin-right: .45rem; vertical-align: middle; }
+.traits span::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); margin-inline-end: .45rem; vertical-align: middle; }
 .source-link, .text-link { display: inline-flex; align-items: center; gap: .5rem; font-size: .8rem; font-weight: 600; }
 .source-link { border: 1px solid var(--border-strong); border-radius: 8px; padding: .65rem .85rem; white-space: nowrap; }
 .source-link:hover { background: var(--surface-hover); }
@@ -171,7 +172,7 @@ h1 { margin: .4rem 0; }
 .report-status { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; padding: .85rem; background: var(--bg); border-radius: 8px; font-size: .78rem; color: var(--text-dim); overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; border-top: 1px solid var(--border); padding-top: 1.25rem; margin-top: 1.25rem; }
 .actions button { font-size: .78rem; }
-.preview-button { margin-left: auto; }
+.preview-button { margin-inline-start: auto; }
 .installation-details { margin: 1rem 0 0; }
 .installation-details > div { padding: .8rem 0; border-top: 1px solid var(--border); }
 dt { color: var(--text-dim); font-size: .72rem; margin-bottom: .3rem; }
@@ -190,5 +191,5 @@ dd { font-size: .83rem; margin: 0; overflow-wrap: anywhere; }
 .sent { max-height: 20rem; overflow: auto; margin: 0; padding: 1rem; font-size: .72rem; background: var(--bg); font-family: var(--font-mono); }
 @media (max-width: 1100px) { .about-grid { grid-template-columns: minmax(0, 1fr) 260px; gap: 1rem; } .source-link { align-self: flex-start; } .introduction { flex-wrap: wrap; } }
 @media (max-width: 900px) { .about-grid { grid-template-columns: 1fr; } .secondary-column { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; } .support { grid-column: 1 / -1; } }
-@media (max-width: 600px) { .introduction { padding: 1.25rem; gap: 1rem; } .product-mark { width: 52px; height: 52px; border-radius: 14px; } .intro-copy { flex-basis: 65%; } .source-link { width: 100%; justify-content: center; } .secondary-column { grid-template-columns: 1fr; } .section { padding: 1.2rem; } .preview-button { margin-left: 0; } .actions button { flex: 1 1 auto; } }
+@media (max-width: 600px) { .introduction { padding: 1.25rem; gap: 1rem; } .product-mark { width: 52px; height: 52px; border-radius: 14px; } .intro-copy { flex-basis: 65%; } .source-link { width: 100%; justify-content: center; } .secondary-column { grid-template-columns: 1fr; } .section { padding: 1.2rem; } .preview-button { margin-inline-start: 0; } .actions button { flex: 1 1 auto; } }
 </style>

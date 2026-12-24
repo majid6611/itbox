@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { ref } from 'vue'
 import { ApiError, api } from '../../api/client'
 import { usePortalStore } from '../../stores/portal'
+import LanguagePicker from '../../components/LanguagePicker.vue'
 
 const portal = usePortalStore()
 const current = ref('')
@@ -15,19 +17,19 @@ const error = ref('')
 function detail(e: unknown): string {
   if (e instanceof ApiError) {
     try {
-      return JSON.parse(e.message).detail || 'Could not change the password.'
+      return JSON.parse(e.message).detail || t('password.failed')
     } catch {
       /* fall through */
     }
   }
-  return 'Could not change the password.'
+  return t('password.failed')
 }
 
 async function submit() {
   error.value = ''
   done.value = false
   if (next.value !== again.value) {
-    error.value = "The two new passwords don't match."
+    error.value = t('password.mismatch')
     return
   }
   busy.value = true
@@ -45,34 +47,35 @@ async function submit() {
 
 <template>
   <div>
-    <h1>Your account</h1>
+    <h1>{{ t('password.yourAccount') }}</h1>
     <p class="subtitle">
-      Signed in as <strong>{{ portal.username }}</strong
+      {{ t('password.signedInAs') }} <strong>{{ portal.username }}</strong
       ><span v-if="portal.group"> · {{ portal.group }}</span>
     </p>
 
+    <LanguagePicker class="change" :current="portal.language" :save="portal.setLanguage" />
+
     <form class="card change" @submit.prevent="submit">
-      <h2>Change your password</h2>
+      <h2>{{ t('password.yourTitle') }}</h2>
       <p class="hint">
-        This is the password you sign in with here, and for your files and calendar app. You'll stay signed in on this
-        device; anywhere else you're signed in will be signed out.
+        {{ t('password.yourHint') }}
       </p>
       <label>
-        Current password
+        {{ t('password.current') }}
         <input v-model="current" type="password" autocomplete="current-password" required />
       </label>
       <label>
-        New password
+        {{ t('password.new') }}
         <input v-model="next" type="password" autocomplete="new-password" minlength="8" required />
       </label>
       <label>
-        New password again
+        {{ t('password.again') }}
         <input v-model="again" type="password" autocomplete="new-password" minlength="8" required />
       </label>
       <p v-if="error" class="error-message">{{ error }}</p>
-      <p v-if="done" class="ok">Password changed. Use the new one next time you sign in.</p>
+      <p v-if="done" class="ok">{{ t('password.changedUseNew') }}</p>
       <div>
-        <button type="submit" :disabled="busy">{{ busy ? 'Saving…' : 'Change password' }}</button>
+        <button type="submit" :disabled="busy">{{ busy ? t('common.saving') : t('password.change') }}</button>
       </div>
     </form>
   </div>
@@ -85,6 +88,10 @@ h1 {
 .subtitle {
   color: var(--text-dim);
   margin-bottom: 1.5rem;
+}
+.language {
+  max-width: 26rem;
+  margin-bottom: 1rem;
 }
 .change {
   max-width: 26rem;

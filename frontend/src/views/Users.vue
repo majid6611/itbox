@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, tn, formatDateTime } from '../i18n'
 import { timeAgo } from '../utils/time'
 // Where employees log in — shown so the admin knows what to give them.
 const portalAddress = `${window.location.origin}/portal/login`
@@ -22,7 +23,7 @@ async function loadDirectory() {
   directoryError.value = ''
   const [accounts, memberships] = await Promise.allSettled([users.fetchAll(), groups.fetchAll()])
   if (accounts.status === 'rejected' || memberships.status === 'rejected') {
-    directoryError.value = 'Couldn’t load users and groups. Check the Identity service and try again.'
+    directoryError.value = t('users.loadFailed')
   }
   loadingDirectory.value = false
 }
@@ -93,7 +94,7 @@ async function resetPassword(username: string) {
 }
 
 async function remove(username: string) {
-  if (!confirm(`Permanently remove the account "${username}"? To suspend access temporarily, choose Disable instead.`)) return
+  if (!confirm(t('users.confirmRemove', { name: username }))) return
   busy[username] = true
   try {
     await users.remove(username)
@@ -104,7 +105,7 @@ async function remove(username: string) {
 }
 
 async function disable(username: string) {
-  if (!confirm(`Disable ${username}? They'll lose access everywhere until re-enabled.`)) return
+  if (!confirm(t('users.confirmDisable', { name: username }))) return
   busy[username] = true
   try {
     await users.disable(username)
@@ -134,7 +135,7 @@ async function createGroup() {
 }
 
 async function removeGroup(name: string, memberCount: number) {
-  if (memberCount > 0 && !confirm(`"${name}" has ${memberCount} member(s). Delete it anyway? They'll need to be moved to another group.`)) {
+  if (memberCount > 0 && !confirm(tn('users.confirmRemoveGroup', memberCount, { name }))) {
     return
   }
   busy['group:' + name] = true
@@ -148,76 +149,76 @@ async function removeGroup(name: string, memberCount: number) {
 
 <template>
   <div>
-    <h1>Users</h1>
+    <h1>{{ t('nav.users') }}</h1>
     <p class="portal-address">
-      Staff sign in at <code>{{ portalAddress }}</code> with the username and password you set here.
+      <i18n-t keypath="users.staffSignIn" tag="span">
+        <template #address><code dir="ltr">{{ portalAddress }}</code></template>
+      </i18n-t>
     </p>
-    <p class="subtitle">Company accounts and the groups they belong to.</p>
+    <p class="subtitle">{{ t('users.subtitle') }}</p>
 
     <div v-if="revealed" class="revealed">
-      Password for <strong>{{ revealed.username }}</strong>: <code>{{ revealed.password }}</code>
-      <button type="button" @click="revealed = null">Dismiss</button>
+      {{ t('users.passwordFor') }} <strong dir="ltr">{{ revealed.username }}</strong>: <code dir="ltr">{{ revealed.password }}</code>
+      <button type="button" @click="revealed = null">{{ t('users.dismiss') }}</button>
     </div>
 
-    <p v-if="loadingDirectory" role="status">Loading users and groups…</p>
+    <p v-if="loadingDirectory" role="status">{{ t('users.loading') }}</p>
     <div v-else-if="directoryError" role="alert" class="notice">
       {{ directoryError }}
-      <button @click="loadDirectory">Retry</button>
+      <button @click="loadDirectory">{{ t('common.retry') }}</button>
     </div>
     <div v-else-if="!users.available" class="notice">
-      The Identity module isn't installed yet, so there are no company user
-      accounts to manage. Install it from the
-      <router-link to="/modules">Module Store</router-link>
-      first.
+      {{ t('users.noIdentity') }}
+      <router-link to="/modules">{{ t('nav.moduleStore') }}</router-link>
     </div>
 
     <template v-else>
       <div v-if="!groups.loading && groups.groups.length === 0" class="notice">
-        No groups yet — create one below before adding users (every user needs a group).
+        {{ t('users.noGroups') }}
       </div>
 
       <form @submit.prevent="submitCreate" class="create-form">
         <label>
-          Username
-          <input v-model="form.username" type="text" required />
+          {{ t('common.username') }}
+          <input v-model="form.username" dir="ltr" type="text" required />
         </label>
         <label>
-          Full name
+          {{ t('users.fullName') }}
           <input v-model="form.name" type="text" required />
         </label>
         <label>
-          Email
+          {{ t('common.email') }}
           <input v-model="form.email" type="email" required />
         </label>
         <label>
-          Group
+          {{ t('dashboard.group') }}
           <select v-model="form.group" required>
-            <option value="" disabled>Select a group</option>
+            <option value="" disabled>{{ t('users.selectGroup') }}</option>
             <option v-for="g in groups.groups" :key="g.name" :value="g.name">{{ g.name }}</option>
           </select>
         </label>
         <label>
-          Password
+          {{ t('common.password') }}
           <div class="secret-field">
-            <input v-model="form.password" type="text" placeholder="Leave blank to auto-generate" minlength="8" />
-            <button type="button" @click="generatePassword">Generate</button>
+            <input v-model="form.password" type="text" :placeholder="t('store.autoGenerate')" dir="ltr" minlength="8" />
+            <button type="button" @click="generatePassword">{{ t('store.generate') }}</button>
           </div>
-          <span class="hint">At least 8 characters, or leave blank</span>
+          <span class="hint">{{ t('users.passwordHint') }}</span>
         </label>
         <button type="submit" :disabled="busy.create || groups.groups.length === 0">
-          {{ busy.create ? 'Creating…' : 'Create user' }}
+          {{ busy.create ? t('common.creating') : t('users.createUser') }}
         </button>
       </form>
 
       <table class="users-table">
         <thead>
           <tr>
-            <th>Username</th>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Group</th>
-            <th>Status</th>
-            <th>Last sign-in</th>
+            <th>{{ t('common.username') }}</th>
+            <th>{{ t('common.name') }}</th>
+            <th>{{ t('common.email') }}</th>
+            <th>{{ t('dashboard.group') }}</th>
+            <th>{{ t('users.status') }}</th>
+            <th>{{ t('dashboard.lastSignIn') }}</th>
             <th></th>
           </tr>
         </thead>
@@ -231,8 +232,8 @@ async function removeGroup(name: string, memberCount: number) {
               <td></td>
               <td></td>
               <td class="row-actions">
-                <button :disabled="busy[u.username]" @click="saveEdit(u.username)">Save</button>
-                <button class="secondary" :disabled="busy[u.username]" @click="cancelEdit(u.username)">Cancel</button>
+                <button :disabled="busy[u.username]" @click="saveEdit(u.username)">{{ t('common.save') }}</button>
+                <button class="secondary" :disabled="busy[u.username]" @click="cancelEdit(u.username)">{{ t('common.cancel') }}</button>
               </td>
             </template>
             <template v-else>
@@ -244,39 +245,39 @@ async function removeGroup(name: string, memberCount: number) {
                 </select>
               </td>
               <td>
-                <span class="pill" :class="u.disabled ? 'pill-neutral' : 'pill-good'">{{ u.disabled ? 'disabled' : 'active' }}</span>
+                <span class="pill" :class="u.disabled ? 'pill-neutral' : 'pill-good'">{{ u.disabled ? t('users.disabled') : t('users.active') }}</span>
               </td>
-              <td :title="u.last_login ? new Date(u.last_login).toLocaleString() + (u.last_login_ip ? ' from ' + u.last_login_ip : '') : ''">
-                <span v-if="u.signed_in" class="pill pill-good">signed in</span>
-                {{ (u.last_login || !u.signed_in ? timeAgo(u.last_login) : 'earlier (before tracking began)') }}
+              <td :title="u.last_login ? formatDateTime(u.last_login) + (u.last_login_ip ? ' ' + t('dashboard.fromIp', { ip: u.last_login_ip }) : '') : ''">
+                <span v-if="u.signed_in" class="pill pill-good">{{ t('dashboard.signedIn') }}</span>
+                {{ (u.last_login || !u.signed_in ? timeAgo(u.last_login) : t('dashboard.beforeTracking')) }}
               </td>
               <td class="row-actions">
-                <span v-if="busy[u.username]" class="hint">Working…</span>
-                <button class="secondary" :disabled="busy[u.username]" @click="startEdit(u)">Edit</button>
-                <button v-if="!u.disabled" class="secondary" :disabled="busy[u.username]" @click="resetPassword(u.username)">Reset password</button>
-                <button v-if="u.disabled" :disabled="busy[u.username]" @click="enable(u.username)">Enable</button>
-                <button v-else class="secondary" :disabled="busy[u.username]" @click="disable(u.username)">Disable</button>
-                <button class="secondary" :disabled="busy[u.username]" @click="remove(u.username)">Remove</button>
+                <span v-if="busy[u.username]" class="hint">{{ t('users.working') }}</span>
+                <button class="secondary" :disabled="busy[u.username]" @click="startEdit(u)">{{ t('common.edit') }}</button>
+                <button v-if="!u.disabled" class="secondary" :disabled="busy[u.username]" @click="resetPassword(u.username)">{{ t('users.resetPassword') }}</button>
+                <button v-if="u.disabled" :disabled="busy[u.username]" @click="enable(u.username)">{{ t('store.enable') }}</button>
+                <button v-else class="secondary" :disabled="busy[u.username]" @click="disable(u.username)">{{ t('store.disable') }}</button>
+                <button class="secondary" :disabled="busy[u.username]" @click="remove(u.username)">{{ t('common.remove') }}</button>
               </td>
             </template>
           </tr>
         </tbody>
       </table>
 
-      <h2>Groups</h2>
+      <h2>{{ t('users.groups') }}</h2>
       <form @submit.prevent="createGroup" class="create-form">
         <label>
-          New group name
+          {{ t('users.newGroupName') }}
           <input v-model="newGroupName" type="text" required />
         </label>
-        <button type="submit" :disabled="busy.createGroup">{{ busy.createGroup ? 'Creating…' : 'Create group' }}</button>
+        <button type="submit" :disabled="busy.createGroup">{{ busy.createGroup ? t('common.creating') : t('users.createGroup') }}</button>
       </form>
 
       <table class="users-table">
         <thead>
           <tr>
-            <th>Name</th>
-            <th>Members</th>
+            <th>{{ t('common.name') }}</th>
+            <th>{{ t('users.members') }}</th>
             <th></th>
           </tr>
         </thead>
@@ -285,7 +286,7 @@ async function removeGroup(name: string, memberCount: number) {
             <td>{{ g.name }}</td>
             <td>{{ g.members.length ? g.members.join(', ') : '—' }}</td>
             <td>
-              <button class="secondary" :disabled="busy['group:' + g.name]" @click="removeGroup(g.name, g.members.length)">Delete</button>
+              <button class="secondary" :disabled="busy['group:' + g.name]" @click="removeGroup(g.name, g.members.length)">{{ t('common.delete') }}</button>
             </td>
           </tr>
         </tbody>
@@ -372,7 +373,7 @@ h2 {
   margin-bottom: 2rem;
 }
 .users-table th {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.7rem;
   font-family: var(--font-ui);
   font-size: 0.72rem;
@@ -382,7 +383,7 @@ h2 {
   border-bottom: 1px solid var(--border);
 }
 .users-table td {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.7rem;
   border-bottom: 1px solid var(--border);
 }

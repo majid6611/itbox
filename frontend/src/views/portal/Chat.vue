@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatDateTime, formatSize } from '../../i18n'
 import { OS_LABEL, RELEASES_API, RELEASES_PAGE, detectOS, pickDownload } from '../../utils/desktopApp'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -25,9 +26,9 @@ const sendError = ref('')
 function errorText(e: unknown): string {
   const raw = e instanceof Error ? e.message : ''
   try {
-    return JSON.parse(raw).detail || 'Could not send'
+    return JSON.parse(raw).detail || t('chat.couldNotSend')
   } catch {
-    return raw || 'Could not send'
+    return raw || t('chat.couldNotSend')
   }
 }
 
@@ -71,7 +72,7 @@ async function saveEdit() {
   cancelEdit()
 }
 async function removeMessage(id: number) {
-  if (!confirm('Delete this message? This can\'t be undone.')) return
+  if (!confirm(t('chat.confirmDeleteMessage'))) return
   await chat.deleteMessage(id)
 }
 
@@ -322,11 +323,11 @@ const now = ref(Date.now())
 const clock = setInterval(() => (now.value = Date.now()), 1000)
 const typers = computed(() => (active.value ? chat.typingIn(keyFor(active.value.kind, active.value.name), now.value) : []))
 const typingText = computed(() => {
-  const t = typers.value
-  if (t.length === 0) return ''
-  if (t.length === 1) return `${t[0]} is typing…`
-  if (t.length === 2) return `${t[0]} and ${t[1]} are typing…`
-  return 'Several people are typing…'
+  const who = typers.value
+  if (who.length === 0) return ''
+  if (who.length === 1) return t('chat.typingOne', { name: who[0] })
+  if (who.length === 2) return t('chat.typingTwo', { a: who[0], b: who[1] })
+  return t('chat.typingMany')
 })
 function onDraftInput() {
   if (active.value && draft.value) chat.sendTyping(active.value.kind, active.value.name)
@@ -389,7 +390,7 @@ function onPaste(e: ClipboardEvent) {
   e.preventDefault()
   // A pasted screenshot has a generic name; give it a useful one.
   const ext = file.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png'
-  sendFile(file.name && file.name !== 'image.png' ? file : new File([file], `Pasted image.${ext}`, { type: file.type }))
+  sendFile(file.name && file.name !== 'image.png' ? file : new File([file], `${t('chat.pastedImage')}.${ext}`, { type: file.type }))
 }
 const dragging = ref(false)
 function onDrop(e: DragEvent) {
@@ -431,12 +432,12 @@ function segments(content: string): { text: string; href?: string }[] {
 // --- leaving / removing from a private group ------------------------------
 async function leaveGroup() {
   if (active.value?.kind !== 'custom') return
-  if (!confirm('Leave this group? You will no longer see its messages.')) return
+  if (!confirm(t('chat.confirmLeave'))) return
   await chat.leaveGroup(active.value.name as number, portal.username!)
 }
 async function removeFromGroup(username: string) {
   if (active.value?.kind !== 'custom') return
-  if (!confirm(`Remove ${username} from this group?`)) return
+  if (!confirm(t('chat.confirmRemove', { name: username }))) return
   await chat.leaveGroup(active.value.name as number, username)
 }
 // The open group disappearing from my list (I left, or was removed) closes it.
@@ -478,20 +479,20 @@ function resultThread(m: ChatMessage): { kind: TargetKind; name: string | number
   if (m.group_name) return { kind: 'group', name: m.group_name, label: `# ${m.group_name}` }
   if (m.custom_group_id) {
     const g = chat.customGroups.find((x) => x.id === m.custom_group_id)
-    return { kind: 'custom', name: m.custom_group_id, label: `🔒 ${g?.name ?? 'group'}` }
+    return { kind: 'custom', name: m.custom_group_id, label: `🔒 ${g?.name ?? t('chat.group')}` }
   }
   const other = m.sender_username === portal.username ? m.recipient_username! : m.sender_username
   return { kind: 'dm', name: other, label: other }
 }
 async function openResult(m: ChatMessage) {
-  const t = resultThread(m)
-  await selectTarget(t.kind, t.name)
-  await chat.loadUntil(t.kind, t.name, m.id)
+  const target = resultThread(m)
+  await selectTarget(target.kind, target.name)
+  await chat.loadUntil(target.kind, target.name, m.id)
   await scrollToMessage(m.id)
 }
 
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleString()
+function when(iso: string) {
+  return formatDateTime(iso)
 }
 
 onUnmounted(() => {
@@ -545,54 +546,54 @@ async function downloadDesktop(e: MouseEvent) {
 
 <template>
   <div v-if="moduleUnavailable" class="empty-state">
-    <p>Chat isn't available right now — ask your admin to check whether the Chat module is installed.</p>
+    <p>{{ t('chat.unavailable') }}</p>
   </div>
   <div v-else class="chat-layout">
     <aside class="sidebar">
-      <input v-model="searchQuery" class="search-box" type="search" placeholder="Search messages…" />
+      <input v-model="searchQuery" class="search-box" type="search" :placeholder="t('chat.searchMessages')" />
       <div v-if="searchQuery.trim().length >= 2" class="search-results">
-        <p v-if="searchDone && searchResults.length === 0" class="hint">Nothing found.</p>
+        <p v-if="searchDone && searchResults.length === 0" class="hint">{{ t('chat.nothingFound') }}</p>
         <button v-for="m in searchResults" :key="m.id" type="button" class="search-hit" @click="openResult(m)">
-          <span class="hint-inline">{{ resultThread(m).label }} · {{ m.sender_username }} · {{ formatTime(m.created_at) }}</span>
-          <span>{{ snippet(m.content) }}</span>
+          <span class="hint-inline">{{ resultThread(m).label }} · {{ m.sender_username }} · {{ when(m.created_at) }}</span>
+          <span dir="auto">{{ snippet(m.content) }}</span>
         </button>
       </div>
       <template v-else>
-      <h2>Channels</h2>
+      <h2>{{ t('chat.channels') }}</h2>
       <ul class="target-list">
         <li v-for="c in sortedChannels" :key="c">
           <button :class="{ active: active?.kind === 'group' && active.name === c, muted: isMuted('group', c) }" @click="selectTarget('group', c)">
             <span v-if="unreadCount('group', c)" class="unread-count" :class="{ mention: mentionCount('group', c) }">{{ mentionCount('group', c) ? '@' : '' }}{{ unreadLabel('group', c) }}</span>
-            # {{ c }}
+            # <bdi>{{ c }}</bdi>
           </button>
-          <button type="button" class="mute-toggle" :class="{ on: isMuted('group', c) }" :aria-pressed="isMuted('group', c)" :aria-label="(isMuted('group', c) ? 'Unmute ' : 'Mute ') + c" :title="isMuted('group', c) ? 'Muted — click to unmute' : 'Mute'" @click="chat.toggleMute(keyFor('group', c))">{{ isMuted('group', c) ? '🔕' : '🔔' }}</button>
+          <button type="button" class="mute-toggle" :class="{ on: isMuted('group', c) }" :aria-pressed="isMuted('group', c)" :aria-label="t(isMuted('group', c) ? 'chat.unmuteName' : 'chat.muteName', { name: c })" :title="isMuted('group', c) ? t('chat.mutedHint') : t('chat.mute')" @click="chat.toggleMute(keyFor('group', c))">{{ isMuted('group', c) ? '🔕' : '🔔' }}</button>
         </li>
       </ul>
 
       <h2>
-        My Groups
+        {{ t('chat.myGroups') }}
         <button class="new-group-btn" @click="showNewGroup = !showNewGroup">+</button>
       </h2>
       <form v-if="showNewGroup" class="new-group-form" @submit.prevent="createGroup">
-        <input v-model="newGroupName" placeholder="Group name" required />
-        <p class="hint">Add people:</p>
+        <input v-model="newGroupName" dir="auto" :placeholder="t('chat.groupName')" required />
+        <p class="hint">{{ t('chat.addPeople') }}</p>
         <label v-for="u in chat.users" :key="u.username" class="member-check">
           <input type="checkbox" :checked="newGroupMembers.has(u.username)" @change="toggleNewGroupMember(u.username)" />
           {{ u.username }}
         </label>
-        <button type="submit">Create</button>
+        <button type="submit">{{ t('common.create') }}</button>
       </form>
       <ul class="target-list">
         <li v-for="g in sortedGroups" :key="g.id">
           <button :class="{ active: active?.kind === 'custom' && active.name === g.id, muted: isMuted('custom', g.id) }" @click="selectTarget('custom', g.id)">
             <span v-if="unreadCount('custom', g.id)" class="unread-count" :class="{ mention: mentionCount('custom', g.id) }">{{ mentionCount('custom', g.id) ? '@' : '' }}{{ unreadLabel('custom', g.id) }}</span>
-            🔒 {{ g.name }}
+            🔒 <bdi>{{ g.name }}</bdi>
           </button>
-          <button type="button" class="mute-toggle" :class="{ on: isMuted('custom', g.id) }" :aria-pressed="isMuted('custom', g.id)" :aria-label="(isMuted('custom', g.id) ? 'Unmute ' : 'Mute ') + g.name" :title="isMuted('custom', g.id) ? 'Muted — click to unmute' : 'Mute'" @click="chat.toggleMute(keyFor('custom', g.id))">{{ isMuted('custom', g.id) ? '🔕' : '🔔' }}</button>
+          <button type="button" class="mute-toggle" :class="{ on: isMuted('custom', g.id) }" :aria-pressed="isMuted('custom', g.id)" :aria-label="t(isMuted('custom', g.id) ? 'chat.unmuteName' : 'chat.muteName', { name: g.name })" :title="isMuted('custom', g.id) ? t('chat.mutedHint') : t('chat.mute')" @click="chat.toggleMute(keyFor('custom', g.id))">{{ isMuted('custom', g.id) ? '🔕' : '🔔' }}</button>
         </li>
       </ul>
 
-      <h2>Direct Messages</h2>
+      <h2>{{ t('chat.direct') }}</h2>
       <ul class="target-list">
         <li v-for="u in sortedUsers" :key="u.username">
           <button :class="{ active: active?.kind === 'dm' && active.name === u.username, muted: isMuted('dm', u.username) }" @click="selectTarget('dm', u.username)">
@@ -600,20 +601,20 @@ async function downloadDesktop(e: MouseEvent) {
             <span class="dot" :class="{ online: u.online }"></span>
             {{ u.username }}
           </button>
-          <button type="button" class="mute-toggle" :class="{ on: isMuted('dm', u.username) }" :aria-pressed="isMuted('dm', u.username)" :aria-label="(isMuted('dm', u.username) ? 'Unmute ' : 'Mute ') + u.username" :title="isMuted('dm', u.username) ? 'Muted — click to unmute' : 'Mute'" @click="chat.toggleMute(keyFor('dm', u.username))">{{ isMuted('dm', u.username) ? '🔕' : '🔔' }}</button>
+          <button type="button" class="mute-toggle" :class="{ on: isMuted('dm', u.username) }" :aria-pressed="isMuted('dm', u.username)" :aria-label="t(isMuted('dm', u.username) ? 'chat.unmuteName' : 'chat.muteName', { name: u.username })" :title="isMuted('dm', u.username) ? t('chat.mutedHint') : t('chat.mute')" @click="chat.toggleMute(keyFor('dm', u.username))">{{ isMuted('dm', u.username) ? '🔕' : '🔔' }}</button>
         </li>
       </ul>
-      <p v-if="chat.channels.length === 0 && chat.users.length === 0" class="hint">Nothing to show yet.</p>
+      <p v-if="chat.channels.length === 0 && chat.users.length === 0" class="hint">{{ t('files.nothingYet') }}</p>
       </template>
-      <a class="desktop-link" :href="RELEASES_PAGE" target="_blank" rel="noopener" @click="downloadDesktop">⬇ {{ desktopOS ? 'Download for ' + OS_LABEL[desktopOS] : 'Get the desktop app' }}</a>
+      <a class="desktop-link" :href="RELEASES_PAGE" target="_blank" rel="noopener" @click="downloadDesktop">⬇ {{ desktopOS ? t('chat.downloadFor', { os: OS_LABEL[desktopOS] }) : t('chat.getDesktop') }}</a>
     </aside>
 
     <main class="thread-pane" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave.self="dragging = false" @drop.prevent="onDrop">
       <p v-if="!chat.wsConnected" class="conn-bar" role="status">
-        {{ chat.everConnected ? 'Reconnecting… messages you miss will appear when the connection is back.' : 'Connecting…' }}
+        {{ chat.everConnected ? t('chat.reconnecting') : t('chat.connecting') }}
       </p>
       <div v-if="!active" class="empty-state">
-        <p>Pick a channel, group, or person to start chatting.</p>
+        <p>{{ t('chat.pick') }}</p>
       </div>
       <template v-else>
         <div class="thread-header">
@@ -631,37 +632,37 @@ async function downloadDesktop(e: MouseEvent) {
                   v-if="u !== portal.username && activeGroup?.created_by === portal.username"
                   type="button"
                   class="chip-x"
-                  :aria-label="`Remove ${u}`"
+                  :aria-label="t('chat.removeName', { name: u })"
                   @click="removeFromGroup(u)"
                 >×</button>
               </span>
-              <button @click="showAddMember = !showAddMember">+ Add person</button>
-              <button type="button" class="secondary" @click="leaveGroup">Leave group</button>
+              <button @click="showAddMember = !showAddMember">+ {{ t('chat.addPerson') }}</button>
+              <button type="button" class="secondary" @click="leaveGroup">{{ t('chat.leaveGroup') }}</button>
             </div>
             <button
               type="button"
               class="secondary"
               :aria-pressed="isMuted(active.kind, active.name)"
-              :title="isMuted(active.kind, active.name) ? 'Unmute this conversation' : 'Mute this conversation — no alerts, unless someone mentions you'"
+              :title="isMuted(active.kind, active.name) ? t('chat.unmuteThis') : t('chat.muteThis')"
               @click="chat.toggleMute(keyFor(active.kind, active.name))"
-            >{{ isMuted(active.kind, active.name) ? '🔕 Muted' : '🔔 Mute' }}</button>
-            <button v-if="portalModules.videoCallBaseURL" class="secondary" @click="startCall">📹 Start call</button>
-            <button v-if="notifPermission === 'default'" class="notif-btn" @click="enableNotifications">🔔 Enable notifications</button>
-            <span v-else-if="notifPermission === 'denied'" class="hint-inline">Notifications blocked in browser settings</span>
+            >{{ isMuted(active.kind, active.name) ? '🔕 ' + t('chat.muted') : '🔔 ' + t('chat.mute') }}</button>
+            <button v-if="portalModules.videoCallBaseURL" class="secondary" @click="startCall">📹 {{ t('chat.startCall') }}</button>
+            <button v-if="notifPermission === 'default'" class="notif-btn" @click="enableNotifications">🔔 {{ t('chat.enableNotifications') }}</button>
+            <span v-else-if="notifPermission === 'denied'" class="hint-inline">{{ t('chat.blocked') }}</span>
           </div>
         </div>
         <form v-if="showAddMember" class="add-member-form" @submit.prevent="addMember">
           <select v-model="addMemberName" required>
-            <option value="" disabled>Pick a person…</option>
+            <option value="" disabled>{{ t('chat.pickPerson') }}</option>
             <option v-for="u in addableUsers" :key="u.username" :value="u.username">{{ u.username }}</option>
           </select>
-          <button type="submit" :disabled="!addMemberName">Add</button>
+          <button type="submit" :disabled="!addMemberName">{{ t('common.add') }}</button>
         </form>
-        <p v-else-if="active.kind === 'custom' && addableUsers.length === 0" class="hint">Everyone's already in this group.</p>
+        <p v-else-if="active.kind === 'custom' && addableUsers.length === 0" class="hint">{{ t('chat.everyoneIn') }}</p>
 
         <div ref="threadEl" class="thread">
           <button v-if="hasOlder" type="button" class="load-older" :disabled="loadingOlder" @click="loadOlder">
-            {{ loadingOlder ? 'Loading…' : 'Load older messages' }}
+            {{ loadingOlder ? t('common.loading') : t('chat.loadOlder') }}
           </button>
           <div
             v-for="m in messages"
@@ -672,24 +673,24 @@ async function downloadDesktop(e: MouseEvent) {
           >
             <div class="message-meta">
               <strong>{{ m.sender_username }}</strong>
-              <span class="hint-inline">{{ formatTime(m.created_at) }}</span>
-              <span v-if="m.edited_at && !m.deleted_at" class="hint-inline">(edited)</span>
+              <span class="hint-inline">{{ when(m.created_at) }}</span>
+              <span v-if="m.edited_at && !m.deleted_at" class="hint-inline">{{ t('chat.edited') }}</span>
             </div>
             <template v-if="m.deleted_at">
-              <p class="deleted-tombstone">This message was deleted</p>
+              <p class="deleted-tombstone">{{ t('chat.wasDeleted') }}</p>
             </template>
             <template v-else-if="editingId === m.id">
               <form class="edit-form" @submit.prevent="saveEdit">
-                <input v-model="editDraft" type="text" maxlength="4000" autofocus />
-                <button type="submit" :disabled="!editDraft.trim()">Save</button>
-                <button type="button" @click="cancelEdit">Cancel</button>
+                <input v-model="editDraft" dir="auto" type="text" maxlength="4000" autofocus />
+                <button type="submit" :disabled="!editDraft.trim()">{{ t('common.save') }}</button>
+                <button type="button" @click="cancelEdit">{{ t('common.cancel') }}</button>
               </form>
             </template>
             <template v-else>
               <button v-if="m.reply_to" type="button" class="quote" @click="jumpTo(m.reply_to.id)">
                 <strong>{{ m.reply_to.sender_username }}</strong>
-                <span v-if="m.reply_to.deleted" class="deleted-tombstone">message deleted</span>
-                <span v-else>{{ snippet(m.reply_to.content) }}</span>
+                <span v-if="m.reply_to.deleted" class="deleted-tombstone">{{ t('chat.quoteDeleted') }}</span>
+                <span v-else dir="auto">{{ snippet(m.reply_to.content) }}</span>
               </button>
               <a
                 v-if="m.content && isPlainUrl(m.content)"
@@ -698,8 +699,8 @@ async function downloadDesktop(e: MouseEvent) {
                 rel="noopener noreferrer"
                 class="attachment-link"
                 :class="{ 'call-link': isVideoCallLink(m.content) }"
-              >{{ isVideoCallLink(m.content) ? '📹 Join video call' : m.content.trim() }}</a>
-              <p v-else-if="m.content">
+              >{{ isVideoCallLink(m.content) ? '📹 ' + t('chat.joinCall') : m.content.trim() }}</a>
+              <p v-else-if="m.content" dir="auto">
                 <template v-for="(seg, i) in segments(m.content)" :key="i">
                   <a v-if="seg.href" :href="seg.href" target="_blank" rel="noopener noreferrer">{{ seg.text }}</a>
                   <template v-else>
@@ -714,7 +715,7 @@ async function downloadDesktop(e: MouseEvent) {
                 <img :src="`/api/portal/chat/attachments/${m.attachment!.id}`" :alt="m.attachment!.filename" loading="lazy" @error="brokenImages.add(m.attachment!.id)" />
               </a>
               <a v-else-if="m.attachment" :href="`/api/portal/chat/attachments/${m.attachment.id}`" target="_blank" rel="noopener" class="attachment-link">
-                📎 {{ m.attachment.filename }} ({{ Math.ceil(m.attachment.size_bytes / 1024) }} KB)
+                📎 <bdi>{{ m.attachment.filename }}</bdi> ({{ formatSize(m.attachment.size_bytes) }})
               </a>
               <div v-if="m.reactions?.length" class="reactions">
                 <button
@@ -729,14 +730,14 @@ async function downloadDesktop(e: MouseEvent) {
                 >{{ r.emoji }} {{ r.users.length }}</button>
               </div>
               <div class="message-actions">
-                <button type="button" :aria-expanded="reactionPickerFor === m.id" @click="reactionPickerFor = reactionPickerFor === m.id ? null : m.id">React</button>
+                <button type="button" :aria-expanded="reactionPickerFor === m.id" @click="reactionPickerFor = reactionPickerFor === m.id ? null : m.id">{{ t('chat.react') }}</button>
                 <span v-if="reactionPickerFor === m.id" class="reaction-picker">
-                  <button v-for="e in REACTIONS" :key="e" type="button" :aria-label="`React with ${e}`" @click="react(m, e)">{{ e }}</button>
+                  <button v-for="e in REACTIONS" :key="e" type="button" :aria-label="t('chat.reactWith', { emoji: e })" @click="react(m, e)">{{ e }}</button>
                 </span>
-                <button type="button" @click="startReply(m)">Reply</button>
+                <button type="button" @click="startReply(m)">{{ t('chat.reply') }}</button>
                 <template v-if="m.sender_username === portal.username">
-                  <button type="button" @click="startEdit(m)">Edit</button>
-                  <button type="button" @click="removeMessage(m.id)">Delete</button>
+                  <button type="button" @click="startEdit(m)">{{ t('common.edit') }}</button>
+                  <button type="button" @click="removeMessage(m.id)">{{ t('common.delete') }}</button>
                 </template>
               </div>
             </template>
@@ -747,15 +748,15 @@ async function downloadDesktop(e: MouseEvent) {
             class="message mine pending"
             :class="{ failed: p.status === 'failed' }"
           >
-            <p>{{ p.content }}</p>
-            <div v-if="p.status === 'sending'" class="hint-inline">Sending…</div>
+            <p dir="auto">{{ p.content }}</p>
+            <div v-if="p.status === 'sending'" class="hint-inline">{{ t('chat.sending') }}</div>
             <div v-else class="pending-failed" role="alert">
-              <span>Not sent — {{ p.error }}</span>
-              <button type="button" @click="chat.retryPending(active.kind, active.name, p.tempId)">Retry</button>
-              <button type="button" class="secondary" @click="chat.discardPending(active.kind, active.name, p.tempId)">Discard</button>
+              <span>{{ t('chat.notSent', { error: p.error ?? '' }) }}</span>
+              <button type="button" @click="chat.retryPending(active.kind, active.name, p.tempId)">{{ t('common.retry') }}</button>
+              <button type="button" class="secondary" @click="chat.discardPending(active.kind, active.name, p.tempId)">{{ t('chat.discard') }}</button>
             </div>
           </div>
-          <p v-if="messages.length === 0 && chat.pendingFor(active.kind, active.name).length === 0" class="hint">No messages yet — say hello.</p>
+          <p v-if="messages.length === 0 && chat.pendingFor(active.kind, active.name).length === 0" class="hint">{{ t('chat.noMessages') }}</p>
         </div>
 
         <div v-if="showEmoji" class="emoji-picker">
@@ -763,11 +764,11 @@ async function downloadDesktop(e: MouseEvent) {
         </div>
         <p class="typing-line">{{ typingText }}</p>
         <div v-if="replyingTo" class="reply-bar">
-          <span>Replying to <strong>{{ replyingTo.sender_username }}</strong>: {{ snippet(replyingTo.content) }}</span>
-          <button type="button" aria-label="Cancel reply" @click="replyingTo = null">×</button>
+          <span>{{ t('chat.replyingTo') }} <strong>{{ replyingTo.sender_username }}</strong>: <bdi>{{ snippet(replyingTo.content) }}</bdi></span>
+          <button type="button" :aria-label="t('chat.cancelReply')" @click="replyingTo = null">×</button>
         </div>
         <p v-if="sendError" class="send-error">{{ sendError }}</p>
-        <ul v-if="mention && mentionChoices.length" class="mention-list" role="listbox" aria-label="People to mention">
+        <ul v-if="mention && mentionChoices.length" class="mention-list" role="listbox" :aria-label="t('chat.peopleToMention')">
           <li
             v-for="(n, i) in mentionChoices"
             :key="n"
@@ -775,14 +776,14 @@ async function downloadDesktop(e: MouseEvent) {
             :aria-selected="i === mentionPick"
             :class="{ picked: i === mentionPick }"
             @mousedown.prevent="chooseMention(n)"
-          >@{{ n }}</li>
+          ><bdi dir="ltr">@{{ n }}</bdi></li>
         </ul>
         <form class="composer" @submit.prevent="send">
           <button type="button" :disabled="sending" @click="showEmoji = !showEmoji">😊</button>
           <button type="button" :disabled="sending" @click="fileInput?.click()">📎</button>
           <input ref="fileInput" type="file" hidden @change="pickFile" />
-          <input ref="draftInput" v-model="draft" type="text" maxlength="4000" placeholder="Type a message…  (@ to mention someone)" :disabled="sending" @input="onDraftInput" @keydown="onDraftKey" @click="updateMention" @paste="onPaste" />
-          <button type="submit" :disabled="sending || !draft.trim()">Send</button>
+          <input ref="draftInput" v-model="draft" dir="auto" type="text" maxlength="4000" :placeholder="t('chat.typeMessage')" :disabled="sending" @input="onDraftInput" @keydown="onDraftKey" @click="updateMention" @paste="onPaste" />
+          <button type="submit" :disabled="sending || !draft.trim()">{{ t('chat.send') }}</button>
         </form>
       </template>
     </main>
@@ -799,8 +800,8 @@ async function downloadDesktop(e: MouseEvent) {
 .sidebar {
   width: 16rem;
   flex-shrink: 0;
-  border-right: 1px solid var(--border);
-  padding-right: 1.25rem;
+  border-inline-end: 1px solid var(--border);
+  padding-inline-end: 1.25rem;
   overflow-y: auto;
   height: 100%;
 }
@@ -859,7 +860,7 @@ async function downloadDesktop(e: MouseEvent) {
   align-items: center;
   gap: 0.45rem;
   width: 100%;
-  text-align: left;
+  text-align: start;
   background: none;
   border: none;
   padding: 0.35rem 0.5rem;
@@ -913,7 +914,7 @@ async function downloadDesktop(e: MouseEvent) {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.1rem;
-  text-align: left;
+  text-align: start;
   font-size: 0.85rem;
 }
 .member-chip {
@@ -940,12 +941,12 @@ async function downloadDesktop(e: MouseEvent) {
   margin-bottom: 0.25rem;
   padding: 0.2rem 0.6rem;
   border: 0;
-  border-left: 3px solid var(--accent);
+  border-inline-start: 3px solid var(--accent);
   border-radius: 4px;
   background: var(--accent-soft);
   color: var(--text);
   font-size: 0.8rem;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .quote strong { color: var(--accent); }
@@ -961,7 +962,7 @@ async function downloadDesktop(e: MouseEvent) {
   gap: 0.5rem;
   margin: 0 0 0.25rem;
   padding: 0.25rem 0.6rem;
-  border-left: 3px solid var(--accent);
+  border-inline-start: 3px solid var(--accent);
   background: var(--accent-soft);
   font-size: 0.85rem;
 }
@@ -1074,7 +1075,7 @@ async function downloadDesktop(e: MouseEvent) {
 }
 .message.mine {
   align-self: flex-end;
-  text-align: right;
+  text-align: end;
 }
 .message-meta {
   display: flex;
@@ -1097,7 +1098,7 @@ async function downloadDesktop(e: MouseEvent) {
   background: var(--bg);
   padding: 0.5rem 0.8rem;
   border-radius: 14px;
-  text-align: left;
+  text-align: start;
   line-height: 1.45;
 }
 .message.mine p {
@@ -1190,7 +1191,7 @@ async function downloadDesktop(e: MouseEvent) {
     width: 100%;
     height: auto;
     max-height: 8.5rem;
-    border-right: none;
+    border-inline-end: none;
     border-bottom: 1px solid var(--border);
     padding: 0 0 0.5rem;
   }
@@ -1211,9 +1212,9 @@ async function downloadDesktop(e: MouseEvent) {
 /* Quick mute next to each conversation: shown on hover or keyboard focus, and
    always for a muted one so it can be found and undone. */
 .target-list li { position: relative; }
-.target-list li .mute-toggle { position: absolute; right: .25rem; top: 50%; transform: translateY(-50%); width: auto; padding: .1rem .3rem; font-size: .75rem; opacity: 0; background: var(--surface, #fff); }
+.target-list li .mute-toggle { position: absolute; inset-inline-end: .25rem; top: 50%; transform: translateY(-50%); width: auto; padding: .1rem .3rem; font-size: .75rem; opacity: 0; background: var(--surface, #fff); }
 .target-list li:hover .mute-toggle, .target-list li .mute-toggle:focus-visible, .target-list li .mute-toggle.on { opacity: 1; }
-.target-list li .unread-count { margin-right: .1rem; }
+.target-list li .unread-count { margin-inline-end: .1rem; }
 @media (hover: none) { .target-list li .mute-toggle { opacity: .6; } }
 .unread-count.mention { background: var(--accent); color: var(--accent-contrast, #fff); }
 .mention-tag { padding: 0 .2rem; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }

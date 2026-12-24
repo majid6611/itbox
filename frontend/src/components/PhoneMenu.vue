@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatDateTime } from '../i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api, ApiError } from '../api/client'
 import { useVoipStore } from '../stores/voip'
@@ -67,7 +68,7 @@ async function save() {
     await load()
     saved.value = true
   } catch (e) {
-    error.value = errText(e, 'Could not save the menu')
+    error.value = errText(e, t('menu.saveFailed'))
   } finally {
     saving.value = false
   }
@@ -86,7 +87,7 @@ async function upload(ev: Event) {
     greetingStamp.value = Date.now()
     await load()
   } catch (e) {
-    uploadError.value = errText(e, 'Could not use that file')
+    uploadError.value = errText(e, t('menu.fileFailed'))
   } finally {
     uploading.value = false
     input.value = ''
@@ -97,80 +98,79 @@ async function upload(ev: Event) {
 <template>
   <div v-if="menu" class="menu">
     <p class="hint">
-      When someone calls your company number from outside, they hear your greeting and press a key — "for IT support
-      press 1". It is one level: a key rings those people straight away. Pressing <strong>0</strong>, or pressing
-      nothing, rings the main number.
+      {{ t('menu.intro') }}
     </p>
 
     <div class="card block">
-      <h3>1. The greeting</h3>
+      <h3>{{ t('menu.greeting') }}</h3>
       <div v-if="menu.has_greeting" class="player">
         <audio :src="`/api/voip/menu/greeting?t=${greetingStamp}`" controls preload="none"></audio>
-        <span class="hint small">Recorded {{ menu.greeting_updated_at ? new Date(menu.greeting_updated_at).toLocaleString() : '' }}</span>
+        <span class="hint small">{{ t('menu.recorded', { date: menu.greeting_updated_at ? formatDateTime(menu.greeting_updated_at) : '' }) }}</span>
       </div>
-      <p v-else class="hint">No greeting yet.</p>
+      <p v-else class="hint">{{ t('menu.noGreeting') }}</p>
       <p class="hint small">
-        Say something like: "Thank you for calling Acme. For IT support press 1. For accounting press 2. To reach the
-        front desk press 0."
+        {{ t('menu.example') }}
       </p>
       <label class="upload">
-        <span>{{ uploading ? 'Converting…' : menu.has_greeting ? 'Replace with a file' : 'Upload a recording' }}</span>
+        <span>{{ uploading ? t('menu.converting') : menu.has_greeting ? t('menu.replace') : t('menu.upload') }}</span>
         <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.webm" :disabled="uploading" @change="upload" />
       </label>
-      <span class="hint small">WAV, MP3, M4A, OGG or FLAC, up to 2 minutes.</span>
+      <span class="hint small">{{ t('menu.formats') }}</span>
       <p v-if="uploadError" class="error">{{ uploadError }}</p>
 
-      <p class="hint small or">…or record it with a phone:</p>
+      <p class="hint small or">{{ t('menu.orRecord') }}</p>
       <label>
-        Allow this extension to record the greeting
+        {{ t('menu.allow') }}
         <select v-model="form.recorder">
-          <option value="">Nobody (upload a file instead)</option>
+          <option value="">{{ t('menu.nobody') }}</option>
           <option v-for="e in voip.extensions" :key="e.number" :value="e.number">{{ e.number }} — {{ e.name }}</option>
         </select>
       </label>
       <p v-if="form.recorder" class="hint small">
-        After saving, pick up that phone and dial <code>{{ menu.record_code }}</code>. After the beep, speak, then press
-        <kbd>#</kbd> (or just stop talking for 5 seconds). It plays your recording back. Dial again to redo it — each
-        time replaces the greeting. Nobody else's phone can do this.
+        <i18n-t keypath="menu.recordSteps" tag="span">
+          <template #code><code dir="ltr">{{ menu.record_code }}</code></template>
+          <template #hash><kbd>#</kbd></template>
+        </i18n-t>
       </p>
     </div>
 
     <div class="card block">
-      <h3>2. What each key does</h3>
-      <p v-if="!form.options.length" class="hint">No keys yet.</p>
+      <h3>{{ t('menu.keys') }}</h3>
+      <p v-if="!form.options.length" class="hint">{{ t('menu.noKeys') }}</p>
       <div v-for="o in form.options" :key="o.digit" class="key">
         <div class="key-head">
           <span class="digit">{{ o.digit }}</span>
-          <input v-model="o.label" type="text" placeholder="e.g. IT support" maxlength="40" />
-          <button type="button" class="secondary small" @click="removeKey(o.digit)">Remove</button>
+          <input v-model="o.label" dir="auto" type="text" :placeholder="t('menu.keyExample')" maxlength="40" />
+          <button type="button" class="secondary small" @click="removeKey(o.digit)">{{ t('common.remove') }}</button>
         </div>
         <div class="targets">
-          <span class="hint small">Rings:</span>
+          <span class="hint small">{{ t('menu.rings') }}</span>
           <label v-for="e in voip.extensions" :key="e.number" class="chip" :class="{ on: o.targets.includes(e.number) }">
             <input type="checkbox" :checked="o.targets.includes(e.number)" @change="toggleTarget(o, e.number)" />
             {{ e.name }} <span class="num">{{ e.number }}</span>
           </label>
-          <span v-if="!voip.extensions.length" class="hint small">Add extensions first.</span>
+          <span v-if="!voip.extensions.length" class="hint small">{{ t('menu.addFirst') }}</span>
         </div>
       </div>
-      <button type="button" class="secondary" :disabled="!freeDigits.length" @click="addKey">+ Add a key</button>
+      <button type="button" class="secondary" :disabled="!freeDigits.length" @click="addKey">+ {{ t('menu.addKey') }}</button>
       <p class="hint small">
-        Pick one person or several (all of them ring together). If nobody answers, the caller can leave a voicemail.
+        {{ t('menu.keyHint') }}
       </p>
     </div>
 
     <label class="check enable">
       <input v-model="form.enabled" type="checkbox" />
-      Answer outside callers with this menu
+      {{ t('menu.answer') }}
     </label>
     <div class="save-row">
-      <button :disabled="saving" @click="save">{{ saving ? 'Saving…' : 'Save' }}</button>
-      <span v-if="saved" class="saved">Saved.</span>
+      <button :disabled="saving" @click="save">{{ saving ? t('common.saving') : t('common.save') }}</button>
+      <span v-if="saved" class="saved">{{ t('common.saved') }}</span>
       <span v-if="error" class="error">{{ error }}</span>
     </div>
     <p v-if="voip.settings && voip.settings.trunk_status === 'off'" class="hint small">
-      Callers from outside only arrive once an outside line is set up above. Until then you can still hear it from any
-      office phone by dialing <code>*50</code>.
+      <i18n-t keypath="menu.needLine" tag="span">
+        <template #code><code dir="ltr">*50</code></template>
+      </i18n-t>
     </p>
   </div>
 </template>
@@ -250,7 +250,7 @@ async function upload(ev: Event) {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
-  margin: 0.5rem 0 0 2.4rem;
+  margin-block: 0.5rem 0; margin-inline: 2.4rem 0;
 }
 .chip {
   display: inline-flex;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { ref } from 'vue'
 import type { Editor } from '@tiptap/vue-3'
 
@@ -14,7 +15,7 @@ function setLink() {
   const editor = props.editor
   if (!editor) return
   const existing = editor.getAttributes('link').href as string | undefined
-  const url = window.prompt('Link URL', existing ?? 'https://')
+  const url = window.prompt(t('wikiTools.linkUrl'), existing ?? 'https://')
   if (url === null) return
   if (url === '') {
     editor.chain().focus().unsetLink().run()
@@ -58,18 +59,18 @@ function insertTable() {
     <button type="button" :class="{ active: editor.isActive('heading', { level: 2 }) }" @click="editor.chain().focus().toggleHeading({ level: 2 }).run()">H2</button>
     <button type="button" :class="{ active: editor.isActive('heading', { level: 3 }) }" @click="editor.chain().focus().toggleHeading({ level: 3 }).run()">H3</button>
     <span class="sep"></span>
-    <button type="button" :class="{ active: editor.isActive('bulletList') }" @click="editor.chain().focus().toggleBulletList().run()">• List</button>
-    <button type="button" :class="{ active: editor.isActive('orderedList') }" @click="editor.chain().focus().toggleOrderedList().run()">1. List</button>
-    <button type="button" :class="{ active: editor.isActive('codeBlock') }" @click="editor.chain().focus().toggleCodeBlock().run()">Code</button>
-    <button type="button" :class="{ active: editor.isActive('blockquote') }" @click="editor.chain().focus().toggleBlockquote().run()">Quote</button>
+    <button type="button" :class="{ active: editor.isActive('bulletList') }" @click="editor.chain().focus().toggleBulletList().run()">• {{ t('wikiTools.list') }}</button>
+    <button type="button" :class="{ active: editor.isActive('orderedList') }" @click="editor.chain().focus().toggleOrderedList().run()">1. {{ t('wikiTools.list') }}</button>
+    <button type="button" :class="{ active: editor.isActive('codeBlock') }" @click="editor.chain().focus().toggleCodeBlock().run()">{{ t('wikiTools.code') }}</button>
+    <button type="button" :class="{ active: editor.isActive('blockquote') }" @click="editor.chain().focus().toggleBlockquote().run()">{{ t('wikiTools.quote') }}</button>
     <span class="sep"></span>
-    <button type="button" :class="{ active: editor.isActive('link') }" @click="setLink">Link</button>
-    <button type="button" :disabled="uploading" @click="imageInput?.click()">{{ uploading ? 'Uploading…' : 'Image' }}</button>
+    <button type="button" :class="{ active: editor.isActive('link') }" @click="setLink">{{ t('wikiTools.link') }}</button>
+    <button type="button" :disabled="uploading" @click="imageInput?.click()">{{ uploading ? t('wikiTools.uploading') : t('wikiTools.image') }}</button>
     <input ref="imageInput" type="file" accept="image/*" hidden @change="onImagePicked" />
-    <button type="button" @click="insertTable">Table</button>
+    <button type="button" @click="insertTable">{{ t('wikiTools.table') }}</button>
     <span class="sep"></span>
-    <button type="button" @click="editor.chain().focus().undo().run()">Undo</button>
-    <button type="button" @click="editor.chain().focus().redo().run()">Redo</button>
+    <button type="button" @click="editor.chain().focus().undo().run()">{{ t('wikiTools.undo') }}</button>
+    <button type="button" @click="editor.chain().focus().redo().run()">{{ t('wikiTools.redo') }}</button>
   </div>
 </template>
 

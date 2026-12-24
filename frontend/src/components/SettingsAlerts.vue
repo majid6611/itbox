@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { ref, watch } from 'vue'
+import Rich from './Rich.vue'
 import { useSettingsStore } from '../stores/settings'
 import { api, errorText } from '../api/client'
 
@@ -26,25 +28,21 @@ async function run(fn: () => Promise<void>, ok: string, fallback: string) {
   }
 }
 
-const save = () => run(() => settings.saveAlertWebhook(url.value.trim()), url.value.trim() ? 'Saved.' : 'Alerts turned off.', 'Could not save.')
+const save = () => run(() => settings.saveAlertWebhook(url.value.trim()), url.value.trim() ? t('common.saved') : t('alerts.off'), t('alerts.saveFailed'))
 const test = () =>
   run(async () => {
     await api.post('/settings/test-alert')
-  }, 'Sent — check your chat channel.', 'Could not send.')
+  }, t('alerts.sent'), t('alerts.sendFailed'))
 </script>
 
 <template>
   <section class="card">
-    <h2>Alerts</h2>
-    <p class="hint">
-      Get a message in Slack, Teams, Mattermost or Discord when something stops working — and when it's fixed. Paste
-      the channel's <strong>incoming webhook</strong> address here. Leave it empty to turn alerts off (problems still
-      show on the Overview page).
-    </p>
-    <input v-model="url" type="text" placeholder="https://hooks.slack.com/services/…" autocomplete="off" />
+    <h2>{{ t('alerts.title') }}</h2>
+    <p class="hint"><Rich k="alerts.hint" /></p>
+    <input v-model="url" dir="ltr" type="text" placeholder="https://hooks.slack.com/services/…" autocomplete="off" />
     <div class="actions">
-      <button :disabled="busy" @click="save">Save</button>
-      <button class="secondary" :disabled="busy || !settings.alertWebhook" @click="test">Send a test message</button>
+      <button :disabled="busy" @click="save">{{ t('common.save') }}</button>
+      <button class="secondary" :disabled="busy || !settings.alertWebhook" @click="test">{{ t('alerts.test') }}</button>
       <span v-if="message" :class="failed ? 'bad' : 'ok'">{{ message }}</span>
     </div>
   </section>

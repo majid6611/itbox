@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { errorText } from '../../api/client'
 import { matchesContact, useContactsStore } from '../../stores/contacts'
@@ -25,7 +26,7 @@ async function load() {
   try {
     await contacts.fetchAll()
   } catch (e) {
-    loadError.value = errorText(e, "Couldn't load the contacts. Try again.")
+    loadError.value = errorText(e, t('contacts.loadFailed'))
   }
 }
 onMounted(load)
@@ -118,7 +119,7 @@ async function save() {
     showForm.value = false
     await load()
   } catch (e) {
-    error.value = errorText(e, "Couldn't save this contact. Try again.")
+    error.value = errorText(e, t('contacts.saveFailed'))
   } finally {
     saving.value = false
   }
@@ -126,7 +127,7 @@ async function save() {
 
 async function remove() {
   if (!editing.value) return
-  if (!window.confirm(`Delete ${form.name || 'this contact'}? This can't be undone.`)) return
+  if (!window.confirm(t('contacts.confirmDelete', { name: form.name || t('contacts.thisContact') }))) return
   saving.value = true
   error.value = ''
   try {
@@ -134,7 +135,7 @@ async function remove() {
     showForm.value = false
     await load()
   } catch (e) {
-    error.value = errorText(e, "Couldn't delete this contact. Try again.")
+    error.value = errorText(e, t('contacts.deleteFailed'))
   } finally {
     saving.value = false
   }
@@ -143,53 +144,51 @@ async function remove() {
 
 <template>
   <div>
-    <h1>Contacts</h1>
-    <p class="subtitle">The company address book everyone shares, plus your own private one.</p>
+    <h1>{{ t('nav.contacts') }}</h1>
+    <p class="subtitle">{{ t('contacts.subtitle') }}</p>
 
     <div v-if="loadError" class="notice">
-      {{ loadError }} <button class="secondary" @click="load">Retry</button>
+      {{ loadError }} <button class="secondary" @click="load">{{ t('common.retry') }}</button>
     </div>
     <div v-else-if="contacts.loaded && !contacts.available" class="notice">
-      The Contacts module isn't available right now — ask an admin to check it in the Module Store.
+      {{ t('contacts.unavailable') }}
     </div>
 
     <template v-else>
       <div class="toolbar">
-        <input v-model="query" type="search" class="search" placeholder="Search name, company, phone or email" aria-label="Search contacts" />
-        <div class="tabs" role="group" aria-label="Show">
-          <button type="button" :class="{ active: show === 'all' }" @click="show = 'all'">All</button>
-          <button type="button" :class="{ active: show === 'company' }" @click="show = 'company'">Company</button>
-          <button type="button" :class="{ active: show === 'personal' }" @click="show = 'personal'">Only mine</button>
+        <input v-model="query" type="search" class="search" :placeholder="t('contacts.searchPlaceholder')" :aria-label="t('contacts.search')" />
+        <div class="tabs" role="group" :aria-label="t('contacts.show')">
+          <button type="button" :class="{ active: show === 'all' }" @click="show = 'all'">{{ t('contacts.all') }}</button>
+          <button type="button" :class="{ active: show === 'company' }" @click="show = 'company'">{{ t('contacts.company') }}</button>
+          <button type="button" :class="{ active: show === 'personal' }" @click="show = 'personal'">{{ t('contacts.onlyMine') }}</button>
         </div>
         <button v-if="portalModules.contactsCardDAVBaseURL" type="button" class="secondary" @click="showPhoneInfo = !showPhoneInfo">
-          📱 Add to phone/computer
+          📱 {{ t('contacts.addToDevice') }}
         </button>
-        <button type="button" @click="openNew">+ New contact</button>
+        <button type="button" @click="openNew">+ {{ t('contacts.new') }}</button>
       </div>
 
       <div v-if="showPhoneInfo" class="card phone-card">
-        <p class="hint">
-          Add these as CardDAV accounts in your phone or desktop contacts app (iPhone, Android with DAVx5,
-          Outlook, Thunderbird, ...), using your portal username (<strong>{{ portal.username }}</strong>) and the
-          same password you log in here with.
-        </p>
+        <i18n-t keypath="contacts.phoneHint" tag="p" class="hint">
+          <template #username><strong dir="ltr">{{ portal.username }}</strong></template>
+        </i18n-t>
         <label class="phone-field">
-          Company contacts
-          <input :value="companyURL" type="text" readonly @focus="($event.target as HTMLInputElement).select()" />
+          {{ t('contacts.companyContacts') }}
+          <input :value="companyURL" dir="ltr" type="text" readonly @focus="($event.target as HTMLInputElement).select()" />
         </label>
         <label class="phone-field">
-          Your own contacts
-          <input :value="personalURL" type="text" readonly @focus="($event.target as HTMLInputElement).select()" />
+          {{ t('contacts.ownContacts') }}
+          <input :value="personalURL" dir="ltr" type="text" readonly @focus="($event.target as HTMLInputElement).select()" />
         </label>
         <p class="hint">
-          If your app refuses a plain http:// address, it needs a real domain with HTTPS set up first — ask an admin.
+          {{ t('contacts.httpsHint') }}
         </p>
       </div>
 
-      <p v-if="contacts.loading && !contacts.loaded" class="hint">Loading…</p>
+      <p v-if="contacts.loading && !contacts.loaded" class="hint">{{ t('common.loading') }}</p>
       <div v-else-if="!shown.length" class="card empty">
-        <template v-if="query">No contact matches “{{ query }}”.</template>
-        <template v-else>No contacts yet. Click “New contact” to add the first one.</template>
+        <template v-if="query">{{ t('contacts.noMatch', { query }) }}</template>
+        <template v-else>{{ t('contacts.empty') }}</template>
       </div>
 
       <div v-for="g in groups" :key="g.letter" class="group">
@@ -197,79 +196,79 @@ async function remove() {
         <div class="card list">
           <div v-for="c in g.items" :key="c.book + c.id" class="row" tabindex="0" role="button" @click="openEdit(c)" @keydown.enter="openEdit(c)">
             <div class="who">
-              <strong>{{ c.name }}</strong>
+              <strong dir="auto">{{ c.name }}</strong>
               <span v-if="c.organization || c.title" class="sub">{{ [c.title, c.organization].filter(Boolean).join(' · ') }}</span>
             </div>
             <div class="reach">
-              <a v-for="(p, i) in c.phones" :key="'p' + i" :href="'tel:' + p.value" @click.stop>{{ p.value }}</a>
-              <a v-for="(e, i) in c.emails" :key="'e' + i" :href="'mailto:' + e.value" @click.stop>{{ e.value }}</a>
+              <a v-for="(p, i) in c.phones" :key="'p' + i" :href="'tel:' + p.value" dir="ltr" @click.stop>{{ p.value }}</a>
+              <a v-for="(e, i) in c.emails" :key="'e' + i" :href="'mailto:' + e.value" dir="ltr" @click.stop>{{ e.value }}</a>
             </div>
-            <span class="badge" :class="c.book">{{ c.book === 'company' ? 'Company' : 'Only me' }}</span>
+            <span class="badge" :class="c.book">{{ c.book === 'company' ? t('contacts.company') : t('contacts.onlyMe') }}</span>
           </div>
         </div>
       </div>
 
       <div v-if="showForm" class="modal-backdrop" @click.self="showForm = false">
         <form class="modal card" @submit.prevent="save">
-          <h2>{{ editing ? 'Edit contact' : 'New contact' }}</h2>
+          <h2>{{ editing ? t('contacts.edit') : t('contacts.new') }}</h2>
           <label v-if="!editing">
-            Address book
+            {{ t('contacts.addressBook') }}
             <select v-model="form.book">
-              <option value="company">Company (everyone can see and edit)</option>
-              <option value="personal">Personal (only you)</option>
+              <option value="company">{{ t('contacts.bookCompany') }}</option>
+              <option value="personal">{{ t('contacts.bookPersonal') }}</option>
             </select>
           </label>
           <label>
-            Name
+            {{ t('common.name') }}
             <input v-model="form.name" type="text" required autofocus />
           </label>
           <label>
-            Company
+            {{ t('contacts.organization') }}
             <input v-model="form.organization" type="text" />
           </label>
           <label>
-            Job title
+            {{ t('contacts.jobTitle') }}
             <input v-model="form.title" type="text" />
           </label>
 
           <div class="multi">
-            <span class="multi-label">Phone</span>
+            <span class="multi-label">{{ t('nav.phone') }}</span>
             <div v-for="(p, i) in form.phones" :key="'fp' + i" class="multi-row">
-              <select v-model="p.label" aria-label="Phone type">
-                <option value="mobile">Mobile</option>
-                <option value="work">Work</option>
-                <option value="home">Home</option>
-                <option value="other">Other</option>
+              <select v-model="p.label" :aria-label="t('contacts.phoneType')">
+                <option value="mobile">{{ t('contacts.mobile') }}</option>
+                <option value="work">{{ t('contacts.work') }}</option>
+                <option value="home">{{ t('contacts.home') }}</option>
+                <option value="other">{{ t('contacts.other') }}</option>
               </select>
-              <input v-model="p.value" type="tel" aria-label="Phone number" />
-              <button type="button" class="secondary small" aria-label="Remove phone" @click="form.phones.splice(i, 1)">✕</button>
+              <input v-model="p.value" type="tel" dir="ltr" :aria-label="t('contacts.phoneNumber')" />
+              <button type="button" class="secondary small" :aria-label="t('contacts.removePhone')" @click="form.phones.splice(i, 1)">✕</button>
             </div>
-            <button type="button" class="secondary small add" @click="form.phones.push(blankField('mobile'))">+ Add phone</button>
+            <button type="button" class="secondary small add" @click="form.phones.push(blankField('mobile'))">+ {{ t('contacts.addPhone') }}</button>
           </div>
 
           <div class="multi">
-            <span class="multi-label">Email</span>
+            <span class="multi-label">{{ t('common.email') }}</span>
             <div v-for="(e, i) in form.emails" :key="'fe' + i" class="multi-row">
-              <select v-model="e.label" aria-label="Email type">
-                <option value="work">Work</option>
-                <option value="home">Home</option>
-                <option value="other">Other</option>
+              <select v-model="e.label" :aria-label="t('contacts.emailType')">
+                <option value="work">{{ t('contacts.work') }}</option>
+                <option value="home">{{ t('contacts.home') }}</option>
+                <option value="other">{{ t('contacts.other') }}</option>
               </select>
-              <input v-model="e.value" type="email" aria-label="Email address" />
-              <button type="button" class="secondary small" aria-label="Remove email" @click="form.emails.splice(i, 1)">✕</button>
+              <input v-model="e.value" type="email" dir="ltr" :aria-label="t('contacts.emailAddress')" />
+              <button type="button" class="secondary small" :aria-label="t('contacts.removeEmail')" @click="form.emails.splice(i, 1)">✕</button>
             </div>
-            <button type="button" class="secondary small add" @click="form.emails.push(blankField('work'))">+ Add email</button>
+            <button type="button" class="secondary small add" @click="form.emails.push(blankField('work'))">+ {{ t('contacts.addEmail') }}</button>
           </div>
 
           <label>
-            Notes
+            {{ t('contacts.notes') }}
             <textarea v-model="form.notes" rows="3"></textarea>
           </label>
           <p v-if="error" class="error-message">{{ error }}</p>
           <div class="modal-actions">
-            <button type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
-            <button type="button" class="secondary" @click="showForm = false">Cancel</button>
-            <button v-if="editing" type="button" class="danger" :disabled="saving" @click="remove">Delete</button>
+            <button type="submit" :disabled="saving">{{ saving ? t('common.saving') : t('common.save') }}</button>
+            <button type="button" class="secondary" @click="showForm = false">{{ t('common.cancel') }}</button>
+            <button v-if="editing" type="button" class="danger" :disabled="saving" @click="remove">{{ t('common.delete') }}</button>
           </div>
         </form>
       </div>
@@ -359,7 +358,7 @@ h1 {
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--text-dim);
-  margin: 0 0 0.3rem 0.3rem;
+  margin-block: 0 0.3rem; margin-inline: 0.3rem 0;
 }
 .list {
   padding: 0;
@@ -489,7 +488,7 @@ h1 {
   margin: 0;
 }
 button.danger {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--danger-text);
   border-color: var(--danger-text);
   background: transparent;

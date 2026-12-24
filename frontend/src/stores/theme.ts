@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { api } from '../api/client'
+import { setCompanyLanguage } from '../i18n'
 import type { ThemeName, ThemeResponse } from '../api/types'
 
 // The active theme is platform-wide and admin-selected (see Settings), not
@@ -11,6 +12,8 @@ export const useThemeStore = defineStore('theme', {
     theme: 'slate' as ThemeName,
     // What this install is called (set in Settings); shown in the header, login and tab title.
     name: 'IT Platform',
+    // The company's default UI language; each person can override it.
+    language: 'en',
   }),
   actions: {
     async fetch() {
@@ -18,6 +21,10 @@ export const useThemeStore = defineStore('theme', {
         const res = await api.get<ThemeResponse>('/theme')
         this.apply(res.theme)
         if (res.name) this.name = res.name
+        if (res.language) {
+          this.language = res.language
+          await setCompanyLanguage(res.language)
+        }
       } catch {
         // Default (slate, already painted via :root) stands if this fails
         // — a themeless app is a bug, a wrong-color one for a moment isn't.

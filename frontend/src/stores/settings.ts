@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { api } from '../api/client'
+import { setCompanyLanguage } from '../i18n'
 import type { CertInfo, CertMode, DnsProvider, LetsEncryptStatus, SettingsResponse, ThemeName } from '../api/types'
 import { useThemeStore } from './theme'
 
@@ -11,6 +12,7 @@ export const useSettingsStore = defineStore('settings', {
     https: false,
     alertWebhook: '',
     brandName: '',
+    language: 'en',
     certMode: 'local' as CertMode,
     cert: undefined as CertInfo | undefined,
     letsEncrypt: undefined as LetsEncryptStatus | undefined,
@@ -28,17 +30,23 @@ export const useSettingsStore = defineStore('settings', {
         this.https = res.https
         this.alertWebhook = res.alert_webhook
         this.brandName = res.brand_name
+        this.language = res.language || 'en'
         this.takeCert(res)
       } finally {
         this.loading = false
       }
     },
-    async save(baseDomain: string, theme: ThemeName, brandName: string) {
-      const res = await api.post<SettingsResponse>('/settings', { base_domain: baseDomain, theme, brand_name: brandName })
+    async save(baseDomain: string, theme: ThemeName, brandName: string, language?: string) {
+      const res = await api.post<SettingsResponse>('/settings', { base_domain: baseDomain, theme, brand_name: brandName, language })
       this.baseDomain = res.base_domain
       this.theme = res.theme
       this.brandName = res.brand_name
       useThemeStore().name = res.brand_name
+      if (res.language) {
+        this.language = res.language
+        useThemeStore().language = res.language
+        void setCompanyLanguage(res.language)
+      }
       // Applies to this tab immediately — no reload needed to see your own change.
       useThemeStore().apply(res.theme)
     },

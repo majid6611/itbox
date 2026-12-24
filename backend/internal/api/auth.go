@@ -28,7 +28,8 @@ type LoginInput struct {
 type LoginOutput struct {
 	SetCookie string `header:"Set-Cookie"`
 	Body      struct {
-		Email string `json:"email"`
+		Email    string `json:"email"`
+		Language string `json:"language" doc:"own choice; empty follows the company"`
 	}
 }
 
@@ -59,7 +60,8 @@ type MeInput struct {
 
 type MeOutput struct {
 	Body struct {
-		Email string `json:"email"`
+		Email    string `json:"email"`
+		Language string `json:"language" doc:"own choice; empty follows the company"`
 	}
 }
 
@@ -97,6 +99,7 @@ func registerAuth(api huma.API, s *Server) {
 			Expires:  time.Now().Add(7 * 24 * time.Hour),
 		}).String()
 		out.Body.Email = in.Body.Email
+		out.Body.Language = s.personalLanguage(ctx, adminLanguage, in.Body.Email)
 		return out, nil
 	})
 
@@ -171,6 +174,7 @@ func registerAuth(api huma.API, s *Server) {
 		}
 		out := &MeOutput{}
 		out.Body.Email = email
+		out.Body.Language = s.personalLanguage(ctx, adminLanguage, email)
 		return out, nil
 	})
 }

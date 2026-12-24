@@ -92,6 +92,7 @@ func main() {
 		SnapshotDir:          cfg.SnapshotDir,
 		GatewayContainerName: cfg.GatewayContainerName,
 		MonitorURL:           cfg.MonitorURL,
+		DefaultLanguage:      cfg.DefaultLanguage,
 	}
 	listener, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {

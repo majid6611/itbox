@@ -9,10 +9,13 @@ import '@fontsource-variable/public-sans'
 import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
 import './theme.css'
+import { i18n, initLanguage } from './i18n'
 
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)
-app.mount('#app')
+app.use(i18n)
+// The language last used here loads before the first paint.
+initLanguage().finally(() => app.mount('#app'))
 
 useThemeStore().fetch()

@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { t, formatDateTime, language } from '../../i18n'
 import { spansMultipleDays } from '../../utils/calendarDays'
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import FullCalendar from '@fullcalendar/vue3'
+import frLocale from '@fullcalendar/core/locales/fr'
+import esLocale from '@fullcalendar/core/locales/es'
+import faLocale from '@fullcalendar/core/locales/fa'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import interactionPlugin from '@fullcalendar/interaction'
@@ -11,6 +15,7 @@ import type {
   EventClickArg,
   EventDropArg,
   EventInput as FCEventInput,
+  LocaleInput,
 } from '@fullcalendar/core'
 import type { EventResizeDoneArg } from '@fullcalendar/interaction'
 import { useCalendarStore } from '../../stores/calendar'
@@ -273,7 +278,7 @@ function toEndISO(value: string, allDay: boolean) {
 
 async function submitForm() {
   if (!form.title.trim()) {
-    error.value = 'Title is required.'
+    error.value = t('calendar.titleRequired')
     return
   }
   saving.value = true
@@ -299,7 +304,7 @@ async function submitForm() {
     showForm.value = false
     await refetchCurrentRange()
   } catch {
-    error.value = 'Could not save this event — try again.'
+    error.value = t('calendar.saveFailed')
   } finally {
     saving.value = false
   }
@@ -346,20 +351,20 @@ async function applyDragChange(arg: EventDropArg | EventResizeDoneArg, confirmMe
 }
 
 function handleEventDrop(arg: EventDropArg) {
-  applyDragChange(arg, `Move "${arg.event.title}" to ${arg.event.start?.toLocaleString() ?? ''}?`)
+  applyDragChange(arg, t('calendar.confirmMove', { title: arg.event.title, when: arg.event.start ? formatDateTime(arg.event.start) : '' }))
 }
 
 function handleEventResize(arg: EventResizeDoneArg) {
-  applyDragChange(arg, `Change "${arg.event.title}"'s duration?`)
+  applyDragChange(arg, t('calendar.confirmResize', { title: arg.event.title }))
 }
 
 async function deleteEvent() {
   if (!editingUID.value) return
   const prompt = isInvitation.value
-    ? `Remove "${form.title}" from your calendar?`
+    ? t('calendar.confirmRemove', { title: form.title })
     : form.repeat
-      ? `Delete "${form.title}" and every date it repeats on?`
-      : `Delete "${form.title}"?`
+      ? t('calendar.confirmDeleteSeries', { title: form.title })
+      : t('calendar.confirmDelete', { title: form.title })
   if (!confirm(prompt)) return
   saving.value = true
   try {
@@ -367,7 +372,7 @@ async function deleteEvent() {
     showForm.value = false
     await refetchCurrentRange()
   } catch {
-    error.value = 'Could not delete this event — try again.'
+    error.value = t('calendar.deleteFailed')
   } finally {
     saving.value = false
   }
@@ -387,7 +392,11 @@ function handleDatesSet(arg: { startStr: string; endStr: string }) {
 const openDay = useRoute().query.view === 'day'
 const VIEW_NAME = { month: 'dayGridMonth', week: 'timeGridWeek', day: 'timeGridDay' } as const
 
+// Persian keeps the Gregorian grid, so its titles are Gregorian too.
+const FC_LOCALES: Record<string, LocaleInput> = { fr: frLocale, es: esLocale, fa: { ...faLocale, code: 'fa-u-ca-gregory' } }
+
 const calendarOptions = computed(() => ({
+  ...(FC_LOCALES[language()] ? { locale: FC_LOCALES[language()], direction: language() === 'fa' ? ('rtl' as const) : ('ltr' as const) } : {}),
   plugins: [dayGridPlugin, timeGridPlugin, interactionPlugin],
   // FullCalendar only reads initialView once, at mount — changing it
   // later on an already-mounted calendar has no effect, so the whole
@@ -424,16 +433,16 @@ function toggleAttendee(username: string) {
 
 <template>
   <div>
-    <h1>Calendar</h1>
-    <p class="subtitle">The company calendar, plus your own personal one — click a date to add an event.</p>
+    <h1>{{ t('nav.calendar') }}</h1>
+    <p class="subtitle">{{ t('calendar.subtitle') }}</p>
 
     <div v-if="!calendar.available" class="notice">
-      The Calendar module isn't available right now — ask an admin to check it in the Module Store.
+      {{ t('calendar.unavailable') }}
     </div>
 
     <template v-else>
       <div class="legend">
-        <span class="legend-item"><span class="dot" :style="{ background: PERSONAL_COLOR }"></span> Personal</span>
+        <span class="legend-item"><span class="dot" :style="{ background: PERSONAL_COLOR }"></span> {{ t('calendar.personal') }}</span>
         <span
           v-for="(color, username) in calendar.settings?.member_colors"
           :key="username"
@@ -447,7 +456,7 @@ function toggleAttendee(username: string) {
           class="secondary subscribe-toggle"
           @click="showSubscribeInfo = !showSubscribeInfo"
         >
-          📱 Subscribe from phone/computer
+          📱 {{ t('calendar.subscribe') }}
         </button>
         <button
           type="button"
@@ -455,80 +464,79 @@ function toggleAttendee(username: string) {
           :aria-pressed="wide"
           @click="wide = !wide"
         >
-          {{ wide ? '⤡ Normal width' : '⤢ Wide view' }}
+          {{ wide ? '⤡ ' + t('calendar.normalWidth') : '⤢ ' + t('calendar.wideView') }}
         </button>
       </div>
 
       <div v-if="showSubscribeInfo" class="card subscribe-card">
-        <p class="hint">
-          Add these as CalDAV accounts in your phone or desktop calendar app, using your portal username
-          (<strong>{{ portal.username }}</strong>) and the same password you log in here with.
-        </p>
+        <i18n-t keypath="calendar.subscribeHint" tag="p" class="hint">
+          <template #username><strong dir="ltr">{{ portal.username }}</strong></template>
+        </i18n-t>
         <label class="subscribe-field">
-          Company calendar
-          <input :value="companyCalDAVURL" type="text" readonly @focus="($event.target as HTMLInputElement).select()" />
+          {{ t('calendar.companyCalendar') }}
+          <input :value="companyCalDAVURL" dir="ltr" type="text" readonly @focus="($event.target as HTMLInputElement).select()" />
         </label>
         <label class="subscribe-field">
-          Personal calendar
-          <input :value="personalCalDAVURL" type="text" readonly @focus="($event.target as HTMLInputElement).select()" />
+          {{ t('calendar.personalCalendar') }}
+          <input :value="personalCalDAVURL" dir="ltr" type="text" readonly @focus="($event.target as HTMLInputElement).select()" />
         </label>
         <p class="hint">
-          If your app refuses a plain http:// address, it needs a real domain with HTTPS set up first — ask an admin.
+          {{ t('contacts.httpsHint') }}
         </p>
       </div>
 
       <div class="card calendar-card">
         <FullCalendar v-if="calendar.settings" :options="calendarOptions" />
-        <p v-else class="hint">Loading…</p>
+        <p v-else class="hint">{{ t('common.loading') }}</p>
       </div>
 
       <div v-if="showForm" class="modal-backdrop" @click.self="showForm = false">
         <form class="modal card" @submit.prevent="submitForm">
-          <h2>{{ readOnly ? 'Event' : editingUID ? 'Edit event' : 'New event' }}</h2>
+          <h2>{{ readOnly ? t('calendar.event') : editingUID ? t('calendar.editEvent') : t('calendar.newEvent') }}</h2>
           <p v-if="isInvitation" class="hint">
-            {{ editingOrganizer }} invited you to this. Only they can change it — you can remove it from your calendar.
+            {{ t('calendar.invitedBy', { name: editingOrganizer }) }}
           </p>
-          <p v-else-if="isOthersCompanyEvent" class="hint">{{ editingOrganizer }} created this event, so only they can change or delete it.</p>
+          <p v-else-if="isOthersCompanyEvent" class="hint">{{ t('calendar.createdBy', { name: editingOrganizer }) }}</p>
           <fieldset class="form-fields" :disabled="readOnly">
           <label>
-            Calendar
+            {{ t('nav.calendar') }}
             <select v-model="form.calendar">
-              <option value="company">Company (everyone can see and edit)</option>
-              <option value="personal">Personal (only you)</option>
+              <option value="company">{{ t('contacts.bookCompany') }}</option>
+              <option value="personal">{{ t('contacts.bookPersonal') }}</option>
             </select>
           </label>
           <label>
-            Title
-            <input v-model="form.title" type="text" required autofocus />
+            {{ t('calendar.title') }}
+            <input v-model="form.title" dir="auto" type="text" required autofocus />
           </label>
           <label>
-            Description
-            <textarea v-model="form.description" rows="2"></textarea>
+            {{ t('calendar.description') }}
+            <textarea v-model="form.description" dir="auto" rows="2"></textarea>
           </label>
           <label class="checkbox">
-            <input v-model="form.allDay" type="checkbox" @change="onAllDayToggle" /> All day
+            <input v-model="form.allDay" type="checkbox" @change="onAllDayToggle" /> {{ t('home.allDay') }}
           </label>
           <label>
-            Start
+            {{ t('calendar.start') }}
             <input v-model="form.start" :type="form.allDay ? 'date' : 'datetime-local'" required />
           </label>
           <label>
-            End
+            {{ t('calendar.end') }}
             <input v-model="form.end" :type="form.allDay ? 'date' : 'datetime-local'" required />
           </label>
           <label>
-            Repeat
+            {{ t('calendar.repeat') }}
             <select v-model="form.repeat">
-              <option value="">Does not repeat</option>
-              <option value="daily">Every day</option>
-              <option value="weekly">Every week</option>
-              <option value="monthly">Every month</option>
-              <option v-if="form.repeat === 'custom'" value="custom">Custom (set in another calendar app — kept as it is)</option>
+              <option value="">{{ t('calendar.noRepeat') }}</option>
+              <option value="daily">{{ t('calendar.daily') }}</option>
+              <option value="weekly">{{ t('calendar.weekly') }}</option>
+              <option value="monthly">{{ t('calendar.monthly') }}</option>
+              <option v-if="form.repeat === 'custom'" value="custom">{{ t('calendar.custom') }}</option>
             </select>
           </label>
-          <p v-if="form.repeat && editingUID" class="hint">Changes apply to every date of this repeating event.</p>
+          <p v-if="form.repeat && editingUID" class="hint">{{ t('calendar.seriesHint') }}</p>
           <div v-if="calendar.directoryUsers.length" class="attendees-field">
-            <span class="attendees-label">Attendees</span>
+            <span class="attendees-label">{{ t('calendar.attendees') }}</span>
             <div class="attendees-list">
               <label v-for="u in calendar.directoryUsers" :key="u.username" class="attendee-option">
                 <input
@@ -537,25 +545,25 @@ function toggleAttendee(username: string) {
                   @change="toggleAttendee(u.username)"
                 />
                 {{ u.name || u.username }}
-                <span v-if="form.declined.includes(u.username) && form.attendees.includes(u.username)" class="declined-tag">declined</span>
+                <span v-if="form.declined.includes(u.username) && form.attendees.includes(u.username)" class="declined-tag">{{ t('calendar.declined') }}</span>
               </label>
             </div>
           </div>
           <div v-if="portalModules.videoCallBaseURL" class="video-call-field">
-            <span class="attendees-label">Video call</span>
+            <span class="attendees-label">{{ t('calendar.videoCall') }}</span>
             <div v-if="form.videoCallURL" class="video-call-set">
-              <a :href="form.videoCallURL" target="_blank" rel="noopener">{{ form.videoCallURL }}</a>
-              <button type="button" class="secondary" @click="form.videoCallURL = ''">Remove</button>
+              <a :href="form.videoCallURL" target="_blank" rel="noopener" dir="ltr">{{ form.videoCallURL }}</a>
+              <button type="button" class="secondary" @click="form.videoCallURL = ''">{{ t('common.remove') }}</button>
             </div>
-            <button v-else type="button" class="secondary" @click="addVideoCall">📹 Add video call</button>
+            <button v-else type="button" class="secondary" @click="addVideoCall">📹 {{ t('calendar.addVideoCall') }}</button>
           </div>
           </fieldset>
           <p v-if="error" class="error-message">{{ error }}</p>
           <div class="modal-actions">
-            <button v-if="!readOnly" type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
-            <button type="button" class="secondary" @click="showForm = false">{{ readOnly ? 'Close' : 'Cancel' }}</button>
+            <button v-if="!readOnly" type="submit" :disabled="saving">{{ saving ? t('common.saving') : t('common.save') }}</button>
+            <button type="button" class="secondary" @click="showForm = false">{{ readOnly ? t('common.close') : t('common.cancel') }}</button>
             <button v-if="editingUID && !isOthersCompanyEvent" type="button" class="danger" :disabled="saving" @click="deleteEvent">
-              {{ isInvitation ? 'Remove from my calendar' : 'Delete' }}
+              {{ isInvitation ? t('calendar.removeMine') : t('common.delete') }}
             </button>
           </div>
         </form>
@@ -607,10 +615,10 @@ h1 {
   display: inline-block;
 }
 .subscribe-toggle + .subscribe-toggle {
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 .subscribe-toggle {
-  margin-left: auto;
+  margin-inline-start: auto;
   white-space: normal;
   font-size: 0.82rem;
 }
@@ -739,7 +747,7 @@ h1 {
   margin: 0;
 }
 button.danger {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--danger-text);
   border-color: var(--danger-text);
   background: transparent;

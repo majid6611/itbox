@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePortalStore } from '../../stores/portal'
@@ -30,19 +31,19 @@ async function submit() {
   <div class="login-wrap">
     <form class="login-box card" @submit.prevent="submit">
       <div class="mark"><Icon name="mark" :size="22" /></div>
-      <h1>Employee Portal</h1>
-      <p class="hint">Log in with your company username and password.</p>
+      <h1>{{ t('login.portalTitle') }}</h1>
+      <p class="hint">{{ t('login.portalHint') }}</p>
       <label>
-        Username
+        {{ t('common.username') }}
         <input v-model="form.username" type="text" autocomplete="username" required />
       </label>
       <label>
-        Password
+        {{ t('common.password') }}
         <input v-model="form.password" type="password" autocomplete="current-password" required />
       </label>
       <p v-if="error" role="alert" class="error-message">{{ error }}</p>
-      <button type="submit" :disabled="busy">{{ busy ? 'Logging in…' : 'Log in' }}</button>
-      <p class="other-login">Administrator? <router-link to="/login">Admin sign-in</router-link></p>
+      <button type="submit" :disabled="busy">{{ busy ? t('login.loggingIn') : t('login.logIn') }}</button>
+      <p class="other-login">{{ t('login.isAdmin') }} <router-link to="/login">{{ t('login.adminSignIn') }}</router-link></p>
     </form>
   </div>
 </template>

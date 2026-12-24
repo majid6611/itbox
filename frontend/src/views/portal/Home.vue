@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, tn, formatDate, formatDateTime, formatTime } from '../../i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { usePortalStore } from '../../stores/portal'
@@ -67,10 +68,8 @@ watch(
 )
 
 const unread = computed(() => unreadRows(chat.visibleUnread, chat.customGroups))
-const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
-const dateFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
-const eventTime = (e: CalendarEvent) => (e.all_day ? 'All day' : timeFmt.format(new Date(e.start)))
-const when = (iso: string) => dateFmt.format(new Date(iso))
+const eventTime = (e: CalendarEvent) => (e.all_day ? t('home.allDay') : formatTime(e.start, { hour: 'numeric', minute: '2-digit' }))
+const when = (iso: string) => formatDate(iso, { month: 'short', day: 'numeric' })
 const fileName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 function openFile(f: FileItem) {
   files.path = fileFolder(f.name)
@@ -94,30 +93,30 @@ async function loadVpn() {
   }
 }
 onMounted(loadVpn)
-const vpnKeyUntil = computed(() => (vpn.value?.key_expires_at ? new Date(vpn.value.key_expires_at).toLocaleString() : ''))
+const vpnKeyUntil = computed(() => (vpn.value?.key_expires_at ? formatDateTime(vpn.value.key_expires_at) : ''))
 
 const cards = computed(() => {
   const list: { to: object; icon: string; title: string; text: string; badge?: string }[] = []
   if (portalModules.modules.wiki) {
-    list.push({ to: { name: 'portal-wiki', params: { pathMatch: [] } }, icon: 'wiki', title: 'Wiki', text: 'Company guides and how-tos.' })
+    list.push({ to: { name: 'portal-wiki', params: { pathMatch: [] } }, icon: 'wiki', title: t('nav.wiki'), text: t('home.wikiText') })
   }
   if (portalModules.modules.chat) {
     list.push({
       to: { name: 'portal-chat' },
       icon: 'chat',
-      title: 'Chat',
-      text: 'Message colleagues, groups and share files.',
-      badge: chat.totalUnread ? `${chat.totalUnread} unread` : undefined,
+      title: t('nav.chat'),
+      text: t('home.chatText'),
+      badge: chat.totalUnread ? tn('home.unreadCount', chat.totalUnread) : undefined,
     })
   }
   if (portalModules.calendarAvailable) {
-    list.push({ to: { name: 'portal-calendar' }, icon: 'calendar', title: 'Calendar', text: 'The company calendar and your own.' })
+    list.push({ to: { name: 'portal-calendar' }, icon: 'calendar', title: t('nav.calendar'), text: t('home.calendarText') })
   }
   if (portalModules.fileshareHostname) {
-    list.push({ to: { name: 'portal-files' }, icon: 'folder', title: 'Files', text: 'Shared and personal folders.' })
+    list.push({ to: { name: 'portal-files' }, icon: 'folder', title: t('nav.files'), text: t('home.filesText') })
   }
   if (portalModules.modules.voip) {
-    list.push({ to: { name: 'portal-phone' }, icon: 'phone', title: 'Phone', text: 'Your extension, voicemail and the directory.' })
+    list.push({ to: { name: 'portal-phone' }, icon: 'phone', title: t('nav.phone'), text: t('home.phoneText') })
   }
   return list
 })
@@ -125,21 +124,21 @@ const cards = computed(() => {
 
 <template>
   <div>
-    <h1>Welcome, {{ portal.username }}</h1>
-    <p class="subtitle">Everything your company has set up for you.</p>
+    <h1>{{ t('home.welcome', { name: portal.username ?? '' }) }}</h1>
+    <p class="subtitle">{{ t('home.subtitle') }}</p>
 
     <div v-if="portalModules.failed && !portalModules.checked" role="alert">
-      Couldn’t load your services.
-      <button type="button" @click="portalModules.fetchAll()">Retry now</button>
+      {{ t('home.servicesFailed') }}
+      <button type="button" @click="portalModules.fetchAll()">{{ t('common.retryNow') }}</button>
     </div>
-    <p v-else-if="!portalModules.checked" class="hint">Loading…</p>
+    <p v-else-if="!portalModules.checked" class="hint">{{ t('common.loading') }}</p>
     <template v-else>
       <section v-if="showNeeds" class="sec">
-        <h2>Needs you</h2>
+        <h2>{{ t('home.needsYou') }}</h2>
         <div class="panels">
           <div v-if="portalModules.modules.chat" class="card panel">
-            <h3>Unread chats</h3>
-            <p v-if="unreadFailed" class="hint">Couldn’t load. <button type="button" @click="loadUnread">Retry</button></p>
+            <h3>{{ t('home.unreadChats') }}</h3>
+            <p v-if="unreadFailed" class="hint">{{ t('common.couldntLoad') }} <button type="button" @click="loadUnread">{{ t('common.retry') }}</button></p>
             <ul v-else-if="unread.length" class="rows">
               <li v-for="u in unread.slice(0, 5)" :key="u.key">
                 <router-link :to="{ name: 'portal-chat', query: { kind: u.kind, name: String(u.name) } }">
@@ -147,54 +146,54 @@ const cards = computed(() => {
                 </router-link>
               </li>
             </ul>
-            <p v-else class="hint">No unread messages.</p>
+            <p v-else class="hint">{{ t('home.noUnread') }}</p>
           </div>
           <div v-if="portalModules.calendarAvailable" class="card panel">
-            <h3>Today</h3>
-            <p v-if="events.failed" class="hint">Couldn’t load. <button type="button" @click="loadEvents">Retry</button></p>
-            <p v-else-if="!events.data" class="hint">Loading…</p>
+            <h3>{{ t('home.today') }}</h3>
+            <p v-if="events.failed" class="hint">{{ t('common.couldntLoad') }} <button type="button" @click="loadEvents">{{ t('common.retry') }}</button></p>
+            <p v-else-if="!events.data" class="hint">{{ t('common.loading') }}</p>
             <ul v-else-if="events.data.length" class="rows">
               <li v-for="e in events.data.slice(0, 5)" :key="e.uid + e.start">
-                <router-link :to="{ name: 'portal-calendar', query: { view: 'day' } }"><span>{{ e.title }}</span><span class="when">{{ eventTime(e) }}</span></router-link>
+                <router-link :to="{ name: 'portal-calendar', query: { view: 'day' } }"><span dir="auto">{{ e.title }}</span><span class="when">{{ eventTime(e) }}</span></router-link>
               </li>
             </ul>
-            <p v-else class="hint">Nothing on the calendar today.</p>
+            <p v-else class="hint">{{ t('home.nothingToday') }}</p>
           </div>
         </div>
       </section>
 
       <section v-if="showNew" class="sec">
-        <h2>What’s new</h2>
+        <h2>{{ t('home.whatsNew') }}</h2>
         <div class="panels">
           <div v-if="portalModules.modules.wiki" class="card panel">
-            <h3>Latest wiki pages</h3>
-            <p v-if="wiki.failed" class="hint">Couldn’t load. <button type="button" @click="loadWiki">Retry</button></p>
-            <p v-else-if="!wiki.data" class="hint">Loading…</p>
+            <h3>{{ t('home.latestWiki') }}</h3>
+            <p v-if="wiki.failed" class="hint">{{ t('common.couldntLoad') }} <button type="button" @click="loadWiki">{{ t('common.retry') }}</button></p>
+            <p v-else-if="!wiki.data" class="hint">{{ t('common.loading') }}</p>
             <ul v-else-if="wiki.data.length" class="rows">
               <li v-for="w in wiki.data" :key="w.id">
                 <router-link :to="{ name: 'portal-wiki', params: { pathMatch: wikiPathParts(w.path) } }">
-                  <span>{{ w.title }}<small> · {{ w.author }}</small></span><span class="when">{{ when(w.updated_at) }}</span>
+                  <span dir="auto">{{ w.title }}<small> · {{ w.author }}</small></span><span class="when">{{ when(w.updated_at) }}</span>
                 </router-link>
               </li>
             </ul>
-            <p v-else class="hint">No pages yet.</p>
+            <p v-else class="hint">{{ t('home.noPages') }}</p>
           </div>
           <div v-if="portalModules.fileshareHostname" class="card panel">
-            <h3>Recently changed files</h3>
-            <p v-if="recentFiles.failed" class="hint">Couldn’t load. <button type="button" @click="loadFiles">Retry</button></p>
-            <p v-else-if="!recentFiles.data" class="hint">Loading…</p>
+            <h3>{{ t('home.recentFiles') }}</h3>
+            <p v-if="recentFiles.failed" class="hint">{{ t('common.couldntLoad') }} <button type="button" @click="loadFiles">{{ t('common.retry') }}</button></p>
+            <p v-else-if="!recentFiles.data" class="hint">{{ t('common.loading') }}</p>
             <ul v-else-if="recentFiles.data.length" class="rows">
               <li v-for="f in recentFiles.data" :key="f.name">
-                <a href="#" @click.prevent="openFile(f)"><span>{{ fileName(f.name) }}</span><span class="when">{{ f.modified ? when(f.modified) : '' }}</span></a>
+                <a href="#" @click.prevent="openFile(f)"><span dir="auto">{{ fileName(f.name) }}</span><span class="when">{{ f.modified ? when(f.modified) : '' }}</span></a>
               </li>
             </ul>
-            <p v-else class="hint">No files yet.</p>
+            <p v-else class="hint">{{ t('home.noFiles') }}</p>
           </div>
         </div>
       </section>
     </template>
 
-    <h2 v-if="cards.length" class="sec-title">Shortcuts</h2>
+    <h2 v-if="cards.length" class="sec-title">{{ t('home.shortcuts') }}</h2>
     <div v-if="cards.length" class="cards">
       <router-link v-for="c in cards" :key="c.title" :to="c.to" class="card tile">
         <Icon :name="c.icon" :size="22" />
@@ -205,28 +204,27 @@ const cards = computed(() => {
         </div>
       </router-link>
     </div>
-    <p v-if="!cards.length && portalModules.checked && vpn && !vpn.available" class="notice">Nothing has been switched on for employees yet — ask your admin.</p>
+    <p v-if="!cards.length && portalModules.checked && vpn && !vpn.available" class="notice">{{ t('home.nothingOn') }}</p>
 
     <div v-if="vpnFailed" role="alert">
-      Couldn’t check VPN access.
-      <button @click="loadVpn">Retry VPN check</button>
+      {{ t('home.vpnFailed') }}
+      <button @click="loadVpn">{{ t('home.vpnRetry') }}</button>
     </div>
-    <p v-else-if="!vpn" role="status">Checking VPN access…</p>
+    <p v-else-if="!vpn" role="status">{{ t('home.vpnChecking') }}</p>
     <div v-if="vpn?.available" class="card vpn">
-      <h2>Work from home (VPN)</h2>
-      <p v-if="vpn.key_expired" class="hint">Your setup key has expired. Ask your admin for a new one.</p>
+      <h2>{{ t('home.vpnTitle') }}</h2>
+      <p v-if="vpn.key_expired" class="hint">{{ t('home.vpnExpired') }}</p>
       <template v-else>
         <p class="hint">
-          Download your setup file and follow the steps in it to connect from outside the office. Your admin approves
-          each new device once it has joined.
-          <span v-if="vpnKeyUntil">The key in the file works until {{ vpnKeyUntil }}.</span>
+          {{ t('home.vpnSteps') }}
+          <span v-if="vpnKeyUntil">{{ t('home.vpnKeyUntil', { date: vpnKeyUntil }) }}</span>
         </p>
-        <a class="button" href="/api/portal/vpn/setup-file">Download setup file</a>
+        <a class="button" href="/api/portal/vpn/setup-file">{{ t('home.vpnDownload') }}</a>
       </template>
     </div>
 
     <p class="hint account-hint">
-      Need to change your password? Open <router-link :to="{ name: 'portal-account' }">your account</router-link>.
+      {{ t('home.needPassword') }} <router-link :to="{ name: 'portal-account' }">{{ t('home.yourAccountLink') }}</router-link>.
     </p>
   </div>
 </template>
@@ -274,7 +272,7 @@ h1 {
   color: var(--text-dim);
 }
 .badge {
-  margin-left: 0.5rem;
+  margin-inline-start: 0.5rem;
   padding: 0.1rem 0.5rem;
   border-radius: 999px;
   background: var(--accent);

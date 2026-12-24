@@ -104,6 +104,7 @@ type PortalMeOutput struct {
 	Body struct {
 		Username string `json:"username"`
 		Group    string `json:"group"`
+		Language string `json:"language" doc:"own choice; empty follows the company"`
 	}
 }
 
@@ -251,6 +252,7 @@ func registerPortal(api huma.API, s *Server) {
 		out := &PortalMeOutput{}
 		out.Body.Username = username
 		out.Body.Group = group
+		out.Body.Language = s.personalLanguage(ctx, employeeLanguage, username)
 		return out, nil
 	})
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { ref } from 'vue'
 import { api, errorText } from '../api/client'
 
@@ -13,10 +14,10 @@ async function send() {
   failed.value = false
   try {
     await api.post('/support/send')
-    message.value = 'Sent. Support can now read it.'
+    message.value = t('support.sent')
   } catch (e) {
     failed.value = true
-    message.value = errorText(e, 'Could not send the file. Try again, or download it and email it.')
+    message.value = errorText(e, t('support.sendFailed'))
   } finally {
     busy.value = false
   }
@@ -25,17 +26,13 @@ async function send() {
 
 <template>
   <section class="card">
-    <h2>Support</h2>
-    <p class="hint">
-      If something is wrong and you need help, download this file and send it to support. It lists versions, what is
-      running, recent problems and the end of each service's log. Passwords, keys and email addresses are masked — look
-      through it before you send it.
-    </p>
+    <h2>{{ t('support.title') }}</h2>
+    <p class="hint">{{ t('support.hint') }}</p>
     <div class="actions">
-      <button type="button" :disabled="busy" @click="send">{{ busy ? 'Sending…' : 'Send to support' }}</button>
-      <a class="download" href="/api/diagnostics" download>Download the support file</a>
+      <button type="button" :disabled="busy" @click="send">{{ busy ? t('support.sending') : t('support.send') }}</button>
+      <a class="download" href="/api/diagnostics" download>{{ t('support.download') }}</a>
     </div>
-    <p class="hint">Sending needs a licence key (see About). Support only sees the same file you can download here.</p>
+    <p class="hint">{{ t('support.needKey') }}</p>
     <p v-if="message" class="status" :class="{ failed }" :role="failed ? 'alert' : 'status'">{{ message }}</p>
   </section>
 </template>

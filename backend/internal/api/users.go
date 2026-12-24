@@ -636,6 +636,7 @@ func registerUsers(api huma.API, s *Server) {
 		if _, err := s.DB.Exec(ctx, `DELETE FROM user_logins WHERE username = $1`, in.Username); err != nil {
 			log.Printf("forget sign-ins of deleted user %s: %v", in.Username, err)
 		}
+		_ = s.forgetLanguage(ctx, employeeLanguage, in.Username) // logs its own failure
 		// OpenLDAP doesn't automatically clean up a group's `member`
 		// reference when the member entry is deleted (verified: refint is
 		// loaded but not configured for this attribute) — do it ourselves

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, tn, formatDateTime } from '../../i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { ApiError } from '../../api/client'
 import { usePhoneStore } from '../../stores/phone'
@@ -36,9 +37,9 @@ async function saveSettings() {
   settingsErr.value = ''
   try {
     await phone.saveSettings(dnd.value, forwardTo.value.trim())
-    settingsMsg.value = 'Saved.'
+    settingsMsg.value = t('common.saved')
   } catch (e) {
-    let detail = 'Could not save.'
+    let detail = t('phone.saveFailed')
     if (e instanceof ApiError) {
       try {
         detail = JSON.parse(e.message).detail || detail
@@ -56,113 +57,105 @@ function playing(id: string) {
   if (m?.new) phone.markHeard(id).catch(() => {})
 }
 async function removeVoicemail(id: string) {
-  if (!confirm('Delete this voicemail?')) return
+  if (!confirm(t('phone.confirmDelete'))) return
   await phone.deleteVoicemail(id)
 }
 function when(iso: string) {
-  return iso ? new Date(iso).toLocaleString() : ''
+  return iso ? formatDateTime(iso) : ''
 }
 function seconds(s: number) {
-  return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`
+  return s >= 60 ? t('phone.minSec', { m: Math.floor(s / 60), s: s % 60 }) : t('phone.sec', { s })
 }
-const resultLabel: Record<string, string> = {
-  answered: 'Answered',
-  voicemail: 'Went to voicemail',
-  missed: 'Missed',
-  busy: 'Busy',
-  failed: 'Failed',
-}
+const RESULTS = ['answered', 'voicemail', 'missed', 'busy', 'failed']
+const resultLabel = (result: string) => (RESULTS.includes(result) ? t(`phone.result.${result}`) : result)
 
 onMounted(() => phone.fetchAll())
 </script>
 
 <template>
   <div>
-    <h1>Phone</h1>
-    <p class="subtitle">Your office phone, and everyone's extension number.</p>
+    <h1>{{ t('nav.phone') }}</h1>
+    <p class="subtitle">{{ t('phone.subtitle') }}</p>
 
     <template v-if="phone.loaded">
       <div v-if="phone.mine" class="card mine">
-        <h2>Your extension: {{ phone.mine.number }}</h2>
-        <p class="hint">
-          On a desk phone, or a free softphone app on your computer or mobile
-          (<strong>Linphone</strong> or <strong>Zoiper</strong>), add a SIP account with these details:
-        </p>
+        <h2>{{ t('phone.yourExtension', { number: String(phone.mine.number) }) }}</h2>
+        <p class="hint">{{ t('phone.setup') }}</p>
         <div class="setup-grid">
-          <span>Server</span><code>{{ serverAddress }}</code>
-          <span>Username</span><code>{{ phone.mine.number }}</code>
-          <span>Password</span>
+          <span>{{ t('phone.server') }}</span><code dir="ltr">{{ serverAddress }}</code>
+          <span>{{ t('common.username') }}</span><code>{{ phone.mine.number }}</code>
+          <span>{{ t('common.password') }}</span>
           <span>
             <code v-if="showPassword">{{ phone.mine.password }}</code>
-            <button v-else type="button" class="secondary small" @click="showPassword = true">Show password</button>
+            <button v-else type="button" class="secondary small" @click="showPassword = true">{{ t('phone.showPassword') }}</button>
           </span>
-          <span>Transport</span><code>UDP</code>
+          <span>{{ t('phone.transport') }}</span><code>UDP</code>
         </div>
         <p class="hint small">
-          Away from the office? Connect to the company VPN first, then the phone works the same way.
-          Dial <code>*43</code> to hear yourself and check everything works.
+          {{ t('phone.away') }}
+          <i18n-t keypath="phone.echoTest" tag="span"><template #code><code dir="ltr">*43</code></template></i18n-t>
         </p>
       </div>
-      <div v-else class="notice">You don't have a phone extension yet — ask your admin for one.</div>
+      <div v-else class="notice">{{ t('phone.none') }}</div>
 
       <template v-if="phone.mine">
-        <h2>When you can't pick up</h2>
+        <h2>{{ t('phone.cantPickUp') }}</h2>
         <form class="card away" @submit.prevent="saveSettings">
           <label class="check">
             <input v-model="dnd" type="checkbox" />
-            <span><strong>Do not disturb</strong> — callers go straight to your voicemail and your phone doesn't ring.</span>
+            <span><strong>{{ t('phone.dnd') }}</strong> — {{ t('phone.dndHint') }}</span>
           </label>
           <label class="field">
-            <span>Forward my calls to</span>
-            <input v-model="forwardTo" type="text" placeholder="an extension, or a phone number — leave empty for none" :disabled="dnd" />
+            <span>{{ t('phone.forward') }}</span>
+            <input v-model="forwardTo" type="text" :placeholder="t('phone.forwardPlaceholder')" :disabled="dnd" />
           </label>
-          <p class="hint small">If nobody answers the forwarded call, the caller reaches your voicemail. Do not disturb takes priority.</p>
+          <p class="hint small">{{ t('phone.forwardHint') }}</p>
           <div class="actions">
-            <button type="submit">Save</button>
+            <button type="submit">{{ t('common.save') }}</button>
             <span v-if="settingsMsg" class="ok">{{ settingsMsg }}</span>
             <span v-if="settingsErr" class="err">{{ settingsErr }}</span>
           </div>
         </form>
 
         <h2>
-          Voicemail
-          <span v-if="phone.newVoicemail" class="badge">{{ phone.newVoicemail }} new</span>
+          {{ t('phone.voicemail') }}
+          <span v-if="phone.newVoicemail" class="badge">{{ tn('phone.newCount', phone.newVoicemail) }}</span>
         </h2>
         <ul v-if="phone.voicemail.length" class="vm-list">
           <li v-for="m in phone.voicemail" :key="m.id" :class="{ fresh: m.new }">
             <div class="vm-head">
               <strong>{{ m.from }}</strong>
               <span class="hint small">{{ when(m.date) }} · {{ seconds(m.seconds) }}</span>
-              <button type="button" class="secondary small" @click="removeVoicemail(m.id)">Delete</button>
+              <button type="button" class="secondary small" @click="removeVoicemail(m.id)">{{ t('common.delete') }}</button>
             </div>
             <audio controls preload="none" :src="`/api/portal/voip/voicemail/${encodeURIComponent(m.id)}/audio`" @play="playing(m.id)"></audio>
           </li>
         </ul>
-        <p v-else class="hint">No voicemail.</p>
+        <p v-else class="hint">{{ t('phone.noVoicemail') }}</p>
 
-        <h2>Your recent calls</h2>
+        <h2>{{ t('phone.recentCalls') }}</h2>
         <table v-if="phone.calls.length" class="dir-table calls">
           <tbody>
             <tr v-for="(c, i) in phone.calls" :key="i" :class="{ missed: c.direction === 'in' && c.result === 'missed' }">
-              <td>{{ c.direction === 'out' ? '→ Out' : '← In' }}</td>
-              <td>{{ c.direction === 'out' ? c.to : c.from }}</td>
+              <td>{{ c.direction === 'out' ? t('phone.out') : t('phone.in') }}</td>
+              <td><bdi>{{ c.direction === 'out' ? c.to : c.from }}</bdi></td>
               <td>{{ when(c.start) }}</td>
-              <td>{{ resultLabel[c.result] ?? c.result }}<span v-if="c.talk_seconds"> · {{ seconds(c.talk_seconds) }}</span></td>
+              <td>{{ resultLabel(c.result) }}<span v-if="c.talk_seconds"> · {{ seconds(c.talk_seconds) }}</span></td>
             </tr>
           </tbody>
         </table>
-        <p v-else class="hint">No calls yet.</p>
+        <p v-else class="hint">{{ t('phone.noCalls') }}</p>
       </template>
 
-      <h2>Dialing</h2>
+      <h2>{{ t('phone.dialing') }}</h2>
       <ul class="dial-list">
-        <li><code>0</code> — the main number</li>
-        <li><code>9</code> + number — an outside call</li>
-        <li><code>*97</code> — your voicemail (or listen to it here)</li>
+        <li><code>0</code> — {{ t('phone.dial0') }}</li>
+        <li><code>9</code> {{ t('phone.dial9') }}</li>
+        <li><code dir="ltr">*97</code> — {{ t('phone.dial97') }}</li>
       </ul>
 
-      <h2>Directory</h2>
-      <input v-model="search" type="search" placeholder="Search by name or number" class="search" />
+      <h2>{{ t('phone.directory') }}</h2>
+      <input v-model="search" type="search" :placeholder="t('phone.searchPlaceholder')" class="search" />
       <table v-if="filtered.length" class="dir-table">
         <tbody>
           <tr v-for="e in filtered" :key="e.number">
@@ -171,7 +164,7 @@ onMounted(() => phone.fetchAll())
           </tr>
         </tbody>
       </table>
-      <p v-else class="hint">{{ phone.directory.length ? 'Nobody matches that.' : 'No extensions yet.' }}</p>
+      <p v-else class="hint">{{ phone.directory.length ? t('phone.noMatch') : t('phone.noExtensions') }}</p>
     </template>
   </div>
 </template>
@@ -248,7 +241,7 @@ h2 {
   font-size: 0.85rem;
 }
 .badge {
-  margin-left: 0.5rem;
+  margin-inline-start: 0.5rem;
   padding: 0.1rem 0.5rem;
   border-radius: 999px;
   background: var(--accent);
@@ -277,7 +270,7 @@ h2 {
   margin-bottom: 0.4rem;
 }
 .vm-head button {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .vm-list audio {
   width: 100%;
@@ -302,7 +295,7 @@ button.small {
   font-size: 0.9rem;
 }
 .dial-list {
-  padding-left: 1.2rem;
+  padding-inline-start: 1.2rem;
   font-size: 0.9rem;
   line-height: 1.8;
 }
@@ -321,6 +314,6 @@ button.small {
   border-bottom: 1px solid var(--border);
 }
 .dir-table td:last-child {
-  text-align: right;
+  text-align: end;
 }
 </style>

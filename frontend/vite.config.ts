@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 
 // In dev the browser talks to this server instead of the edge nginx, but
@@ -10,6 +10,7 @@ const viaNginx = { target: nginx, changeOrigin: false, ws: true }
 
 export default defineConfig({
   plugins: [vue()],
+  test: { setupFiles: ['./tests/unit/setup.ts'] },
   server: {
     host: true,
     port: 5173,

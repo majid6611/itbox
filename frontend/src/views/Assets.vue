@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatDay } from '../i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { errorText } from '../api/client'
 import { matchesAsset, useAssetsStore } from '../stores/assets'
@@ -15,16 +16,10 @@ const loading = ref(true)
 const loadError = ref('')
 const query = ref('')
 
-const KINDS: { value: AssetKind; label: string }[] = [
-  { value: 'laptop', label: 'Laptop' },
-  { value: 'desktop', label: 'Desktop computer' },
-  { value: 'phone', label: 'Phone' },
-  { value: 'tablet', label: 'Tablet' },
-  { value: 'printer', label: 'Printer / scanner' },
-  { value: 'network', label: 'Network (router, switch, Wi-Fi)' },
-  { value: 'other', label: 'Other' },
-]
-const kindLabel = (k: string) => KINDS.find((x) => x.value === k)?.label.split(' (')[0] ?? 'Other'
+const KINDS: AssetKind[] = ['laptop', 'desktop', 'phone', 'tablet', 'printer', 'network', 'other']
+// The table shows the short name of "Network (router, switch, Wi-Fi)".
+const kindLabel = (k: string) =>
+  k === 'network' ? t('assets.networkShort') : t(`assets.kinds.${KINDS.includes(k as AssetKind) ? k : 'other'}`)
 
 async function load() {
   loading.value = true
@@ -34,7 +29,7 @@ async function load() {
     if (!ready.value) return
     await Promise.all([assets.fetchAll(), users.fetchAll().catch(() => undefined)])
   } catch (e) {
-    loadError.value = errorText(e, "Couldn't load the equipment list. Try again.")
+    loadError.value = errorText(e, t('assets.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -51,7 +46,7 @@ const shown = computed(() =>
 
 const people = computed(() => users.users.filter((u) => !u.disabled).map((u) => u.name || u.username))
 
-const warrantyText = (a: Asset) => a.warranty_ends || '—'
+const warrantyText = (a: Asset) => (a.warranty_ends ? formatDay(a.warranty_ends) : '—')
 
 const showForm = ref(false)
 const saving = ref(false)
@@ -93,7 +88,7 @@ async function save() {
     showForm.value = false
     await assets.fetchAll()
   } catch (e) {
-    error.value = errorText(e, "Couldn't save. Try again.")
+    error.value = errorText(e, t('assets.saveFailed'))
   } finally {
     saving.value = false
   }
@@ -101,7 +96,7 @@ async function save() {
 
 async function remove() {
   if (editingId.value === null) return
-  if (!window.confirm(`Remove ${form.name || 'this item'} from the list? This can't be undone.`)) return
+  if (!window.confirm(t('assets.removeConfirm', { name: form.name || t('assets.thisItem') }))) return
   saving.value = true
   error.value = ''
   try {
@@ -109,7 +104,7 @@ async function remove() {
     showForm.value = false
     await assets.fetchAll()
   } catch (e) {
-    error.value = errorText(e, "Couldn't remove it. Try again.")
+    error.value = errorText(e, t('assets.removeFailed'))
   } finally {
     saving.value = false
   }
@@ -118,56 +113,55 @@ async function remove() {
 
 <template>
   <div>
-    <h1>Equipment list</h1>
-    <p class="subtitle">Laptops, phones, printers and the network gear: who has what, and when each warranty ends.</p>
+    <h1>{{ t('assets.title') }}</h1>
+    <p class="subtitle">{{ t('assets.lead') }}</p>
 
-    <p v-if="loading" class="hint">Loading…</p>
+    <p v-if="loading" class="hint">{{ t('common.loading') }}</p>
     <div v-else-if="!ready" class="notice">
-      The Equipment list module isn't running. Install or start it in the
-      <router-link to="/modules">Module Store</router-link>.
+      {{ t('assets.notRunning') }} <router-link to="/modules">{{ t('mesh.store') }}</router-link>.
     </div>
-    <div v-else-if="loadError" class="notice">{{ loadError }} <button class="secondary" @click="load">Retry</button></div>
+    <div v-else-if="loadError" class="notice">{{ loadError }} <button class="secondary" @click="load">{{ t('common.retry') }}</button></div>
 
     <template v-else>
       <div class="summary">
-        <span class="pill" :class="assets.expired ? 'pill-bad' : 'pill-neutral'">{{ assets.expired }} warranty ended</span>
-        <span class="pill" :class="assets.soon ? 'pill-warn' : 'pill-neutral'">{{ assets.soon }} ending within 2 months</span>
-        <span class="pill pill-neutral">{{ assets.assets.length }} items</span>
+        <span class="pill" :class="assets.expired ? 'pill-bad' : 'pill-neutral'">{{ t('assets.expired', { n: assets.expired }) }}</span>
+        <span class="pill" :class="assets.soon ? 'pill-warn' : 'pill-neutral'">{{ t('assets.soon', { n: assets.soon }) }}</span>
+        <span class="pill pill-neutral">{{ t('assets.items', { n: assets.assets.length }) }}</span>
       </div>
 
       <div class="toolbar">
-        <input v-model="query" type="search" class="search" placeholder="Search name, person or serial number" aria-label="Search equipment" />
-        <button type="button" @click="openNew">+ Add equipment</button>
+        <input v-model="query" type="search" class="search" :placeholder="t('assets.searchPlaceholder')" :aria-label="t('assets.searchLabel')" />
+        <button type="button" @click="openNew">{{ t('assets.addButton') }}</button>
       </div>
 
       <div v-if="!shown.length" class="card empty">
-        <template v-if="query">Nothing matches “{{ query }}”.</template>
-        <template v-else>No equipment yet. Click “Add equipment” to list the first item.</template>
+        <template v-if="query">{{ t('assets.noMatch', { q: query }) }}</template>
+        <template v-else>{{ t('assets.empty') }}</template>
       </div>
 
       <div v-else class="table-wrap card">
         <table class="assets-table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Who has it</th>
-              <th>Serial number</th>
-              <th>Bought</th>
-              <th>Warranty ends</th>
+              <th>{{ t('common.name') }}</th>
+              <th>{{ t('assets.type') }}</th>
+              <th>{{ t('assets.who') }}</th>
+              <th>{{ t('assets.serial') }}</th>
+              <th>{{ t('assets.bought') }}</th>
+              <th>{{ t('assets.warrantyEnds') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="a in shown" :key="a.id" tabindex="0" @click="openEdit(a)" @keydown.enter="openEdit(a)">
-              <td><strong>{{ a.name }}</strong></td>
+              <td><strong dir="auto">{{ a.name }}</strong></td>
               <td>{{ kindLabel(a.kind) }}</td>
-              <td>{{ a.assigned_to || '—' }}</td>
-              <td class="mono">{{ a.serial || '—' }}</td>
-              <td>{{ a.purchased || '—' }}</td>
+              <td><bdi>{{ a.assigned_to || '—' }}</bdi></td>
+              <td class="mono"><bdi dir="ltr">{{ a.serial || '—' }}</bdi></td>
+              <td>{{ a.purchased ? formatDay(a.purchased) : '—' }}</td>
               <td>
                 {{ warrantyText(a) }}
-                <span v-if="a.warranty === 'expired'" class="pill pill-bad">Ended</span>
-                <span v-else-if="a.warranty === 'soon'" class="pill pill-warn">Ending soon</span>
+                <span v-if="a.warranty === 'expired'" class="pill pill-bad">{{ t('assets.ended') }}</span>
+                <span v-else-if="a.warranty === 'soon'" class="pill pill-warn">{{ t('assets.endingSoon') }}</span>
               </td>
             </tr>
           </tbody>
@@ -176,47 +170,47 @@ async function remove() {
 
       <div v-if="showForm" class="modal-backdrop" @click.self="showForm = false">
         <form class="modal card" @submit.prevent="save">
-          <h2>{{ editingId === null ? 'Add equipment' : 'Edit equipment' }}</h2>
+          <h2>{{ editingId === null ? t('assets.addTitle') : t('assets.editTitle') }}</h2>
           <label>
-            Name
-            <input v-model="form.name" type="text" required autofocus placeholder="e.g. Reception laptop" />
+            {{ t('common.name') }}
+            <input v-model="form.name" type="text" required autofocus :placeholder="t('assets.namePlaceholder')" />
           </label>
           <label>
-            Type
+            {{ t('assets.type') }}
             <select v-model="form.kind">
-              <option v-for="k in KINDS" :key="k.value" :value="k.value">{{ k.label }}</option>
+              <option v-for="k in KINDS" :key="k" :value="k">{{ t(`assets.kinds.${k}`) }}</option>
             </select>
           </label>
           <label>
-            Who has it
-            <input v-model="form.assigned_to" type="text" list="asset-people" placeholder="A person, or a place like “Front desk”" />
+            {{ t('assets.who') }}
+            <input v-model="form.assigned_to" type="text" list="asset-people" :placeholder="t('assets.whoPlaceholder')" />
             <datalist id="asset-people">
               <option v-for="p in people" :key="p" :value="p" />
             </datalist>
           </label>
           <label>
-            Serial number
+            {{ t('assets.serial') }}
             <input v-model="form.serial" type="text" />
           </label>
           <div class="two">
             <label>
-              Bought on
+              {{ t('assets.boughtOn') }}
               <input v-model="form.purchased" type="date" />
             </label>
             <label>
-              Warranty ends
+              {{ t('assets.warrantyEnds') }}
               <input v-model="form.warranty_ends" type="date" />
             </label>
           </div>
           <label>
-            Notes
+            {{ t('assets.notes') }}
             <textarea v-model="form.notes" rows="3"></textarea>
           </label>
           <p v-if="error" class="error-message">{{ error }}</p>
           <div class="modal-actions">
-            <button type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
-            <button type="button" class="secondary" @click="showForm = false">Cancel</button>
-            <button v-if="editingId !== null" type="button" class="danger" :disabled="saving" @click="remove">Remove</button>
+            <button type="submit" :disabled="saving">{{ saving ? t('common.saving') : t('common.save') }}</button>
+            <button type="button" class="secondary" @click="showForm = false">{{ t('common.cancel') }}</button>
+            <button v-if="editingId !== null" type="button" class="danger" :disabled="saving" @click="remove">{{ t('common.remove') }}</button>
           </div>
         </form>
       </div>
@@ -276,7 +270,7 @@ h1 {
   width: 100%;
 }
 .assets-table th {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.8rem;
   font-family: var(--font-ui);
   font-size: 0.72rem;
@@ -298,7 +292,7 @@ h1 {
   border-bottom: 0;
 }
 .assets-table .pill {
-  margin-left: 0.4rem;
+  margin-inline-start: 0.4rem;
 }
 .mono {
   font-family: var(--font-mono, monospace);
@@ -350,7 +344,7 @@ h1 {
   margin: 0;
 }
 button.danger {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--danger-text);
   border-color: var(--danger-text);
   background: transparent;

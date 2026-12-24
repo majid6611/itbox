@@ -111,6 +111,7 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       BASE_DOMAIN: ${BASE_DOMAIN}
+      DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-en}
       NGINX_CONF_DIR: /app/nginx/conf.d
       NGINX_CONTAINER_NAME: itplatform-nginx
       GATEWAY_CONTAINER_NAME: itplatform-internal-gateway

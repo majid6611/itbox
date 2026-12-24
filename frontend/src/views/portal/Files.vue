@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { ref } from 'vue'
 import FileBrowser from '../../components/FileBrowser.vue'
 import FileShareGuide from '../../components/FileShareGuide.vue'
@@ -12,22 +13,22 @@ const tab = ref<'files' | 'drive'>('files')
 
 <template>
   <div>
-    <h1>Files</h1>
-    <p class="subtitle">Your company files — open them right here, or connect them once so they work like a normal folder on your computer.</p>
-    <p v-if="!modules.checked && !modules.failed" class="hint">Loading…</p>
+    <h1>{{ t('nav.files') }}</h1>
+    <p class="subtitle">{{ t('files.subtitle') }}</p>
+    <p v-if="!modules.checked && !modules.failed" class="hint">{{ t('common.loading') }}</p>
     <p v-else-if="!modules.checked" class="hint">
-      Couldn't reach the server — trying again…
-      <button type="button" class="secondary" @click="modules.fetchAll()">Retry now</button>
+      {{ t('files.unreachable') }}
+      <button type="button" class="secondary" @click="modules.fetchAll()">{{ t('common.retryNow') }}</button>
     </p>
     <template v-else-if="modules.fileshareHostname">
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" :aria-selected="tab === 'files'" :class="{ active: tab === 'files' }" @click="tab = 'files'">My files</button>
-        <button type="button" role="tab" :aria-selected="tab === 'drive'" :class="{ active: tab === 'drive' }" @click="tab = 'drive'">Connect as a drive</button>
+        <button type="button" role="tab" :aria-selected="tab === 'files'" :class="{ active: tab === 'files' }" @click="tab = 'files'">{{ t('files.mine') }}</button>
+        <button type="button" role="tab" :aria-selected="tab === 'drive'" :class="{ active: tab === 'drive' }" @click="tab = 'drive'">{{ t('files.asDrive') }}</button>
       </div>
       <FileBrowser v-if="tab === 'files'" />
       <FileShareGuide v-else :hostname="modules.fileshareHostname" :username="portal.username ?? undefined" />
     </template>
-    <p v-else class="hint">The file share isn't set up yet — ask your administrator.</p>
+    <p v-else class="hint">{{ t('files.notSetUp') }}</p>
   </div>
 </template>
 

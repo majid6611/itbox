@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { LANGUAGES, t } from '../i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { useUnsavedChanges } from '../utils/useUnsavedChanges'
 import { ApiError, errorText } from '../api/client'
 import type { ThemeName } from '../api/types'
+import Rich from '../components/Rich.vue'
 import SettingsConnection from '../components/SettingsConnection.vue'
 import SettingsAlerts from '../components/SettingsAlerts.vue'
 import SettingsAccount from '../components/SettingsAccount.vue'
@@ -16,19 +18,20 @@ const settings = useSettingsStore()
 const domain = ref('')
 const theme = ref<ThemeName>('slate')
 const brand = ref('')
+const lang = ref('en')
 const busy = ref(false)
 const saved = ref(false)
 const error = ref('')
 
 const THEMES: { id: ThemeName; name: string; blurb: string; swatches: string[] }[] = [
-  { id: 'slate', name: 'Slate & Signal', blurb: 'Cool, precise, status-first.', swatches: ['#0E7C86', '#12202B', '#F5F7F9'] },
-  { id: 'stone', name: 'Warm Stone & Plum', blurb: 'Warm, calm, human.', swatches: ['#6B3F5E', '#EFEDE7', '#2A2521'] },
+  { id: 'slate', name: 'Slate & Signal', blurb: 'settings.slateBlurb', swatches: ['#0E7C86', '#12202B', '#F5F7F9'] },
+  { id: 'stone', name: 'Warm Stone & Plum', blurb: 'settings.stoneBlurb', swatches: ['#6B3F5E', '#EFEDE7', '#2A2521'] },
 ]
 
 const ready = ref(false)
-const dirty = computed(() => ready.value && (domain.value !== settings.baseDomain || theme.value !== settings.theme || brand.value.trim() !== settings.brandName))
+const dirty = computed(() => ready.value && (domain.value !== settings.baseDomain || theme.value !== settings.theme || brand.value.trim() !== settings.brandName || lang.value !== settings.language))
 useUnsavedChanges(dirty, busy)
-watch([domain, theme, brand], () => {
+watch([domain, theme, brand, lang], () => {
   saved.value = false
   error.value = ''
 }, { flush: 'sync' })
@@ -40,9 +43,10 @@ async function load() {
     domain.value = settings.baseDomain
     theme.value = settings.theme
     brand.value = settings.brandName
+    lang.value = settings.language
     ready.value = true
   } catch {
-    error.value = 'Couldn’t load settings. Check your connection and try again.'
+    error.value = t('settings.loadFailed')
   }
 }
 onMounted(load)
@@ -53,15 +57,16 @@ async function save() {
   saved.value = false
   error.value = ''
   try {
-    await settings.save(domain.value, theme.value, brand.value)
+    await settings.save(domain.value, theme.value, brand.value, lang.value)
     domain.value = settings.baseDomain
     theme.value = settings.theme
     brand.value = settings.brandName
+    lang.value = settings.language
     saved.value = true
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 400
-      ? errorText(e, 'Check the domain name and theme, then try again.')
-      : 'Couldn’t confirm the save. Your edits are still here. Try again.'
+      ? errorText(e, t('settings.invalid'))
+      : t('settings.saveFailed')
   } finally {
     busy.value = false
   }
@@ -70,58 +75,62 @@ async function save() {
 
 <template>
   <div class="settings-page">
-    <h1>Settings</h1>
+    <h1>{{ t('settings.title') }}</h1>
 
-    <p v-if="!ready && settings.loading" role="status">Loading settings…</p>
+    <p v-if="!ready && settings.loading" role="status">{{ t('settings.loading') }}</p>
     <div v-else-if="!ready" role="alert" class="notice">
       {{ error }}
-      <button @click="load">Retry</button>
+      <button @click="load">{{ t('common.retry') }}</button>
     </div>
     <template v-else>
       <form @submit.prevent="save" class="settings-form">
         <section class="field-group">
-          <label class="field-label" for="domain">Domain name</label>
-          <input id="domain" :disabled="busy" v-model="domain" type="text" placeholder="company.example.com" required />
+          <label class="field-label" for="domain">{{ t('settings.domain') }}</label>
+          <input id="domain" :disabled="busy" v-model="domain" dir="ltr" type="text" placeholder="company.example.com" required />
           <p class="hint">
-            This is the web address people use to reach the services you install (fileshare,
-            VPN, etc.) — each one gets its own address under it, like
-            <code>fileshare.{{ domain || 'company.example.com' }}</code>. Leave it as
-            <code>localhost</code> if you're only using this on one computer. To let people
-            connect from outside, point a real domain name at this server first, then set it
-            here.
+            {{ t('settings.domainHint1') }}
+            <code dir="ltr">fileshare.{{ domain || 'company.example.com' }}</code>.
+            <Rich k="settings.domainHint2" />
           </p>
           <p class="hint warning">
-            Changing this only affects services you install <strong>after</strong> saving —
-            anything already installed keeps using the old address until it's reinstalled.
+            <Rich k="settings.domainWarning" />
           </p>
         </section>
 
         <section class="field-group">
-          <label class="field-label" for="brand">Name</label>
+          <label class="field-label" for="brand">{{ t('common.name') }}</label>
           <input id="brand" :disabled="busy" v-model="brand" type="text" maxlength="60" placeholder="IT Platform" />
-          <p class="hint">Your company or product name. It appears in the header, on the sign-in pages and in the browser tab. Leave it empty to use “IT Platform”.</p>
+          <p class="hint">{{ t('settings.brandHint') }}</p>
         </section>
 
         <section class="field-group">
-          <span class="field-label">Theme</span>
-          <p class="hint">Applies to both the admin and employee portals, for everyone.</p>
+          <label class="field-label" for="company-language">{{ t('settings.language') }}</label>
+          <select id="company-language" v-model="lang" :disabled="busy">
+            <option v-for="l in LANGUAGES" :key="l.code" :value="l.code" :lang="l.code">{{ l.name }}</option>
+          </select>
+          <p class="hint">{{ t('settings.languageHint') }}</p>
+        </section>
+
+        <section class="field-group">
+          <span class="field-label">{{ t('settings.theme') }}</span>
+          <p class="hint">{{ t('settings.themeHint') }}</p>
           <div class="theme-picker">
-            <label v-for="t in THEMES" :key="t.id" class="theme-option" :class="{ active: theme === t.id }">
+            <label v-for="th in THEMES" :key="th.id" class="theme-option" :class="{ active: theme === th.id }">
               <span class="theme-option-top">
-                <input v-model="theme" :disabled="busy" type="radio" name="theme" :value="t.id" />
+                <input v-model="theme" :disabled="busy" type="radio" name="theme" :value="th.id" />
                 <span class="swatches">
-                  <span v-for="c in t.swatches" :key="c" class="swatch" :style="{ background: c }"></span>
+                  <span v-for="c in th.swatches" :key="c" class="swatch" :style="{ background: c }"></span>
                 </span>
               </span>
-              <span class="theme-name">{{ t.name }}</span>
-              <span class="theme-blurb">{{ t.blurb }}</span>
+              <span class="theme-name"><bdi>{{ th.name }}</bdi></span>
+              <span class="theme-blurb">{{ t(th.blurb) }}</span>
             </label>
           </div>
         </section>
 
         <div class="actions">
-          <button type="submit" :disabled="busy || !dirty">{{ busy ? 'Saving…' : 'Save' }}</button>
-          <span v-if="saved" role="status" class="saved">Saved.</span>
+          <button type="submit" :disabled="busy || !dirty">{{ busy ? t('common.saving') : t('common.save') }}</button>
+          <span v-if="saved" role="status" class="saved">{{ t('common.saved') }}</span>
           <span v-if="error" role="alert" class="error">{{ error }}</span>
         </div>
       </form>
@@ -257,6 +266,7 @@ async function save() {
 }
 .field-label { font-size: 1rem; }
 .field-group input[type='text'] { width: 100%; margin-block: .35rem; }
+.field-group select { max-width: 22rem; margin-block: .35rem; }
 .theme-picker { margin-top: .55rem; }
 .theme-option { flex: 1 1 12rem; }
 .theme-option.active { background: var(--accent-soft); box-shadow: none; }

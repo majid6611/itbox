@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { defineStore } from 'pinia'
 import { api, errorText } from '../api/client'
 import type { ChatCustomGroup, ChatEvent, ChatMessage, ChatUser } from '../api/types'
@@ -215,7 +216,7 @@ export const useChatStore = defineStore('chat', {
         this.pending[key] = (this.pending[key] ?? []).filter((x) => x.tempId !== tempId)
       } catch (e) {
         p.status = 'failed'
-        p.error = errorText(e, "Couldn't reach the server.")
+        p.error = errorText(e, t('common.unreachable'))
       }
     },
     retryPending(kind: TargetKind, name: string | number, tempId: number) {

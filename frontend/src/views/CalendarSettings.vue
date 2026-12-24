@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useCalendarAdminStore } from '../stores/calendarAdmin'
 import type { CalendarDefaultView } from '../api/types'
@@ -45,48 +46,45 @@ async function setColor(username: string, color: string) {
 
 <template>
   <div>
-    <h1>Calendar Settings</h1>
-    <p class="subtitle">Business hours, time-slot size, default view, and each employee's color on the company calendar.</p>
+    <h1>{{ t('calendarSettings.title') }}</h1>
+    <p class="subtitle">{{ t('calendarSettings.lead') }}</p>
 
-    <div v-if="admin.loading && !admin.settings" class="hint">Loading…</div>
+    <div v-if="admin.loading && !admin.settings" class="hint">{{ t('common.loading') }}</div>
 
     <template v-else-if="admin.settings">
       <div class="card section">
-        <h2>Business hours</h2>
-        <p class="hint">Controls the visible time range and line spacing in the week/day calendar views.</p>
+        <h2>{{ t('calendarSettings.hoursTitle') }}</h2>
+        <p class="hint">{{ t('calendarSettings.hoursHint') }}</p>
         <form class="hours-form" @submit.prevent="saveHours">
           <label>
-            Start
+            {{ t('calendarSettings.start') }}
             <input v-model="hours.start" type="time" required />
           </label>
           <label>
-            End
+            {{ t('calendarSettings.end') }}
             <input v-model="hours.end" type="time" required />
           </label>
           <label>
-            Time slot size
+            {{ t('calendarSettings.slot') }}
             <select v-model.number="hours.slotMinutes">
-              <option :value="15">15 minutes</option>
-              <option :value="30">30 minutes</option>
-              <option :value="45">45 minutes</option>
-              <option :value="60">60 minutes</option>
+              <option v-for="n in [15, 30, 45, 60]" :key="n" :value="n">{{ t('calendarSettings.minutes', { n }) }}</option>
             </select>
           </label>
           <label>
-            Default view
+            {{ t('calendarSettings.defaultView') }}
             <select v-model="hours.defaultView">
-              <option value="month">Month</option>
-              <option value="week">Week</option>
-              <option value="day">Day</option>
+              <option value="month">{{ t('calendarSettings.month') }}</option>
+              <option value="week">{{ t('calendarSettings.week') }}</option>
+              <option value="day">{{ t('calendarSettings.day') }}</option>
             </select>
           </label>
-          <button type="submit" :disabled="savingHours">{{ savingHours ? 'Saving…' : 'Save' }}</button>
+          <button type="submit" :disabled="savingHours">{{ savingHours ? t('common.saving') : t('common.save') }}</button>
         </form>
       </div>
 
       <div class="card section">
-        <h2>Member colors</h2>
-        <p class="hint">Each employee's events on the shared company calendar show in their own color.</p>
+        <h2>{{ t('calendarSettings.colorsTitle') }}</h2>
+        <p class="hint">{{ t('calendarSettings.colorsHint') }}</p>
         <ul class="member-list">
           <li v-for="(color, username) in admin.settings.member_colors" :key="username">
             <span class="username">{{ username }}</span>
@@ -99,7 +97,7 @@ async function setColor(username: string, color: string) {
           </li>
         </ul>
         <p v-if="Object.keys(admin.settings.member_colors).length === 0" class="hint">
-          No employees yet — add some from the Users panel first.
+          {{ t('calendarSettings.noEmployees') }}
         </p>
       </div>
     </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatDate } from '../i18n'
 import { onMounted } from 'vue'
 import { useFilesStore } from '../stores/files'
 
@@ -11,26 +12,26 @@ async function restore(id: string) {
   if (to) emit('restored', to)
 }
 function when(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  return formatDate(iso, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 </script>
 
 <template>
   <div class="trash">
-    <p><button type="button" class="secondary small" @click="emit('back')">← Back to my files</button></p>
-    <h2>Trash</h2>
-    <p class="hint">Deleted files stay here for 30 days, then they are gone for good.</p>
+    <p><button type="button" class="secondary small" @click="emit('back')"><span class="flip">←</span> {{ t('files.back') }}</button></p>
+    <h2>{{ t('files.trash') }}</h2>
+    <p class="hint">{{ t('files.trashHint') }}</p>
     <p v-if="files.error" role="alert" class="error">
-      {{ files.error }} <button type="button" class="secondary small" @click="files.loadTrash()">Try again</button>
+      {{ files.error }} <button type="button" class="secondary small" @click="files.loadTrash()">{{ t('common.tryAgain') }}</button>
     </p>
-    <p v-else-if="files.trash.length === 0" class="empty">Trash is empty.</p>
+    <p v-else-if="files.trash.length === 0" class="empty">{{ t('files.trashEmpty') }}</p>
     <ul v-else class="rows">
-      <li v-for="t in files.trash" :key="t.id">
+      <li v-for="item in files.trash" :key="item.id">
         <div class="name">
-          <strong>{{ t.name }}</strong>
-          <span class="meta">deleted {{ when(t.deleted) }}<template v-if="t.from"> · from {{ t.from }}</template></span>
+          <strong><bdi>{{ item.name }}</bdi></strong>
+          <span class="meta">{{ t('files.deletedOn', { date: when(item.deleted) }) }}<template v-if="item.from"> · {{ t('files.from', { place: item.from }) }}</template></span>
         </div>
-        <button type="button" class="secondary" @click="restore(t.id)">Restore</button>
+        <button type="button" class="secondary" @click="restore(item.id)">{{ t('files.restore') }}</button>
       </li>
     </ul>
   </div>

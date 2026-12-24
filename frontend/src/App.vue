@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from './i18n'
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from './stores/auth'
 import { usePortalStore } from './stores/portal'
@@ -19,7 +20,8 @@ const route = useRoute()
 const router = useRouter()
 
 const menuOpen = ref(false)
-const pageTitle = computed(() => (({ dashboard: 'Overview', modules: 'Module Store', users: 'Users', logs: 'Activity logs', settings: 'Settings', about: 'About', vpn: 'VPN', backup: 'Backup', voip: 'Phone system', 'compute-mesh': 'Compute Mesh', 'wiki-permissions': 'Wiki permissions', 'calendar-settings': 'Calendar', assets: 'Equipment list', devices: 'Network devices', 'file-share': 'File sharing' } as Record<string, string>)[String(route.name)] || 'Workspace'))
+const PAGE_TITLES: Record<string, string> = { dashboard: 'nav.overview', modules: 'nav.moduleStore', users: 'nav.users', logs: 'nav.activityLogs', settings: 'nav.settings', about: 'nav.about', vpn: 'nav.vpn', backup: 'nav.backup', voip: 'nav.phoneSystem', 'compute-mesh': 'nav.computeMesh', 'wiki-permissions': 'nav.wikiPermissions', 'calendar-settings': 'nav.calendar', assets: 'nav.equipment', devices: 'nav.devices', 'file-share': 'nav.fileSharing' }
+const pageTitle = computed(() => t(PAGE_TITLES[String(route.name)] ?? 'nav.workspace'))
 watch(() => route.path, () => { menuOpen.value = false })
 
 const inPortal = computed(() => route.path.startsWith('/portal'))
@@ -81,67 +83,67 @@ async function handleLogout() {
 
 <template>
   <div class="app-shell" :class="{ 'admin-layout': !inPortal && auth.email }">
-    <a class="skip-link" href="#main-content">Skip to content</a>
+    <a class="skip-link" href="#main-content">{{ t('nav.skip') }}</a>
     <header v-if="inPortal && portal.username" class="topbar">
-      <router-link :to="{ name: 'portal-home' }" class="brand brand-link" title="Home">
+      <router-link :to="{ name: 'portal-home' }" class="brand brand-link" :title="t('nav.home')">
         <Icon name="mark" :size="20" />
         <span>{{ themeStore.name }}</span>
       </router-link>
       <nav>
         <router-link v-if="portalModules.modules.wiki" :to="{ name: 'portal-wiki', params: { pathMatch: [] } }">
-          <Icon name="wiki" :size="16" /> Wiki
+          <Icon name="wiki" :size="16" /> {{ t('nav.wiki') }}
         </router-link>
         <router-link v-if="portalModules.modules.chat" :to="{ name: 'portal-chat' }" class="nav-link-with-badge">
-          <Icon name="chat" :size="16" /> Chat
-          <span v-if="chat.hasUnread" class="nav-badge" aria-label="Unread messages"></span>
+          <Icon name="chat" :size="16" /> {{ t('nav.chat') }}
+          <span v-if="chat.hasUnread" class="nav-badge" :aria-label="t('nav.unread')"></span>
         </router-link>
         <router-link v-if="portalModules.calendarAvailable" :to="{ name: 'portal-calendar' }">
-          <Icon name="calendar" :size="16" /> Calendar
+          <Icon name="calendar" :size="16" /> {{ t('nav.calendar') }}
         </router-link>
         <router-link v-if="portalModules.contactsAvailable" :to="{ name: 'portal-contacts' }">
-          <Icon name="contacts" :size="16" /> Contacts
+          <Icon name="contacts" :size="16" /> {{ t('nav.contacts') }}
         </router-link>
         <router-link v-if="portalModules.fileshareHostname" :to="{ name: 'portal-files' }">
-          <Icon name="folder" :size="16" /> Files
+          <Icon name="folder" :size="16" /> {{ t('nav.files') }}
         </router-link>
         <router-link v-if="portalModules.modules.voip" :to="{ name: 'portal-phone' }">
-          <Icon name="phone" :size="16" /> Phone
+          <Icon name="phone" :size="16" /> {{ t('nav.phone') }}
         </router-link>
       </nav>
       <div class="account">
-        <router-link :to="{ name: 'portal-account' }" class="account-link" title="Your account and password">{{ portal.username }}</router-link>
-        <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> Log out</button>
+        <router-link :to="{ name: 'portal-account' }" class="account-link" :title="t('nav.account')">{{ portal.username }}</router-link>
+        <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> {{ t('nav.logOut') }}</button>
       </div>
     </header>
     <header v-else-if="!inPortal && auth.email" class="topbar admin" :class="{ expanded: menuOpen }">
       <div class="brand">
         <Icon name="mark" :size="20" />
-        <span>{{ themeStore.name }}<small>ADMIN WORKSPACE</small></span>
+        <span>{{ themeStore.name }}<small>{{ t('nav.adminWorkspace') }}</small></span>
       </div>
-      <button class="menu-toggle secondary" :aria-expanded="menuOpen" aria-controls="admin-navigation" @click="menuOpen = !menuOpen">{{ menuOpen ? 'Close menu' : 'Menu' }}</button>
-      <nav id="admin-navigation" aria-label="Administration">
-        <span class="nav-label">WORKSPACE</span>
-        <router-link to="/"><Icon name="dashboard" :size="16" /> Dashboard</router-link>
-        <router-link to="/users"><Icon name="people" :size="16" /> Users</router-link>
-        <router-link to="/modules"><Icon name="modules" :size="16" /> Module Store</router-link>
-        <router-link to="/logs"><Icon name="logs" :size="16" /> Logs</router-link>
-        <router-link to="/settings"><Icon name="settings" :size="16" /> Settings</router-link>
-        <router-link to="/about"><Icon name="info" :size="16" /> About</router-link>
+      <button class="menu-toggle secondary" :aria-expanded="menuOpen" aria-controls="admin-navigation" @click="menuOpen = !menuOpen">{{ menuOpen ? t('nav.closeMenu') : t('nav.menu') }}</button>
+      <nav id="admin-navigation" :aria-label="t('nav.administration')">
+        <span class="nav-label">{{ t('nav.workspaceLabel') }}</span>
+        <router-link to="/"><Icon name="dashboard" :size="16" /> {{ t('nav.dashboard') }}</router-link>
+        <router-link to="/users"><Icon name="people" :size="16" /> {{ t('nav.users') }}</router-link>
+        <router-link to="/modules"><Icon name="modules" :size="16" /> {{ t('nav.moduleStore') }}</router-link>
+        <router-link to="/logs"><Icon name="logs" :size="16" /> {{ t('nav.logs') }}</router-link>
+        <router-link to="/settings"><Icon name="settings" :size="16" /> {{ t('nav.settings') }}</router-link>
+        <router-link to="/about"><Icon name="info" :size="16" /> {{ t('nav.about') }}</router-link>
       </nav>
       <div class="account">
         <span>{{ auth.email }}</span>
-        <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> Log out</button>
+        <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> {{ t('nav.logOut') }}</button>
       </div>
     </header>
     <main id="main-content" :class="{ admin: !inPortal && auth.email }">
-      <div v-if="!inPortal && auth.email" class="workspace-bar"><span>Workspace <span class="breadcrumb-divider">/</span> <strong>{{ pageTitle }}</strong></span><span class="workspace-role">Administrator</span></div>
-      <p v-if="logoutFailed" role="alert" class="error">Couldn’t confirm logout. Check your connection and try again.</p>
+      <div v-if="!inPortal && auth.email" class="workspace-bar"><span>{{ t('nav.workspace') }} <span class="breadcrumb-divider">/</span> <strong>{{ pageTitle }}</strong></span><span class="workspace-role">{{ t('nav.administrator') }}</span></div>
+      <p v-if="logoutFailed" role="alert" class="error">{{ t('nav.logoutFailed') }}</p>
       <div v-if="sessionRetry" role="alert">
-        Couldn’t check your session. Check your connection and try again.
-        <button type="button" @click="router.replace(sessionRetry)">Retry</button>
+        {{ t('nav.sessionFailed') }}
+        <button type="button" @click="router.replace(sessionRetry)">{{ t('common.retry') }}</button>
       </div>
-      <p v-else-if="!route.matched.length && !route.name && route.path === '/'" role="status">Checking session…</p>
-      <p v-else-if="!route.matched.length">Page not found. <router-link :to="inPortal ? '/portal' : '/'">Go home</router-link></p>
+      <p v-else-if="!route.matched.length && !route.name && route.path === '/'" role="status">{{ t('nav.checkingSession') }}</p>
+      <p v-else-if="!route.matched.length">{{ t('nav.notFound') }} <router-link :to="inPortal ? '/portal' : '/'">{{ t('nav.goHome') }}</router-link></p>
       <router-view v-else />
     </main>
   </div>
@@ -204,7 +206,7 @@ async function handleLogout() {
 .nav-badge {
   position: absolute;
   top: -3px;
-  right: -8px;
+  inset-inline-end: -8px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -285,7 +287,7 @@ main {
     padding: 0.6rem 0.9rem;
   }
   .topbar .account {
-    margin-left: auto;
+    margin-inline-start: auto;
     gap: 0.5rem;
   }
   .topbar nav {
@@ -301,10 +303,10 @@ main {
 </style>
 
 <style scoped>
-.skip-link { position: fixed; top: -100px; left: 1rem; z-index: 100; padding: .7rem 1rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; }
+.skip-link { position: fixed; top: -100px; inset-inline-start: 1rem; z-index: 100; padding: .7rem 1rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; }
 .skip-link:focus { top: 1rem; }
-.admin-layout { padding-left: 236px; }
-.topbar.admin { position: fixed; inset: 0 auto 0 0; width: 236px; flex-direction: column; align-items: stretch; padding: 2rem 1rem 1rem; gap: 2.5rem; z-index: 30; border-right: 1px solid var(--admin-nav-border); }
+.admin-layout { padding-inline-start: 236px; }
+.topbar.admin { position: fixed; inset-block: 0; inset-inline: 0 auto; width: 236px; flex-direction: column; align-items: stretch; padding: 2rem 1rem 1rem; gap: 2.5rem; z-index: 30; border-inline-end: 1px solid var(--admin-nav-border); }
 .topbar.admin .brand { padding: 0 .75rem; gap: .75rem; }
 .brand small { display: block; margin-top: .3rem; font-size: .58rem; letter-spacing: .14em; color: var(--admin-nav-text-dim); font-weight: 500; }
 .topbar.admin nav { flex-direction: column; align-items: stretch; gap: .4rem; }
@@ -320,12 +322,12 @@ main.admin { max-width: 1440px; padding: 0 2.5rem 3rem; }
 .breadcrumb-divider { margin: 0 .8rem; color: var(--text-faint); }
 .workspace-role { border: 1px solid var(--border); border-radius: 6px; padding: .25rem .6rem; background: var(--surface); font-size: .72rem; }
 .menu-toggle { display: none; }
-@media (max-width: 1000px) { main.admin { padding: 0 1.5rem 2rem; } .admin-layout { padding-left: 208px; } .topbar.admin { width: 208px; } }
+@media (max-width: 1000px) { main.admin { padding: 0 1.5rem 2rem; } .admin-layout { padding-inline-start: 208px; } .topbar.admin { width: 208px; } }
 @media (max-width: 700px) {
- .admin-layout { padding-left: 0; }
+ .admin-layout { padding-inline-start: 0; }
  .topbar.admin { position: sticky; top: 0; width: 100%; flex-direction: row; align-items: center; padding: .9rem; gap: .7rem; }
  .topbar.admin .brand { padding: 0; } .brand small { display: none; }
- .menu-toggle { display: block; margin-left: auto; }
+ .menu-toggle { display: block; margin-inline-start: auto; }
  .topbar.admin nav, .topbar.admin .account { display: none; }
  .topbar.admin.expanded nav { display: flex; flex-basis: 100%; white-space: normal; }
  .topbar.admin.expanded .account { display: flex; flex-basis: 100%; margin: 0; }
@@ -359,7 +361,7 @@ main.admin { max-width: 1440px; padding: 0 2.5rem 3rem; }
 @media (max-width: 900px) {
   .topbar:not(.admin) { flex-wrap: wrap; gap: .65rem 1rem; }
   .topbar:not(.admin) nav { order: 3; flex-basis: 100%; overflow-x: auto; }
-  .topbar:not(.admin) .account { margin-left: auto; }
+  .topbar:not(.admin) .account { margin-inline-start: auto; }
 }
 @media (max-width: 700px) {
   .topbar.admin.expanded { max-height: 100dvh; }

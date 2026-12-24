@@ -1,3 +1,4 @@
+import { t, tn } from '../i18n'
 import { defineStore } from 'pinia'
 import { api } from '../api/client'
 import type { DeviceScanner, NetworkDevice } from '../api/types'
@@ -40,19 +41,19 @@ export function matchesDevice(d: NetworkDevice, query: string): boolean {
 
 // "just now", "5 minutes ago", "3 hours ago", "2 days ago".
 export function ago(iso: string, now = Date.now()): string {
-  const t = Date.parse(iso)
-  if (Number.isNaN(t)) return '—'
-  const mins = Math.max(0, Math.floor((now - t) / 60000))
-  if (mins < 2) return 'just now'
-  if (mins < 60) return `${mins} minutes ago`
+  const at = Date.parse(iso)
+  if (Number.isNaN(at)) return '—'
+  const mins = Math.max(0, Math.floor((now - at) / 60000))
+  if (mins < 2) return t('time.justNow')
+  if (mins < 60) return tn('time.minutes', mins)
   const hours = Math.floor(mins / 60)
-  if (hours < 48) return `${hours} hour${hours === 1 ? '' : 's'} ago`
-  return `${Math.floor(hours / 24)} days ago`
+  if (hours < 48) return tn('time.hours', hours)
+  return tn('time.days', Math.floor(hours / 24))
 }
 
 // What to show where there is no name: the maker if known, otherwise a hint.
 export function deviceTitle(d: NetworkDevice): string {
   if (d.name) return d.name
   if (d.vendor) return d.vendor
-  return d.private_mac ? 'Phone or tablet (private address)' : 'Unknown device'
+  return d.private_mac ? t('devices.privatePhone') : t('devices.unknown')
 }
