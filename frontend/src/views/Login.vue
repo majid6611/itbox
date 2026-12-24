@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -34,19 +35,19 @@ async function handleSubmit() {
   <div class="login">
     <form class="card" @submit.prevent="handleSubmit">
       <div class="login-brand"><div class="mark"><Icon name="mark" :size="22" /></div><strong>{{ theme.name }}</strong></div>
-      <h1>Welcome back</h1>
-      <p class="subtitle">Sign in to manage your IT workspace.</p>
+      <h1>{{ t('login.welcome') }}</h1>
+      <p class="subtitle">{{ t('login.adminSubtitle') }}</p>
       <label>
-        Email
+        {{ t('common.email') }}
         <input v-model="email" type="email" required autocomplete="username" />
       </label>
       <label>
-        Password
+        {{ t('common.password') }}
         <input v-model="password" type="password" required autocomplete="current-password" />
       </label>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button type="submit" :disabled="loading">{{ loading ? 'Logging in…' : 'Log in' }}</button>
-      <p class="other-login">Not an administrator? <router-link to="/portal/login">Employee sign-in</router-link></p>
+      <button type="submit" :disabled="loading">{{ loading ? t('login.loggingIn') : t('login.logIn') }}</button>
+      <p class="other-login">{{ t('login.notAdmin') }} <router-link to="/portal/login">{{ t('login.employeeSignIn') }}</router-link></p>
     </form>
   </div>
 </template>

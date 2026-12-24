@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { t, tn, formatDateTime } from '../i18n'
 import { onMounted, reactive, ref } from 'vue'
 import { api } from '../api/client'
 import { useModulesStore } from '../stores/modules'
+import { moduleName } from '../i18n/modules'
 
 interface AuditEntry {
   id: number
@@ -56,7 +58,7 @@ async function load() {
     entries.value = res.entries ?? []
     total.value = res.total
   } catch {
-    error.value = "Couldn't load the activity log."
+    error.value = t('logs.activityFailed')
   } finally {
     loading.value = false
   }
@@ -77,7 +79,7 @@ async function verify() {
   try {
     verifyResult.value = await api.get('/audit/verify')
   } catch {
-    error.value = "Couldn't check the log."
+    error.value = t('logs.checkFailed')
   } finally {
     verifying.value = false
   }
@@ -89,7 +91,7 @@ function download() {
 }
 
 function when(iso: string) {
-  return new Date(iso).toLocaleString()
+  return formatDateTime(iso)
 }
 
 function ok(status: number) {
@@ -114,7 +116,7 @@ async function loadSystem() {
     sysTotal.value = res.total
     sysSources.value = res.sources ?? []
   } catch {
-    sysError.value = "Couldn't load the system log."
+    sysError.value = t('logs.systemFailed')
   } finally {
     sysLoading.value = false
   }
@@ -160,7 +162,7 @@ async function loadOutput() {
     outputText.value = await res.text()
   } catch {
     outputText.value = ''
-    outputError.value = "Couldn't read the output."
+    outputError.value = t('logs.outputFailed')
   } finally {
     outputLoading.value = false
   }
@@ -186,50 +188,50 @@ onMounted(load)
 
 <template>
   <div>
-    <h1>Logs</h1>
+    <h1>{{ t('nav.logs') }}</h1>
     <div class="tabs">
-      <button :class="tab === 'activity' ? 'tab on' : 'tab'" @click="tab = 'activity'">Activity</button>
-      <button :class="tab === 'system' ? 'tab on' : 'tab'" @click="showSystem">System</button>
-      <button :class="tab === 'output' ? 'tab on' : 'tab'" @click="showOutput">Module output</button>
+      <button :class="tab === 'activity' ? 'tab on' : 'tab'" @click="tab = 'activity'">{{ t('logs.activity') }}</button>
+      <button :class="tab === 'system' ? 'tab on' : 'tab'" @click="showSystem">{{ t('logs.system') }}</button>
+      <button :class="tab === 'output' ? 'tab on' : 'tab'" @click="showOutput">{{ t('logs.output') }}</button>
     </div>
 
     <template v-if="tab === 'activity'">
     <p class="subtitle">
-      Who did what. Entries can't be edited or deleted, and are kept for one year.
+      {{ t('logs.activityHint') }}
     </p>
 
     <form class="filters" @submit.prevent="search">
-      <label>Who <input v-model="filter.actor" type="text" placeholder="name or email" /></label>
-      <label>Action <input v-model="filter.action" type="text" placeholder="e.g. login, install" /></label>
-      <label>From <input v-model="filter.from" type="date" /></label>
-      <label>To <input v-model="filter.to" type="date" /></label>
-      <button type="submit">Search</button>
-      <button type="button" class="secondary" @click="download">Download CSV</button>
+      <label>{{ t('logs.who') }} <input v-model="filter.actor" type="text" :placeholder="t('logs.nameOrEmail')" /></label>
+      <label>{{ t('logs.action') }} <input v-model="filter.action" type="text" :placeholder="t('logs.actionExample')" /></label>
+      <label>{{ t('logs.fromDate') }} <input v-model="filter.from" type="date" /></label>
+      <label>{{ t('logs.toDate') }} <input v-model="filter.to" type="date" /></label>
+      <button type="submit">{{ t('common.search') }}</button>
+      <button type="button" class="secondary" @click="download">{{ t('logs.csv') }}</button>
       <button type="button" class="secondary" :disabled="verifying" @click="verify">
-        {{ verifying ? 'Checking…' : 'Check the log is intact' }}
+        {{ verifying ? t('store.checking') : t('logs.verify') }}
       </button>
     </form>
 
     <p v-if="verifyResult && verifyResult.ok" class="result good">
-      All {{ verifyResult.checked }} entries are intact — none were changed or removed.
+      {{ tn('logs.intact', verifyResult.checked) }}
     </p>
     <p v-else-if="verifyResult" class="result bad">
-      <template v-if="verifyResult.missing">An entry before #{{ verifyResult.broke_at }} was removed.</template>
-      <template v-else>Entry #{{ verifyResult.broke_at }} was changed after it was written.</template>
-      The log has been tampered with.
+      <template v-if="verifyResult.missing">{{ t('logs.removed', { id: String(verifyResult.broke_at) }) }}</template>
+      <template v-else>{{ t('logs.changed', { id: String(verifyResult.broke_at) }) }}</template>
+      {{ t('logs.tampered') }}
     </p>
     <p v-if="error" class="result bad">{{ error }}</p>
 
-    <p v-if="!loading && entries.length === 0 && !error" class="hint">Nothing matches.</p>
+    <p v-if="!loading && entries.length === 0 && !error" class="hint">{{ t('logs.nothing') }}</p>
     <table v-else class="logs-table">
       <thead>
         <tr>
-          <th>When</th>
-          <th>Who</th>
-          <th>Action</th>
-          <th>Target</th>
-          <th>From</th>
-          <th>Result</th>
+          <th>{{ t('logs.when') }}</th>
+          <th>{{ t('logs.who') }}</th>
+          <th>{{ t('logs.action') }}</th>
+          <th>{{ t('logs.target') }}</th>
+          <th>{{ t('logs.from') }}</th>
+          <th>{{ t('logs.result') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -248,75 +250,74 @@ onMounted(load)
     </table>
 
     <div v-if="total > PAGE" class="pager">
-      <button class="secondary" :disabled="offset === 0" @click="page(-1)">Newer</button>
-      <span class="hint">{{ offset + 1 }}–{{ Math.min(offset + PAGE, total) }} of {{ total }}</span>
-      <button class="secondary" :disabled="offset + PAGE >= total" @click="page(1)">Older</button>
+      <button class="secondary" :disabled="offset === 0" @click="page(-1)">{{ t('logs.newer') }}</button>
+      <span class="hint">{{ t('logs.range', { from: offset + 1, to: Math.min(offset + PAGE, total), total }) }}</span>
+      <button class="secondary" :disabled="offset + PAGE >= total" @click="page(1)">{{ t('logs.older') }}</button>
     </div>
     </template>
 
     <template v-else-if="tab === 'output'">
       <p class="subtitle">
-        The last lines each module wrote, for tracking down a problem. Passwords and keys are hidden — still,
-        look before you send it to anyone.
+        {{ t('logs.outputHint') }}
       </p>
       <form class="filters" @submit.prevent="loadOutput">
         <label>
-          Module
+          {{ t('logs.module') }}
           <select v-model="outputFor" @change="loadOutput">
-            <option value="platform">The platform itself</option>
-            <option v-for="m in installedModules()" :key="m.id" :value="m.id">{{ m.name }}</option>
+            <option value="platform">{{ t('logs.platform') }}</option>
+            <option v-for="m in installedModules()" :key="m.id" :value="m.id">{{ moduleName(m) }}</option>
           </select>
         </label>
         <label>
-          Lines
+          {{ t('logs.lines') }}
           <select v-model.number="outputLines" @change="loadOutput">
             <option :value="100">100</option>
             <option :value="300">300</option>
             <option :value="1000">1000</option>
           </select>
         </label>
-        <button type="submit" :disabled="outputLoading">{{ outputLoading ? 'Loading…' : 'Refresh' }}</button>
-        <button type="button" class="secondary" @click="downloadOutput">Download</button>
+        <button type="submit" :disabled="outputLoading">{{ outputLoading ? t('common.loading') : t('logs.refresh') }}</button>
+        <button type="button" class="secondary" @click="downloadOutput">{{ t('common.download') }}</button>
       </form>
       <p v-if="outputError" class="result bad">{{ outputError }}</p>
-      <pre class="output">{{ outputText }}</pre>
+      <pre class="output" dir="ltr">{{ outputText }}</pre>
     </template>
 
     <template v-else>
       <p class="subtitle">
-        What the platform and its modules did — crashes, recoveries, updates, backups. Kept for 90 days.
+        {{ t('logs.systemHint') }}
       </p>
       <form class="filters" @submit.prevent="searchSystem">
         <label>
-          Show
+          {{ t('contacts.show') }}
           <select v-model="sysFilter.level">
-            <option value="">Everything</option>
-            <option value="warn">Warnings and errors</option>
-            <option value="error">Errors only</option>
+            <option value="">{{ t('logs.everything') }}</option>
+            <option value="warn">{{ t('logs.warnings') }}</option>
+            <option value="error">{{ t('logs.errors') }}</option>
           </select>
         </label>
         <label>
-          Source
+          {{ t('logs.source') }}
           <select v-model="sysFilter.source">
-            <option value="">Everywhere</option>
+            <option value="">{{ t('logs.everywhere') }}</option>
             <option v-for="src in sysSources" :key="src" :value="src">{{ src }}</option>
           </select>
         </label>
-        <label>Contains <input v-model="sysFilter.search" type="text" /></label>
-        <label>From date <input v-model="sysFilter.from" type="date" /></label>
-        <label>To date <input v-model="sysFilter.to" type="date" /></label>
-        <button type="submit">Search</button>
-        <button type="button" class="secondary" @click="downloadSystem">Download CSV</button>
+        <label>{{ t('logs.contains') }} <input v-model="sysFilter.search" type="text" /></label>
+        <label>{{ t('logs.fromDate') }} <input v-model="sysFilter.from" type="date" /></label>
+        <label>{{ t('logs.toDate') }} <input v-model="sysFilter.to" type="date" /></label>
+        <button type="submit">{{ t('common.search') }}</button>
+        <button type="button" class="secondary" @click="downloadSystem">{{ t('logs.csv') }}</button>
       </form>
       <p v-if="sysError" class="result bad">{{ sysError }}</p>
-      <p v-if="!sysLoading && events.length === 0 && !sysError" class="hint">Nothing matches.</p>
+      <p v-if="!sysLoading && events.length === 0 && !sysError" class="hint">{{ t('logs.nothing') }}</p>
       <table v-else class="logs-table">
         <thead>
           <tr>
-            <th>When</th>
-            <th>Level</th>
-            <th>From</th>
-            <th>What happened</th>
+            <th>{{ t('logs.when') }}</th>
+            <th>{{ t('logs.level') }}</th>
+            <th>{{ t('logs.source') }}</th>
+            <th>{{ t('logs.happened') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -326,14 +327,14 @@ onMounted(load)
               <span class="pill" :class="e.level === 'error' ? 'pill-bad' : e.level === 'warn' ? 'pill-warn' : 'pill-neutral'">{{ e.level }}</span>
             </td>
             <td>{{ e.source }}</td>
-            <td class="message">{{ e.message }}</td>
+            <td class="message" dir="auto">{{ e.message }}</td>
           </tr>
         </tbody>
       </table>
       <div v-if="sysTotal > PAGE" class="pager">
-        <button class="secondary" :disabled="sysOffset === 0" @click="pageSystem(-1)">Newer</button>
-        <span class="hint">{{ sysOffset + 1 }}–{{ Math.min(sysOffset + PAGE, sysTotal) }} of {{ sysTotal }}</span>
-        <button class="secondary" :disabled="sysOffset + PAGE >= sysTotal" @click="pageSystem(1)">Older</button>
+        <button class="secondary" :disabled="sysOffset === 0" @click="pageSystem(-1)">{{ t('logs.newer') }}</button>
+        <span class="hint">{{ t('logs.range', { from: sysOffset + 1, to: Math.min(sysOffset + PAGE, sysTotal), total: sysTotal }) }}</span>
+        <button class="secondary" :disabled="sysOffset + PAGE >= sysTotal" @click="pageSystem(1)">{{ t('logs.older') }}</button>
       </div>
     </template>
   </div>
@@ -382,7 +383,7 @@ h1 {
   margin-bottom: 1rem;
 }
 .logs-table th {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.7rem;
   font-family: var(--font-ui);
   font-size: 0.72rem;

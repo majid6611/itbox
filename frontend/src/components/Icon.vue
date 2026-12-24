@@ -16,7 +16,7 @@ withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
     stroke-width="2"
     stroke-linecap="round"
     stroke-linejoin="round"
-    class="icon"
+    :class="['icon', { flip: name === 'arrow' }]"
     aria-hidden="true"
   >
     <template v-if="name === 'people'">

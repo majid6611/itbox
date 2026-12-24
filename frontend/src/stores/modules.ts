@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { defineStore } from 'pinia'
 import { api } from '../api/client'
 import type {
@@ -90,7 +91,7 @@ export const useModulesStore = defineStore('modules', {
           await this.refreshStatus()
         }
       } catch {
-        this.updateCheckError = "Couldn't reach GitHub to look for updates. Check this server's internet connection."
+        this.updateCheckError = t('common.updateCheck')
       } finally {
         this.checkingUpdates = false
       }

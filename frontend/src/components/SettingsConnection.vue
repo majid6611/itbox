@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { computed, ref, watch } from 'vue'
+import Rich from './Rich.vue'
 import { useSettingsStore } from '../stores/settings'
 import { errorText } from '../api/client'
 import type { CertMode } from '../api/types'
@@ -38,7 +40,7 @@ const fields = computed(() => settings.dnsProviders.find((p) => p.id === provide
 const expires = computed(() => {
   if (!settings.cert) return ''
   const days = Math.floor((new Date(settings.cert.not_after).getTime() - Date.now()) / 86400000)
-  return `expires in ${days} days`
+  return t('connection.expiresIn', { n: days })
 })
 
 async function readFile(e: Event, which: 'cert' | 'key') {
@@ -63,7 +65,7 @@ async function applyCert() {
     keyPem.value = ''
     certSaved.value = true
   } catch (e) {
-    certError.value = errorText(e, 'Could not change the certificate.')
+    certError.value = errorText(e, t('connection.certFailed'))
   } finally {
     certBusy.value = false
   }
@@ -75,8 +77,8 @@ async function apply() {
   if (
     !window.confirm(
       choice.value === 'https'
-        ? 'Switch to HTTPS? Every address changes from http:// to https:// — bookmarks and links people saved stop working, and devices show a warning until the company certificate is installed.'
-        : 'Switch back to plain HTTP? Every address changes from https:// to http:// — saved bookmarks and links stop working.',
+        ? t('connection.toHttps')
+        : t('connection.toHttp'),
     )
   ) {
     choice.value = settings.https ? 'https' : 'http'
@@ -89,7 +91,7 @@ async function apply() {
     await settings.saveHttps(choice.value === 'https')
     saved.value = true
   } catch (e) {
-    error.value = errorText(e, 'Could not switch.')
+    error.value = errorText(e, t('connection.switchFailed'))
   } finally {
     busy.value = false
   }
@@ -98,86 +100,83 @@ async function apply() {
 
 <template>
   <section class="card">
-    <h2>Connection</h2>
-    <p class="hint">
-      Plain HTTP is fine on a network you trust. HTTPS encrypts everything between people's devices and this server
-      (logins included) and is needed for camera and microphone in video calls from other computers.
-    </p>
+    <h2>{{ t('connection.title') }}</h2>
+    <p class="hint">{{ t('connection.hint') }}</p>
     <div class="choices">
       <label :class="{ active: choice === 'http' }">
         <input v-model="choice" type="radio" value="http" />
-        <span><strong>HTTP</strong><small>No setup. Passwords cross the network unencrypted.</small></span>
+        <span><strong>HTTP</strong><small>{{ t('connection.httpNote') }}</small></span>
       </label>
       <label :class="{ active: choice === 'https' }">
         <input v-model="choice" type="radio" value="https" />
-        <span><strong>HTTPS</strong><small>Encrypted. Each device installs the company certificate once.</small></span>
+        <span><strong>HTTPS</strong><small>{{ t('connection.httpsNote') }}</small></span>
       </label>
     </div>
     <div class="actions">
-      <button :disabled="busy || !changed" @click="apply">{{ busy ? 'Applying…' : 'Apply' }}</button>
-      <span v-if="saved" class="ok">Done — reload this page from the new address if it doesn't open.</span>
+      <button :disabled="busy || !changed" @click="apply">{{ busy ? t('connection.applying') : t('connection.apply') }}</button>
+      <span v-if="saved" class="ok">{{ t('connection.done') }}</span>
       <span v-if="error" class="bad">{{ error }}</span>
     </div>
 
     <div v-if="settings.https" class="cert">
-      <h3>Where the certificate comes from</h3>
+      <h3>{{ t('connection.source') }}</h3>
       <div class="sources">
-        <label><input v-model="source" type="radio" value="local" /> <span><strong>Company authority</strong><small>Built in. Each device installs one certificate, once.</small></span></label>
-        <label><input v-model="source" type="radio" value="acme-dns" /> <span><strong>Let's Encrypt — through DNS</strong><small>No open ports. Needs a real domain and an API key from its DNS provider. Covers every module.</small></span></label>
-        <label><input v-model="source" type="radio" value="acme-http" /> <span><strong>Let's Encrypt — through an open port</strong><small>Needs a real domain pointing here and port 80 reachable from the internet.</small></span></label>
-        <label><input v-model="source" type="radio" value="upload" /> <span><strong>My own certificate</strong><small>Paste one you bought or got from your IT team.</small></span></label>
+        <label><input v-model="source" type="radio" value="local" /> <span><strong>{{ t('connection.local') }}</strong><small>{{ t('connection.localNote') }}</small></span></label>
+        <label><input v-model="source" type="radio" value="acme-dns" /> <span><strong>{{ t('connection.acmeDns') }}</strong><small>{{ t('connection.acmeDnsNote') }}</small></span></label>
+        <label><input v-model="source" type="radio" value="acme-http" /> <span><strong>{{ t('connection.acmeHttp') }}</strong><small>{{ t('connection.acmeHttpNote') }}</small></span></label>
+        <label><input v-model="source" type="radio" value="upload" /> <span><strong>{{ t('connection.upload') }}</strong><small>{{ t('connection.uploadNote') }}</small></span></label>
       </div>
       <template v-if="source === 'acme-dns' || source === 'acme-http'">
-        <label class="field">Email for Let's Encrypt's warnings<input v-model="email" type="email" placeholder="you@company.com" /></label>
+        <label class="field">{{ t('connection.email') }}<input v-model="email" dir="ltr" type="email" placeholder="you@company.com" /></label>
         <template v-if="source === 'acme-dns'">
-          <label class="field">DNS provider
+          <label class="field">{{ t('connection.dns') }}
             <select v-model="provider">
-              <option value="" disabled>Choose…</option>
+              <option value="" disabled>{{ t('connection.choose') }}</option>
               <option v-for="p in settings.dnsProviders" :key="p.id" :value="p.id">{{ p.label }}</option>
             </select>
           </label>
-          <label v-for="f in fields" :key="f.key" class="field">{{ f.label }}<span v-if="f.optional"> (optional)</span>
+          <label v-for="f in fields" :key="f.key" class="field">{{ f.label }}<span v-if="f.optional"> {{ t('connection.optional') }}</span>
             <input v-model="creds[f.key]" type="password" autocomplete="off"
-              :placeholder="settings.letsEncrypt?.saved_fields.includes(f.key) && settings.letsEncrypt?.dns_provider === provider ? 'Saved — leave blank to keep' : ''" />
+              :placeholder="settings.letsEncrypt?.saved_fields.includes(f.key) && settings.letsEncrypt?.dns_provider === provider ? t('connection.savedSecret') : ''" />
           </label>
         </template>
-        <p class="hint">Getting the certificate can take a minute or two. Renewal after that is automatic.</p>
+        <p class="hint">{{ t('connection.wait') }}</p>
       </template>
       <template v-if="source === 'upload'">
-        <label class="field">Certificate (PEM, with its chain)<textarea v-model="certPem" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+        <label class="field">{{ t('connection.certPem') }}<textarea v-model="certPem" dir="ltr" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
           <input type="file" @change="readFile($event, 'cert')" /></label>
-        <label class="field">Private key (PEM)<textarea v-model="keyPem" rows="4" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+        <label class="field">{{ t('connection.keyPem') }}<textarea v-model="keyPem" dir="ltr" rows="4" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
           <input type="file" @change="readFile($event, 'key')" /></label>
       </template>
       <div class="actions">
         <button :disabled="certBusy || (source === 'local' && settings.certMode === 'local')" @click="applyCert">
-          {{ certBusy ? 'Working…' : source === settings.certMode && source !== 'local' ? 'Save and renew now' : 'Use this' }}
+          {{ certBusy ? t('connection.working') : source === settings.certMode && source !== 'local' ? t('connection.renew') : t('connection.use') }}
         </button>
-        <span v-if="certSaved" class="ok">Done.</span>
+        <span v-if="certSaved" class="ok">{{ t('connection.certDone') }}</span>
         <span v-if="certError" class="bad">{{ certError }}</span>
       </div>
       <p v-if="settings.cert" class="hint">
-        Current: {{ settings.cert.names.join(', ') }} — issued by {{ settings.cert.issuer }}, {{ expires }}.
+        {{ t('connection.current', { names: settings.cert.names.join(', '), issuer: settings.cert.issuer, expires }) }}
       </p>
       <p v-if="settings.letsEncrypt?.last_error && settings.certMode.startsWith('acme')" class="bad">
-        Last Let's Encrypt attempt failed: {{ settings.letsEncrypt.last_error }}
+        {{ t('connection.lastFailed', { error: settings.letsEncrypt.last_error }) }}
       </p>
     </div>
 
     <div v-if="settings.https && settings.certMode === 'local'" class="cert">
-      <h3>Install the company certificate on each device</h3>
+      <h3>{{ t('connection.installTitle') }}</h3>
       <p class="hint">
-        Until a device trusts it, browsers show a warning. The certificate is public — download it from
-        <a :href="certAddress">{{ certAddress }}</a> on the device itself (it works over plain HTTP too), then:
+        {{ t('connection.installHint') }}
+        <a :href="certAddress" dir="ltr">{{ certAddress }}</a> {{ t('connection.installThen') }}
       </p>
       <ul>
-        <li><strong>Windows:</strong> open the file → Install Certificate → Local Machine → put it in “Trusted Root Certification Authorities”.</li>
-        <li><strong>Mac:</strong> open the file (Keychain Access) → double-click “IT Platform local CA” → Trust → “Always Trust”.</li>
-        <li><strong>iPhone / iPad:</strong> open the link in Safari → Allow → Settings → Profile Downloaded → Install; then Settings → General → About → Certificate Trust Settings → switch it on.</li>
-        <li><strong>Android:</strong> Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.</li>
-        <li><strong>Firefox</strong> keeps its own list: Settings → Privacy &amp; Security → View Certificates → Authorities → Import.</li>
+        <li><Rich k="connection.windows" /></li>
+        <li><Rich k="connection.mac" /></li>
+        <li><Rich k="connection.iphone" /></li>
+        <li><Rich k="connection.android" /></li>
+        <li><Rich k="connection.firefox" /></li>
       </ul>
-      <a class="download" :href="'/api/ca.crt'" download>Download certificate</a>
+      <a class="download" :href="'/api/ca.crt'" download>{{ t('connection.download') }}</a>
     </div>
   </section>
 </template>
@@ -262,7 +261,7 @@ h3 {
 }
 .cert ul {
   margin: 0;
-  padding-left: 1.1rem;
+  padding-inline-start: 1.1rem;
   font-size: 0.85rem;
   line-height: 1.6;
 }

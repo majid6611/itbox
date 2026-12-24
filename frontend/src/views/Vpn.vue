@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, tn, formatDateTime } from '../i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useVpnStore } from '../stores/vpn'
 import { ApiError } from '../api/client'
@@ -16,13 +17,13 @@ const officeNetwork = ref('')
 // typed under "Other" are sent to the server as one list like
 // "tcp/445,tcp/3389,icmp".
 const officePresets = [
-  { key: 'files', label: 'File sharing (Windows, Mac, NAS)', items: ['tcp/445'] },
-  { key: 'rdp', label: 'Remote Desktop', items: ['tcp/3389'] },
-  { key: 'ssh', label: 'SSH', items: ['tcp/22'] },
-  { key: 'web', label: 'Websites and web apps', items: ['tcp/80', 'tcp/443'] },
-  { key: 'print', label: 'Printers', items: ['tcp/9100', 'tcp/631', 'tcp/515'] },
-  { key: 'phones', label: 'Office phones (calls and audio)', items: ['udp/5060', 'udp/20000-20999'] },
-  { key: 'ping', label: 'Ping', items: ['icmp'] },
+  { key: 'files', items: ['tcp/445'] },
+  { key: 'rdp', items: ['tcp/3389'] },
+  { key: 'ssh', items: ['tcp/22'] },
+  { key: 'web', items: ['tcp/80', 'tcp/443'] },
+  { key: 'print', items: ['tcp/9100', 'tcp/631', 'tcp/515'] },
+  { key: 'phones', items: ['udp/5060', 'udp/20000-20999'] },
+  { key: 'ping', items: ['icmp'] },
 ]
 const officeEverything = ref(true)
 const officeChecked = ref<string[]>([])
@@ -66,7 +67,7 @@ async function toggleInternet(e: Event) {
     await vpn.saveInternet(box.checked)
   } catch (err) {
     box.checked = vpn.internet.enabled
-    internetError.value = err instanceof Error ? err.message : 'Could not save'
+    internetError.value = err instanceof Error ? err.message : t('phone.saveFailed')
   } finally {
     internetBusy.value = false
   }
@@ -78,14 +79,14 @@ async function saveOffice() {
   officeError.value = ''
   try {
     if (officeEnabled.value && !officeEverything.value && !officePortList()) {
-      officeError.value = 'Pick at least one thing people may use, or choose "everything"'
+      officeError.value = t('vpn.pickOne')
       officeSaving.value = false
       return
     }
     await vpn.saveOfficeNetwork(officeEnabled.value, officeNetwork.value, officePortList())
     officeSaved.value = true
   } catch (e) {
-    let msg = 'Could not save'
+    let msg = t('phone.saveFailed')
     if (e instanceof ApiError) {
       try {
         msg = JSON.parse(e.message).detail ?? msg
@@ -129,8 +130,8 @@ function isStale(d: VpnDevice) {
 function keyStatus(u: VpnUser) {
   if (!u.key_expires_at) return ''
   return new Date(u.key_expires_at).getTime() > Date.now()
-    ? `key valid until ${new Date(u.key_expires_at).toLocaleString()}`
-    : 'key expired or used'
+    ? t('vpn.keyUntil', { date: formatDateTime(u.key_expires_at) })
+    : t('vpn.keyExpired')
 }
 
 async function approveDevice(d: VpnDevice) {
@@ -138,7 +139,7 @@ async function approveDevice(d: VpnDevice) {
 }
 
 async function removeDevice(d: VpnDevice) {
-  if (!confirm(`Remove ${d.name} from the VPN? It is cut off right away.`)) return
+  if (!confirm(t('vpn.confirmRemoveDevice', { name: d.name }))) return
   await vpn.removeDevice(d.id)
 }
 
@@ -148,13 +149,13 @@ async function toggleTwoFactor(e: Event) {
   try {
     await vpn.saveTwoFactor(on)
   } catch {
-    twoFactorError.value = 'Could not change this setting'
+    twoFactorError.value = t('vpn.settingFailed')
     ;(e.target as HTMLInputElement).checked = !on
   }
 }
 
 async function disable(username: string) {
-  if (!confirm(`Remove VPN access for ${username}? Their setup key will stop working.`)) return
+  if (!confirm(t('vpn.confirmRemoveAccess', { name: username }))) return
   busy[username] = true
   try {
     await vpn.disable(username)
@@ -167,51 +168,45 @@ async function disable(username: string) {
 
 <template>
   <div>
-    <h1>VPN</h1>
+    <h1>{{ t('nav.vpn') }}</h1>
 
     <div v-if="revealed" class="revealed">
       <template v-if="revealed.email">
-        VPN login for <strong>{{ revealed.username }}</strong>: <code>{{ revealed.email }}</code> /
-        <code>{{ revealed.password }}</code> (shown once — it is also in the setup file)
+        {{ t('vpn.loginFor') }} <strong dir="ltr">{{ revealed.username }}</strong>: <code dir="ltr">{{ revealed.email }}</code> /
+        <code dir="ltr">{{ revealed.password }}</code> ({{ t('vpn.shownOnce') }})
       </template>
       <template v-else>
-        VPN setup key for <strong>{{ revealed.username }}</strong>: <code>{{ revealed.setupKey }}</code>
+        {{ t('vpn.setupKeyFor') }} <strong dir="ltr">{{ revealed.username }}</strong>: <code dir="ltr">{{ revealed.setupKey }}</code>
       </template>
-      <a class="button" :href="`/api/vpn/users/${revealed.username}/download`">Download setup file</a>
-      <button type="button" @click="revealed = null">Dismiss</button>
+      <a class="button" :href="`/api/vpn/users/${revealed.username}/download`">{{ t('home.vpnDownload') }}</a>
+      <button type="button" @click="revealed = null">{{ t('users.dismiss') }}</button>
     </div>
 
     <div v-if="pendingDevices.length" class="notice warning" role="status">
-      <strong>{{ pendingDevices.length }} {{ pendingDevices.length === 1 ? 'device is' : 'devices are' }} waiting for your approval.</strong>
-      They are connected but can't reach anything until you approve them — see "Connected devices" below.
+      <strong>{{ tn('vpn.waiting', pendingDevices.length) }}</strong>
+      {{ t('vpn.waitingHint') }}
     </div>
     <div v-if="!vpn.loading && !vpn.available" class="notice">
-      The VPN module and Identity module both need to be installed and
-      running before you can give people VPN access. Install them from the
-      <router-link to="/modules">Module Store</router-link>.
+      {{ t('vpn.needModules') }}
+      <router-link to="/modules">{{ t('nav.moduleStore') }}</router-link>
     </div>
 
     <template v-else>
       <div v-if="!vpn.loading && !vpn.domainConfigured" class="notice warning">
-        Set a real domain name in <router-link to="/settings">Settings</router-link>
-        before giving anyone VPN access. Right now it's still "localhost," and a
-        setup file built with that would only ever work on this computer — not for
-        the person you send it to.
+        {{ t('vpn.needDomain') }}
+        <router-link to="/settings">{{ t('nav.settings') }}</router-link>
       </div>
 
       <p class="hint">
-        Turn VPN access on for a user, then download their setup file — it has a
-        one-time code they paste into the VPN app. No username or password needed.
-        The code works for one device and expires after 24 hours; use "New key" to
-        issue another (for a second device, or if it ran out).
+        {{ t('vpn.intro') }}
       </p>
 
       <table class="users-table">
         <thead>
           <tr>
-            <th>Username</th>
-            <th>Name</th>
-            <th>VPN access</th>
+            <th>{{ t('common.username') }}</th>
+            <th>{{ t('common.name') }}</th>
+            <th>{{ t('vpn.access') }}</th>
             <th></th>
           </tr>
         </thead>
@@ -220,8 +215,8 @@ async function disable(username: string) {
             <td>{{ u.username }}</td>
             <td>{{ u.name }}</td>
             <td>
-              <span class="pill" :class="u.has_access ? 'pill-good' : 'pill-neutral'">{{ u.has_access ? 'enabled' : 'off' }}</span>
-              <span v-if="u.has_access && u.login" class="hint-inline"> signs in with 2FA</span>
+              <span class="pill" :class="u.has_access ? 'pill-good' : 'pill-neutral'">{{ u.has_access ? t('vpn.on') : t('vpn.off') }}</span>
+              <span v-if="u.has_access && u.login" class="hint-inline"> {{ t('vpn.with2fa') }}</span>
               <span v-else-if="u.has_access" class="hint-inline"> {{ keyStatus(u) }}</span>
             </td>
             <td class="row-actions">
@@ -229,103 +224,90 @@ async function disable(username: string) {
                 v-if="u.has_access && vpn.domainConfigured"
                 class="button"
                 :href="`/api/vpn/users/${u.username}/download`"
-              >Download setup file</a>
-              <span v-else-if="u.has_access" class="button disabled" title="Set a domain in Settings first">Download setup file</span>
-              <button v-if="u.has_access" class="secondary" :disabled="busy[u.username] || !vpn.domainConfigured" @click="enable(u.username)">{{ vpn.twoFactor ? 'Reset login' : 'New key' }}</button>
-              <button v-if="u.has_access" class="secondary" :disabled="busy[u.username]" @click="disable(u.username)">Remove access</button>
-              <button v-else :disabled="busy[u.username] || !vpn.domainConfigured" @click="enable(u.username)">Give VPN access</button>
+              >{{ t('home.vpnDownload') }}</a>
+              <span v-else-if="u.has_access" class="button disabled" :title="t('vpn.domainFirst')">{{ t('home.vpnDownload') }}</span>
+              <button v-if="u.has_access" class="secondary" :disabled="busy[u.username] || !vpn.domainConfigured" @click="enable(u.username)">{{ vpn.twoFactor ? t('vpn.resetLogin') : t('vpn.newKey') }}</button>
+              <button v-if="u.has_access" class="secondary" :disabled="busy[u.username]" @click="disable(u.username)">{{ t('vpn.removeAccess') }}</button>
+              <button v-else :disabled="busy[u.username] || !vpn.domainConfigured" @click="enable(u.username)">{{ t('vpn.give') }}</button>
             </td>
           </tr>
         </tbody>
       </table>
 
-      <h2>Two-factor login (2FA)</h2>
+      <h2>{{ t('vpn.twoFactor') }}</h2>
       <p class="hint">
-        Off: people get a setup key. On: people you give VPN access to afterwards get an email and
-        password instead, and every sign-in also asks for the 6-digit code from an authenticator app
-        (Google Authenticator or similar). Their phone is linked on first sign-in. Anyone who already
-        has access keeps what they have until you use "Reset login" for them. If someone loses their
-        phone, "Reset login" gives them a fresh start.
+        {{ t('vpn.twoFactorHint') }}
       </p>
       <label class="check">
         <input type="checkbox" :checked="vpn.twoFactor" @change="toggleTwoFactor" />
-        Require password and authenticator code
+        {{ t('vpn.require') }}
       </label>
       <p v-if="twoFactorError" class="error">{{ twoFactorError }}</p>
 
-      <h2>Office network</h2>
+      <h2>{{ t('vpn.office') }}</h2>
       <p class="hint">
-        Let people on the VPN reach the computers at the office — file shares, printers, remote
-        desktop and office phones — as if they were plugged in there. Off means they can only reach
-        this platform's own services. You can allow everything, or only the services you pick. This
-        applies to every computer on the office network, and only to devices you have approved.
+        {{ t('vpn.officeHint') }}
       </p>
       <form class="office-form" @submit.prevent="saveOffice">
         <label class="check">
           <input v-model="officeEnabled" type="checkbox" :disabled="!vpn.office.available" />
-          VPN users can reach the office network
+          {{ t('vpn.reach') }}
         </label>
         <label v-if="officeEnabled">
-          Office network
-          <input v-model.trim="officeNetwork" type="text" placeholder="192.168.1.0/24" />
+          {{ t('vpn.office') }}
+          <input v-model.trim="officeNetwork" dir="ltr" type="text" placeholder="192.168.1.0/24" />
           <span v-if="vpn.office.detected" class="hint-inline">
-            This server is on <code>{{ vpn.office.detected }}</code>
+            {{ t('vpn.serverOn') }} <code dir="ltr">{{ vpn.office.detected }}</code>
           </span>
         </label>
         <div v-if="officeEnabled" class="ports">
           <label class="check">
-            <input v-model="officeEverything" type="radio" :value="true" /> Everything on the office network
+            <input v-model="officeEverything" type="radio" :value="true" /> {{ t('vpn.everything') }}
           </label>
           <label class="check">
-            <input v-model="officeEverything" type="radio" :value="false" /> Only these:
+            <input v-model="officeEverything" type="radio" :value="false" /> {{ t('vpn.onlyThese') }}
           </label>
           <div v-if="!officeEverything" class="port-list">
             <label v-for="p in officePresets" :key="p.key" class="check">
-              <input v-model="officeChecked" type="checkbox" :value="p.key" /> {{ p.label }}
+              <input v-model="officeChecked" type="checkbox" :value="p.key" /> {{ t(`vpn.preset.${p.key}`) }}
             </label>
             <label>
-              Other <span class="hint-inline">(for example <code>tcp/8080, udp/5000-5100</code>)</span>
-              <input v-model.trim="officeOther" type="text" placeholder="tcp/8080" />
+              {{ t('contacts.other') }} <span class="hint-inline">({{ t('vpn.forExample') }} <code dir="ltr">tcp/8080, udp/5000-5100</code>)</span>
+              <input v-model.trim="officeOther" dir="ltr" type="text" placeholder="tcp/8080" />
             </label>
           </div>
         </div>
         <div class="save-row">
-          <button :disabled="officeSaving || !vpn.office.available">{{ officeSaving ? 'Saving…' : 'Save' }}</button>
-          <span v-if="officeSaved" class="saved">Saved — VPN devices pick this up within a minute.</span>
+          <button :disabled="officeSaving || !vpn.office.available">{{ officeSaving ? t('common.saving') : t('common.save') }}</button>
+          <span v-if="officeSaved" class="saved">{{ t('vpn.officeSaved') }}</span>
           <span v-if="officeError" class="error">{{ officeError }}</span>
         </div>
       </form>
 
-      <h2>Internet through the VPN</h2>
+      <h2>{{ t('vpn.internet') }}</h2>
       <p class="hint">
-        Off (the default): people on the VPN keep their own internet connection and their own
-        address; only company services go through the VPN. On: every approved device sends all its
-        internet traffic through this server, so websites see the server's address instead. This
-        uses this server's internet connection and bandwidth.
+        {{ t('vpn.internetHint') }}
       </p>
       <label class="check">
         <input type="checkbox" :checked="vpn.internet.enabled" :disabled="internetBusy || !vpn.internet.available" @change="toggleInternet" />
-        Send all internet traffic through the VPN
+        {{ t('vpn.sendAll') }}
       </label>
-      <p v-if="internetBusy" class="hint">Saving…</p>
-      <p v-else-if="vpn.internet.available" class="hint">Devices pick a change up within a minute.</p>
+      <p v-if="internetBusy" class="hint">{{ t('common.saving') }}</p>
+      <p v-else-if="vpn.internet.available" class="hint">{{ t('vpn.pickUp') }}</p>
       <p v-if="internetError" class="error">{{ internetError }}</p>
 
-      <h2>Connected devices</h2>
+      <h2>{{ t('vpn.devices') }}</h2>
       <p class="hint">
-        Every device enrolled, straight from the VPN server. A new device can't reach
-        anything until you approve it here, so approve only the ones you expect. Remove any you don't
-        recognise or that nobody uses any more — it is cut off right away. Devices
-        not seen for {{ STALE_DAYS }}+ days are marked.
+        {{ t('vpn.devicesHint', { days: STALE_DAYS }) }}
       </p>
       <table class="users-table" v-if="vpn.devices.length">
         <thead>
           <tr>
-            <th>Device</th>
-            <th>Owner</th>
+            <th>{{ t('vpn.device') }}</th>
+            <th>{{ t('vpn.owner') }}</th>
             <th>IP</th>
-            <th>Status</th>
-            <th>Last seen</th>
+            <th>{{ t('users.status') }}</th>
+            <th>{{ t('vpn.lastSeen') }}</th>
             <th></th>
           </tr>
         </thead>
@@ -333,23 +315,23 @@ async function disable(username: string) {
           <tr v-for="d in vpn.devices" :key="d.id">
             <td>{{ d.name }} <span class="hint-inline">({{ d.os }})</span></td>
             <td>{{ owner(d) }}</td>
-            <td><code>{{ d.ip }}</code></td>
+            <td><code dir="ltr">{{ d.ip }}</code></td>
             <td>
-              <span v-if="!isApproved(d)" class="pill pill-warn">waiting for approval</span>
-              <span v-else class="pill" :class="d.connected ? 'pill-good' : 'pill-neutral'">{{ d.connected ? 'connected' : 'offline' }}</span>
+              <span v-if="!isApproved(d)" class="pill pill-warn">{{ t('vpn.awaiting') }}</span>
+              <span v-else class="pill" :class="d.connected ? 'pill-good' : 'pill-neutral'">{{ d.connected ? t('vpn.connected') : t('vpn.offline') }}</span>
             </td>
             <td>
-              {{ new Date(d.last_seen).toLocaleString() }}
-              <span v-if="isStale(d)" class="pill pill-warn">unused {{ STALE_DAYS }}+ days</span>
+              {{ formatDateTime(d.last_seen) }}
+              <span v-if="isStale(d)" class="pill pill-warn">{{ t('vpn.unused', { days: STALE_DAYS }) }}</span>
             </td>
             <td class="row-actions">
-              <button v-if="!isApproved(d)" @click="approveDevice(d)">Approve</button>
-              <button class="secondary" @click="removeDevice(d)">Remove</button>
+              <button v-if="!isApproved(d)" @click="approveDevice(d)">{{ t('vpn.approve') }}</button>
+              <button class="secondary" @click="removeDevice(d)">{{ t('common.remove') }}</button>
             </td>
           </tr>
         </tbody>
       </table>
-      <p v-else class="hint">No devices have enrolled yet.</p>
+      <p v-else class="hint">{{ t('vpn.noDevices') }}</p>
     </template>
   </div>
 </template>
@@ -382,7 +364,7 @@ async function disable(username: string) {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  margin-left: 1.5rem;
+  margin-inline-start: 1.5rem;
 }
 .save-row {
   display: flex;
@@ -447,7 +429,7 @@ h2 {
   width: 100%;
 }
 .users-table th {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.7rem;
   font-family: var(--font-ui);
   font-size: 0.72rem;
@@ -457,7 +439,7 @@ h2 {
   border-bottom: 1px solid var(--border);
 }
 .users-table td {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.7rem;
   border-bottom: 1px solid var(--border);
 }

@@ -24,6 +24,7 @@ type GetSettingsOutput struct {
 		HTTPS           bool   `json:"https"`
 		AlertWebhook    string `json:"alert_webhook"`
 		BrandName       string `json:"brand_name" doc:"the name shown in the header and login screens"`
+		Language        string `json:"language" doc:"the company's UI language"`
 		// CertMode is where HTTPS certificates come from: "local" (the
 		// platform's own authority) or "upload". Cert describes the uploaded
 		// one (absent for "local").
@@ -65,6 +66,8 @@ type UpdateSettingsInput struct {
 		AlertWebhook *string `json:"alert_webhook,omitempty"`
 		// Optional too: the company or product name ("" goes back to the default).
 		BrandName *string `json:"brand_name,omitempty"`
+		// Optional too: the company's UI language.
+		Language *string `json:"language,omitempty"`
 	}
 }
 
@@ -86,8 +89,9 @@ type CACertOutput struct {
 
 type GetThemeOutput struct {
 	Body struct {
-		Theme string `json:"theme"`
-		Name  string `json:"name" doc:"the name to show in the header and login screens"`
+		Theme    string `json:"theme"`
+		Name     string `json:"name" doc:"the name to show in the header and login screens"`
+		Language string `json:"language" doc:"the company's UI language"`
 	}
 }
 
@@ -108,6 +112,7 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.HTTPS = s.Modules.HTTPS()
 		out.Body.AlertWebhook = s.alertWebhook(ctx)
 		out.Body.BrandName = s.brandName(ctx)
+		out.Body.Language = s.companyLanguage(ctx)
 		s.fillCert(ctx, out)
 		return out, nil
 	})
@@ -130,6 +135,9 @@ func registerSettings(api huma.API, s *Server) {
 		}
 		if in.Body.Theme != "slate" && in.Body.Theme != "stone" {
 			return nil, huma.Error400BadRequest(`theme must be "slate" or "stone"`)
+		}
+		if in.Body.Language != nil && !languages[*in.Body.Language] {
+			return nil, huma.Error400BadRequest("unsupported language")
 		}
 		if err := s.Modules.SetBaseDomain(ctx, domain); err != nil {
 			return nil, internalError("save domain", err)
@@ -155,6 +163,11 @@ func registerSettings(api huma.API, s *Server) {
 				return nil, internalError("save name", err)
 			}
 		}
+		if in.Body.Language != nil {
+			if _, err := s.DB.Exec(ctx, `UPDATE platform_settings SET language = $1 WHERE id = true`, *in.Body.Language); err != nil {
+				return nil, internalError("save language", err)
+			}
+		}
 		if in.Body.HTTPS != nil && *in.Body.HTTPS != s.Modules.HTTPS() {
 			if err := s.Modules.SetHTTPS(ctx, *in.Body.HTTPS); err != nil {
 				return nil, internalError("switch https", err)
@@ -167,6 +180,7 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.HTTPS = s.Modules.HTTPS()
 		out.Body.AlertWebhook = s.alertWebhook(ctx)
 		out.Body.BrandName = s.brandName(ctx)
+		out.Body.Language = s.companyLanguage(ctx)
 		s.fillCert(ctx, out)
 		return out, nil
 	})
@@ -211,6 +225,7 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.HTTPS = s.Modules.HTTPS()
 		out.Body.AlertWebhook = s.alertWebhook(ctx)
 		out.Body.BrandName = s.brandName(ctx)
+		out.Body.Language = s.companyLanguage(ctx)
 		s.fillCert(ctx, out)
 		return out, nil
 	})
@@ -264,6 +279,7 @@ func registerSettings(api huma.API, s *Server) {
 		out := &GetThemeOutput{}
 		out.Body.Theme = s.Modules.Theme()
 		out.Body.Name = s.brandName(ctx)
+		out.Body.Language = s.companyLanguage(ctx)
 		return out, nil
 	})
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { onMounted, reactive, ref } from 'vue'
 import { useComputeMeshStore } from '../stores/computeMesh'
 
@@ -23,14 +24,14 @@ async function addDevice() {
     form.amtPassword = ''
     showAddForm.value = false
   } catch {
-    addError.value = 'Could not register this device — check the AMT address and credentials.'
+    addError.value = t('mesh.addFailed')
   } finally {
     adding.value = false
   }
 }
 
 async function removeDevice(id: number, name: string) {
-  if (!confirm(`Remove "${name}"? You'll need to register it again to control it.`)) return
+  if (!confirm(t('mesh.removeConfirm', { name }))) return
   busy[id] = true
   try {
     await mesh.removeDevice(id)
@@ -40,8 +41,8 @@ async function removeDevice(id: number, name: string) {
 }
 
 async function power(id: number, action: 'on' | 'off' | 'cycle') {
-  if (action === 'off' && !confirm('Power off this computer now?')) return
-  if (action === 'cycle' && !confirm('Restart this computer now?')) return
+  if (action === 'off' && !confirm(t('mesh.offConfirm'))) return
+  if (action === 'cycle' && !confirm(t('mesh.restartConfirm'))) return
   busy[id] = true
   try {
     await mesh.power(id, action)
@@ -53,44 +54,37 @@ async function power(id: number, action: 'on' | 'off' | 'cycle') {
 
 <template>
   <div>
-    <h1>Compute Mesh</h1>
-    <p class="subtitle">Turn company computers on, off, or restart them remotely.</p>
+    <h1>{{ t('mesh.title') }}</h1>
+    <p class="subtitle">{{ t('mesh.lead') }}</p>
 
     <div v-if="!mesh.loading && !mesh.available" class="notice">
-      The Compute Mesh module needs to be installed and running first —
-      install it from the <router-link to="/modules">Module Store</router-link>.
+      {{ t('mesh.needModule') }} <router-link to="/modules">{{ t('mesh.store') }}</router-link>.
     </div>
 
     <template v-else>
-      <p class="hint">
-        Works even if the computer's operating system has crashed or hung, as
-        long as it has Intel AMT/vPro set up (in its BIOS/MEBx) and is
-        reachable on the network — power control happens at the hardware
-        level, independent of the OS. Setting up AMT itself on a machine
-        isn't done here, only registering one that already has it.
-      </p>
+      <p class="hint">{{ t('mesh.hint') }}</p>
 
-      <button class="new-device-btn" @click="showAddForm = !showAddForm">+ Register a computer</button>
+      <button class="new-device-btn" @click="showAddForm = !showAddForm">{{ t('mesh.register') }}</button>
       <form v-if="showAddForm" class="add-form card" @submit.prevent="addDevice">
         <label>
-          Name
-          <input v-model="form.name" type="text" placeholder="Front desk PC" required />
+          {{ t('common.name') }}
+          <input v-model="form.name" type="text" :placeholder="t('mesh.namePlaceholder')" required />
         </label>
         <label>
-          AMT address
-          <input v-model="form.host" type="text" placeholder="192.168.1.50" required />
+          {{ t('mesh.address') }}
+          <input v-model="form.host" type="text" dir="ltr" placeholder="192.168.1.50" required />
         </label>
         <label>
-          AMT username
+          {{ t('mesh.amtUser') }}
           <input v-model="form.amtUsername" type="text" required />
         </label>
         <label>
-          AMT password
+          {{ t('mesh.amtPassword') }}
           <input v-model="form.amtPassword" type="password" required />
         </label>
         <div class="add-form-actions">
-          <button type="submit" :disabled="adding">{{ adding ? 'Registering…' : 'Register' }}</button>
-          <button type="button" class="secondary" @click="showAddForm = false">Cancel</button>
+          <button type="submit" :disabled="adding">{{ adding ? t('mesh.registering') : t('mesh.registerButton') }}</button>
+          <button type="button" class="secondary" @click="showAddForm = false">{{ t('common.cancel') }}</button>
         </div>
         <p v-if="addError" class="error-message">{{ addError }}</p>
       </form>
@@ -98,23 +92,23 @@ async function power(id: number, action: 'on' | 'off' | 'cycle') {
       <table v-if="mesh.devices.length" class="devices-table">
         <thead>
           <tr>
-            <th>Name</th>
+            <th>{{ t('common.name') }}</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="d in mesh.devices" :key="d.id">
-            <td>{{ d.name }}</td>
+            <td><bdi>{{ d.name }}</bdi></td>
             <td class="row-actions">
-              <button class="secondary" :disabled="busy[d.id]" @click="power(d.id, 'on')">Power on</button>
-              <button class="secondary" :disabled="busy[d.id]" @click="power(d.id, 'off')">Power off</button>
-              <button class="secondary" :disabled="busy[d.id]" @click="power(d.id, 'cycle')">Restart</button>
-              <button class="secondary" :disabled="busy[d.id]" @click="removeDevice(d.id, d.name)">Remove</button>
+              <button class="secondary" :disabled="busy[d.id]" @click="power(d.id, 'on')">{{ t('mesh.on') }}</button>
+              <button class="secondary" :disabled="busy[d.id]" @click="power(d.id, 'off')">{{ t('mesh.off') }}</button>
+              <button class="secondary" :disabled="busy[d.id]" @click="power(d.id, 'cycle')">{{ t('mesh.restart') }}</button>
+              <button class="secondary" :disabled="busy[d.id]" @click="removeDevice(d.id, d.name)">{{ t('common.remove') }}</button>
             </td>
           </tr>
         </tbody>
       </table>
-      <p v-else class="hint">No computers registered yet.</p>
+      <p v-else class="hint">{{ t('mesh.none') }}</p>
     </template>
   </div>
 </template>
@@ -177,7 +171,7 @@ h1 {
   width: 100%;
 }
 .devices-table th {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.7rem;
   font-family: var(--font-ui);
   font-size: 0.72rem;
@@ -187,7 +181,7 @@ h1 {
   border-bottom: 1px solid var(--border);
 }
 .devices-table td {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.7rem;
   border-bottom: 1px solid var(--border);
 }

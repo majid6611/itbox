@@ -154,6 +154,7 @@ export interface EnableVpnResponse {
 export type ThemeName = 'slate' | 'stone'
 
 export interface SettingsResponse {
+  language: string
   base_domain: string
   theme: ThemeName
   platform_version: string
@@ -190,6 +191,7 @@ export interface DnsProvider {
 }
 
 export interface ThemeResponse {
+  language: string
   theme: ThemeName
   name?: string
 }
@@ -228,6 +230,7 @@ export interface BackupRun {
 }
 
 export interface PortalMe {
+  language: string
   username: string
   group: string
 }

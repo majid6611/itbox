@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { ref } from 'vue'
 import { api, errorText } from '../api/client'
+import { useAuthStore } from '../stores/auth'
+import LanguagePicker from './LanguagePicker.vue'
 
+const auth = useAuthStore()
 const current = ref('')
 const next = ref('')
 const again = ref('')
@@ -13,7 +17,7 @@ async function submit() {
   error.value = ''
   done.value = false
   if (next.value !== again.value) {
-    error.value = "The two new passwords don't match."
+    error.value = t('password.mismatch')
     return
   }
   busy.value = true
@@ -22,7 +26,7 @@ async function submit() {
     done.value = true
     current.value = next.value = again.value = ''
   } catch (e) {
-    error.value = errorText(e, 'Could not change the password.')
+    error.value = errorText(e, t('password.failed'))
   } finally {
     busy.value = false
   }
@@ -30,18 +34,19 @@ async function submit() {
 </script>
 
 <template>
+  <LanguagePicker :current="auth.language" :save="auth.setLanguage" />
   <section class="card">
-    <h2>Your admin password</h2>
+    <h2>{{ t('password.adminTitle') }}</h2>
     <p class="hint">
-      At least 8 characters. You stay signed in on this device; anywhere else you're signed in as admin is signed out.
+      {{ t('password.adminHint') }}
     </p>
     <form @submit.prevent="submit">
-      <label>Current password<input v-model="current" type="password" autocomplete="current-password" required /></label>
-      <label>New password<input v-model="next" type="password" autocomplete="new-password" minlength="8" required /></label>
-      <label>New password again<input v-model="again" type="password" autocomplete="new-password" minlength="8" required /></label>
+      <label>{{ t('password.current') }}<input v-model="current" type="password" autocomplete="current-password" required /></label>
+      <label>{{ t('password.new') }}<input v-model="next" type="password" autocomplete="new-password" minlength="8" required /></label>
+      <label>{{ t('password.again') }}<input v-model="again" type="password" autocomplete="new-password" minlength="8" required /></label>
       <div class="actions">
-        <button type="submit" :disabled="busy">{{ busy ? 'Changing…' : 'Change password' }}</button>
-        <span v-if="done" class="ok">Password changed.</span>
+        <button type="submit" :disabled="busy">{{ busy ? t('password.changing') : t('password.change') }}</button>
+        <span v-if="done" class="ok">{{ t('password.changed') }}</span>
         <span v-if="error" class="bad">{{ error }}</span>
       </div>
     </form>

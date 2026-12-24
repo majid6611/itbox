@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatDateTime, formatSize } from '../../i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
@@ -81,7 +82,7 @@ async function uploadImageFile(file: File): Promise<string> {
 // so this is the thing standing between one employee's page and stored XSS
 // against another's session.
 const editor = useEditor({
-  extensions: [...contentExtensions, Placeholder.configure({ placeholder: 'Write something…' })],
+  extensions: [...contentExtensions, Placeholder.configure({ placeholder: () => t('wiki.writeSomething') })],
   editable: false,
   content: '',
   onUpdate: () => {
@@ -211,7 +212,7 @@ function startEdit() {
 }
 
 function cancelEdit() {
-  if (dirty.value && !confirm('Discard your changes?')) return
+  if (dirty.value && !confirm(t('wiki.confirmDiscard'))) return
   editing.value = false
   dirty.value = false
   conflict.value = false
@@ -240,7 +241,7 @@ async function save() {
     if (showHistory.value) await wiki.fetchRevisions(activePath.value)
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) conflict.value = true
-    else saveError.value = 'Could not save — try again.'
+    else saveError.value = t('wiki.saveFailed')
   } finally {
     saving.value = false
   }
@@ -255,7 +256,7 @@ async function overwriteConflict() {
   try {
     await wiki.fetchPage(activePath.value)
   } catch {
-    saveError.value = 'This page no longer exists.'
+    saveError.value = t('wiki.gone')
     return
   }
   titleDraft.value = title
@@ -281,7 +282,7 @@ async function createPage() {
   try {
     await wiki.savePage(path, title, '', 0)
   } catch (e) {
-    newPageError.value = e instanceof ApiError && e.status === 409 ? `A page already exists at ${path}.` : 'Could not create the page.'
+    newPageError.value = e instanceof ApiError && e.status === 409 ? t('wiki.exists', { path }) : t('wiki.createFailed')
     return
   }
   showNewPage.value = false
@@ -319,7 +320,7 @@ async function restoreRevision() {
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) {
       await wiki.fetchRevisions(activePath.value)
-      saveError.value = 'Someone else changed this page just now — reopen History and try again.'
+      saveError.value = t('wiki.historyConflict')
     }
     return
   }
@@ -330,7 +331,7 @@ async function restoreRevision() {
 
 // Asked before leaving while there are unsaved edits.
 function confirmLeave() {
-  return !(editing.value && dirty.value) || confirm('You have unsaved changes. Leave without saving?')
+  return !(editing.value && dirty.value) || confirm(t('wiki.confirmLeave'))
 }
 onBeforeRouteUpdate(() => confirmLeave())
 onBeforeRouteLeave(() => confirmLeave())
@@ -363,12 +364,12 @@ function snippetParts(s: string): { text: string; hit: boolean }[] {
 }
 
 async function removeAttachment(id: number, filename: string) {
-  if (!confirm(`Delete "${filename}"? If it's shown inside the page, that image will break.`)) return
+  if (!confirm(t('wiki.confirmDeleteFile', { name: filename }))) return
   await wiki.deleteAttachment(activePath.value, id)
 }
 
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleString()
+function when(iso: string) {
+  return formatDateTime(iso)
 }
 
 let searchDebounce: ReturnType<typeof setTimeout> | undefined
@@ -412,7 +413,7 @@ async function confirmRename() {
 
 async function deletePage() {
   if (!wiki.current) return
-  if (!confirm(`Delete "${wiki.current.title}" and its entire history? This can't be undone.`)) return
+  if (!confirm(t('wiki.confirmDelete', { title: wiki.current.title }))) return
   await wiki.deletePage(activePath.value)
   searchQuery.value = ''
   searchResults.value = []
@@ -442,59 +443,59 @@ watch(
 
 <template>
   <div v-if="moduleUnavailable" class="empty-state">
-    <p>The wiki isn't available right now — ask your admin to check whether the Wiki module is installed.</p>
+    <p>{{ t('wiki.unavailable') }}</p>
   </div>
   <div v-else class="wiki-layout">
     <aside class="sidebar">
-      <input v-model="searchQuery" type="search" class="search-box" placeholder="Search pages…" />
+      <input v-model="searchQuery" type="search" class="search-box" :placeholder="t('wiki.searchPages')" />
       <ul v-if="searchQuery.trim()" class="search-results">
-        <li v-if="searching" class="hint">Searching…</li>
+        <li v-if="searching" class="hint">{{ t('wiki.searching') }}</li>
         <template v-else>
           <li v-for="r in searchResults" :key="r.id">
-            <button class="link-btn" @click="goToSearchResult(r.path)">{{ r.title }}</button>
+            <button class="link-btn" dir="auto" @click="goToSearchResult(r.path)">{{ r.title }}</button>
             <span class="hint-inline"> — {{ r.path }}</span>
-            <p v-if="r.snippet" class="snippet">
+            <p v-if="r.snippet" class="snippet" dir="auto">
               <template v-for="(part, i) in snippetParts(r.snippet)" :key="i"><mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template>
             </p>
           </li>
-          <li v-if="searchResults.length === 0" class="hint">No matches.</li>
+          <li v-if="searchResults.length === 0" class="hint">{{ t('wiki.noMatches') }}</li>
         </template>
       </ul>
       <template v-else>
-        <button class="new-page-btn" @click="showNewPage = !showNewPage">+ New page</button>
+        <button class="new-page-btn" @click="showNewPage = !showNewPage">+ {{ t('wiki.newPage') }}</button>
         <form v-if="showNewPage" class="new-page-form" @submit.prevent="createPage">
-          <input v-model="newPage.path" placeholder="category/sub/page" required />
-          <input v-model="newPage.title" placeholder="Title" required />
-          <button type="submit">Create</button>
+          <input v-model="newPage.path" dir="ltr" placeholder="category/sub/page" required />
+          <input v-model="newPage.title" dir="auto" :placeholder="t('calendar.title')" required />
+          <button type="submit">{{ t('common.create') }}</button>
           <p v-if="newPageError" class="form-error">{{ newPageError }}</p>
         </form>
         <ul class="tree">
           <WikiTreeNode v-for="n in tree" :key="n.fullPath" :node="n" :active-path="activePath" />
         </ul>
-        <p v-if="!wiki.loading && wiki.pages.length === 0" class="hint">No pages yet.</p>
+        <p v-if="!wiki.loading && wiki.pages.length === 0" class="hint">{{ t('home.noPages') }}</p>
       </template>
     </aside>
 
     <main class="content">
       <div v-if="!activePath" class="landing">
-        <h1>Wiki</h1>
-        <p class="hint">Pick a page from the sidebar, or create a new one.</p>
+        <h1>{{ t('nav.wiki') }}</h1>
+        <p class="hint">{{ t('wiki.pick') }}</p>
         <template v-if="wiki.recent.length">
-          <h2>Recently changed</h2>
+          <h2>{{ t('wiki.recent') }}</h2>
           <ul class="recent-list">
             <li v-for="r in wiki.recent" :key="r.id">
-              <router-link :to="`/portal/wiki/${r.path}`">{{ r.title }}</router-link>
-              <span class="hint-inline"> — {{ r.author }}, {{ formatTime(r.updated_at) }}</span>
+              <router-link :to="`/portal/wiki/${r.path}`" dir="auto">{{ r.title }}</router-link>
+              <span class="hint-inline"> — {{ r.author }}, {{ when(r.updated_at) }}</span>
             </li>
           </ul>
         </template>
       </div>
       <div v-else-if="notFound" class="empty-state">
-        <p>No page at "{{ activePath }}" yet.</p>
-        <button @click="startNewPageAt(activePath)">Create it</button>
+        <p>{{ t('wiki.noPageAt', { path: activePath }) }}</p>
+        <button @click="startNewPageAt(activePath)">{{ t('wiki.createIt') }}</button>
       </div>
       <div v-else-if="wiki.current">
-        <nav v-if="crumbs.length" class="crumbs" aria-label="Breadcrumb">
+        <nav v-if="crumbs.length" class="crumbs" :aria-label="t('wiki.breadcrumb')">
           <template v-for="(c, i) in crumbs" :key="c.path">
             <router-link v-if="c.isPage" :to="`/portal/wiki/${c.path}`">{{ c.name }}</router-link>
             <span v-else>{{ c.name }}</span>
@@ -502,31 +503,31 @@ watch(
           </template>
         </nav>
         <div class="page-header">
-          <input v-if="editing" v-model="titleDraft" class="title-input" />
-          <h1 v-else>{{ wiki.current.title }}</h1>
+          <input v-if="editing" v-model="titleDraft" dir="auto" class="title-input" />
+          <h1 v-else dir="auto">{{ wiki.current.title }}</h1>
           <div class="actions">
             <template v-if="editing">
-              <button :disabled="saving" @click="save">{{ saving ? 'Saving…' : 'Save' }}</button>
-              <button :disabled="saving" @click="cancelEdit">Cancel</button>
+              <button :disabled="saving" @click="save">{{ saving ? t('common.saving') : t('common.save') }}</button>
+              <button :disabled="saving" @click="cancelEdit">{{ t('common.cancel') }}</button>
             </template>
             <template v-else>
-              <button v-if="wiki.current.can_write" @click="startEdit">Edit</button>
-              <button @click="openHistory">{{ showHistory ? 'Hide history' : 'History' }}</button>
-              <button v-if="wiki.current.can_write" @click="startRename">Rename</button>
-              <button v-if="wiki.current.can_write" class="danger" @click="deletePage">Delete</button>
+              <button v-if="wiki.current.can_write" @click="startEdit">{{ t('common.edit') }}</button>
+              <button @click="openHistory">{{ showHistory ? t('wiki.hideHistory') : t('wiki.history') }}</button>
+              <button v-if="wiki.current.can_write" @click="startRename">{{ t('wiki.rename') }}</button>
+              <button v-if="wiki.current.can_write" class="danger" @click="deletePage">{{ t('common.delete') }}</button>
             </template>
           </div>
         </div>
         <form v-if="showRename" class="rename-form" @submit.prevent="confirmRename">
-          <input v-model="renamePath" placeholder="new/category/path" required />
-          <button type="submit">Move</button>
-          <button type="button" @click="showRename = false">Cancel</button>
+          <input v-model="renamePath" dir="ltr" placeholder="new/category/path" required />
+          <button type="submit">{{ t('wiki.move') }}</button>
+          <button type="button" @click="showRename = false">{{ t('common.cancel') }}</button>
         </form>
-        <p class="hint-inline">Last updated {{ formatTime(wiki.current.updated_at) }} by {{ wiki.current.updated_by }}</p>
+        <p class="hint-inline">{{ t('wiki.lastUpdated', { date: when(wiki.current.updated_at), name: wiki.current.updated_by }) }}</p>
         <div v-if="conflict" class="conflict-banner">
-          <p><strong>Someone else changed this page while you were editing.</strong> Your text is still here.</p>
-          <button type="button" @click="overwriteConflict">Replace their version with mine</button>
-          <button type="button" @click="discardAndReload">Discard mine, show theirs</button>
+          <p><strong>{{ t('wiki.conflict') }}</strong> {{ t('wiki.conflictKept') }}</p>
+          <button type="button" @click="overwriteConflict">{{ t('wiki.useMine') }}</button>
+          <button type="button" @click="discardAndReload">{{ t('wiki.useTheirs') }}</button>
         </div>
         <p v-if="saveError" class="form-error">{{ saveError }}</p>
 
@@ -534,29 +535,29 @@ watch(
           <ul>
             <li v-for="r in wiki.revisions" :key="r.id">
               <button class="link-btn" @click="previewRevision(r.id)">
-                {{ formatTime(r.created_at) }} — {{ r.author }}
+                {{ when(r.created_at) }} — {{ r.author }}
               </button>
             </li>
           </ul>
           <div v-if="previewRevisionId !== null" class="revision-preview">
-            <p class="hint-inline">Previewing an older version.</p>
-            <button @click="restoreRevision">Restore this version</button>
-            <EditorContent :editor="previewEditor" class="tiptap-view" />
+            <p class="hint-inline">{{ t('wiki.previewing') }}</p>
+            <button @click="restoreRevision">{{ t('wiki.restore') }}</button>
+            <EditorContent :editor="previewEditor" dir="auto" class="tiptap-view" />
           </div>
         </div>
 
         <template v-else>
           <WikiToolbar v-if="editing" :editor="editor" :upload-image="uploadImageFile" />
-          <EditorContent :editor="editor" :class="['tiptap', { editable: editing }]" />
+          <EditorContent :editor="editor" dir="auto" :class="['tiptap', { editable: editing }]" />
         </template>
 
         <section class="attachments">
-          <h2>Files</h2>
+          <h2>{{ t('nav.files') }}</h2>
           <ul>
             <li v-for="a in wiki.attachments" :key="a.id">
-              <a :href="`/api/portal/wiki/attachments/${a.id}`" target="_blank" rel="noopener">{{ a.filename }}</a>
-              <span class="hint-inline"> ({{ Math.ceil(a.size_bytes / 1024) }} KB)</span>
-              <button v-if="wiki.current.can_write" type="button" class="link-btn" @click="removeAttachment(a.id, a.filename)">Delete</button>
+              <a :href="`/api/portal/wiki/attachments/${a.id}`" target="_blank" rel="noopener"><bdi>{{ a.filename }}</bdi></a>
+              <span class="hint-inline"> ({{ formatSize(a.size_bytes) }})</span>
+              <button v-if="wiki.current.can_write" type="button" class="link-btn" @click="removeAttachment(a.id, a.filename)">{{ t('common.delete') }}</button>
             </li>
           </ul>
           <input ref="fileInput" type="file" :disabled="uploadBusy" @change="uploadFile" />
@@ -575,8 +576,8 @@ watch(
 .sidebar {
   width: 16rem;
   flex-shrink: 0;
-  border-right: 1px solid var(--border);
-  padding-right: 1.25rem;
+  border-inline-end: 1px solid var(--border);
+  padding-inline-end: 1.25rem;
 }
 .search-box {
   width: 100%;
@@ -673,14 +674,14 @@ watch(
 .conflict-banner {
   margin: 0.6rem 0;
   padding: 0.6rem 0.9rem;
-  border-left: 3px solid var(--danger-text);
+  border-inline-start: 3px solid var(--danger-text);
   background: var(--accent-soft);
 }
 .conflict-banner p {
   margin: 0 0 0.5rem;
 }
 .conflict-banner button {
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
 }
 .crumbs {
   margin-bottom: 0.3rem;
@@ -752,7 +753,7 @@ watch(
    it's empty or genuinely broken. */
 .tiptap.editable :deep(p.is-editor-empty:first-child::before) {
   content: attr(data-placeholder);
-  float: left;
+  float: inline-start;
   height: 0;
   color: var(--text-faint);
   pointer-events: none;
@@ -777,7 +778,7 @@ watch(
 .tiptap-view :deep(th) {
   border: 1px solid var(--border);
   padding: 0.4rem 0.6rem;
-  text-align: left;
+  text-align: start;
 }
 .tiptap :deep(th),
 .tiptap-view :deep(th) {
@@ -808,7 +809,7 @@ watch(
   }
   .sidebar {
     width: 100%;
-    border-right: none;
+    border-inline-end: none;
     border-bottom: 1px solid var(--border);
     padding: 0 0 0.75rem;
   }

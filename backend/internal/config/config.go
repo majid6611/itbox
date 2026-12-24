@@ -30,6 +30,10 @@ type Config struct {
 	// "off" turns reporting off entirely (supporters running their own
 	// service point this at theirs).
 	MonitorURL string
+
+	// DefaultLanguage is the UI language chosen at install, used until an
+	// admin saves one in Settings.
+	DefaultLanguage string
 }
 
 func Load() (*Config, error) {
@@ -50,6 +54,7 @@ func Load() (*Config, error) {
 
 		ModuleUpdateRepo: getEnv("MODULE_UPDATE_REPO", "majid6611/itbox"),
 		MonitorURL:       getEnv("MONITOR_URL", "https://itboxmonitor.yycit.net"),
+		DefaultLanguage:  getEnv("DEFAULT_LANGUAGE", "en"),
 	}
 
 	if cfg.DatabaseURL == "" {

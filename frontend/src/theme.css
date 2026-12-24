@@ -249,3 +249,20 @@ main.admin tbody tr:hover { background: var(--surface-hover); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* Persian: Vazirmatn for everything except code, in either theme. */
+html[lang='fa'], html[lang='fa'][data-theme] {
+  --font-ui: 'Vazirmatn Variable', system-ui, sans-serif;
+  --font-body: 'Vazirmatn Variable', system-ui, sans-serif;
+}
+/* Arabic script joins its letters, so tracking and capitals only break it. */
+html[lang='fa'] * { letter-spacing: 0 !important; }
+
+/* Right to left: arrows and "go there" icons point the other way. */
+[dir='rtl'] .flip { display: inline-block; transform: scaleX(-1); }
+/* Addresses, commands and keys always read left to right. */
+[dir='rtl'] code, [dir='rtl'] kbd, [dir='rtl'] pre { direction: ltr; unicode-bidi: isolate; }
+/* What people typed keeps its own direction, whichever way the page runs. */
+[dir='rtl'] :is(textarea, input[type='text'], input[type='search'], input:not([type])),
+[dir='rtl'] .ProseMirror :is(p, li, h1, h2, h3, h4, blockquote, td, th) { unicode-bidi: plaintext; }
+[dir='rtl'] input:is([type='email'], [type='url'], [type='tel'], [type='password'], [type='number'], [dir='ltr']) { direction: ltr; text-align: right; }

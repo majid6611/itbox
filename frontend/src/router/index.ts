@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { setPersonalLanguage } from '../i18n'
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { usePortalStore } from '../stores/portal'
@@ -95,6 +96,13 @@ router.beforeEach(async (to) => {
     return { name: 'dashboard' }
   }
   return true
+})
+
+// Whose language applies depends on which side of the app is showing.
+router.afterEach((to) => {
+  const portal = to.path.startsWith('/portal')
+  const signedIn = portal ? usePortalStore().username : useAuthStore().email
+  void setPersonalLanguage(signedIn ? (portal ? usePortalStore().language : useAuthStore().language) : null)
 })
 
 export default router

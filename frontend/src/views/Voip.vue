@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatDateTime } from '../i18n'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useVoipStore } from '../stores/voip'
 import { useUsersStore } from '../stores/users'
@@ -86,7 +87,7 @@ async function addExtension() {
     newExt.name = ''
     newExt.username = ''
   } catch (e) {
-    addError.value = errText(e, 'Could not add the extension')
+    addError.value = errText(e, t('voip.addFailed'))
   } finally {
     adding.value = false
   }
@@ -102,7 +103,7 @@ async function toggleMain(ext: PhoneExtension) {
 }
 
 async function resetPassword(ext: PhoneExtension) {
-  if (!confirm(`Give ${ext.number} a new password? The phone stops working until the new one is entered on it.`)) return
+  if (!confirm(t('voip.confirmPassword', { number: String(ext.number) }))) return
   busy[ext.number] = true
   try {
     await voip.resetPassword(ext.number)
@@ -113,7 +114,7 @@ async function resetPassword(ext: PhoneExtension) {
 }
 
 async function removeExtension(ext: PhoneExtension) {
-  if (!confirm(`Remove extension ${ext.number} (${ext.name})?`)) return
+  if (!confirm(t('voip.confirmRemove', { number: String(ext.number), name: ext.name }))) return
   busy[ext.number] = true
   try {
     await voip.remove(ext.number)
@@ -132,7 +133,7 @@ async function saveTrunk() {
     loadTrunkForm()
     trunkSaved.value = true
   } catch (e) {
-    trunkError.value = errText(e, 'Could not save the outside line')
+    trunkError.value = errText(e, t('voip.lineFailed'))
   } finally {
     savingTrunk.value = false
   }
@@ -144,66 +145,53 @@ function personName(username: string | null) {
   return u?.name || username
 }
 
-const stateLabel: Record<string, string> = {
-  online: 'online',
-  in_call: 'on a call',
-  offline: 'offline',
-  unknown: 'unknown',
-}
 const stateClass: Record<string, string> = {
   online: 'pill-good',
   in_call: 'pill-warn',
   offline: 'pill-neutral',
   unknown: 'pill-neutral',
 }
-const resultLabel: Record<string, string> = {
-  answered: 'answered',
-  voicemail: 'voicemail',
-  missed: 'missed',
-  busy: 'busy',
-  failed: 'failed',
-}
+const resultLabel = (r: string) => (['answered', 'voicemail', 'missed', 'busy', 'failed'].includes(r) ? t(`voip.result.${r}`) : r)
 
 function duration(s: number) {
   if (!s) return '—'
   const m = Math.floor(s / 60)
-  return m ? `${m}m ${s % 60}s` : `${s}s`
+  return m ? t('phone.minSec', { m, s: s % 60 }) : t('phone.sec', { s })
 }
 </script>
 
 <template>
   <div>
     <h1>
-      Phone System
+      {{ t('nav.phoneSystem') }}
       <span v-if="!voip.loading" class="pill" :class="voip.pbxOnline ? 'pill-good' : 'pill-bad'">
-        {{ voip.pbxOnline ? 'running' : 'not responding' }}
+        {{ voip.pbxOnline ? t('status.running') : t('voip.notResponding') }}
       </span>
     </h1>
     <p class="hint">
-      Give each person a phone extension, then enter its details into their desk phone or a free
-      softphone app (Linphone, Zoiper). Phones work on the office network, or from anywhere over the VPN.
+      {{ t('voip.intro') }}
     </p>
 
     <div v-if="setupFor" class="revealed">
       <div class="setup-grid">
-        <strong class="setup-title">Phone setup for {{ setupFor.number }} — {{ setupFor.name }}</strong>
-        <span>Server</span><code>{{ serverAddress }}</code>
-        <span>Username</span><code>{{ setupFor.number }}</code>
-        <span>Password</span><code>{{ setupFor.password }}</code>
-        <span>Transport</span><code>UDP, port 5060</code>
+        <strong class="setup-title">{{ t('voip.setupFor', { number: String(setupFor.number), name: setupFor.name }) }}</strong>
+        <span>{{ t('phone.server') }}</span><code dir="ltr">{{ serverAddress }}</code>
+        <span>{{ t('common.username') }}</span><code>{{ setupFor.number }}</code>
+        <span>{{ t('common.password') }}</span><code dir="ltr">{{ setupFor.password }}</code>
+        <span>{{ t('phone.transport') }}</span><code dir="ltr">UDP, port 5060</code>
       </div>
-      <button type="button" class="secondary" @click="setupFor = null">Close</button>
+      <button type="button" class="secondary" @click="setupFor = null">{{ t('common.close') }}</button>
     </div>
 
-    <h2>Extensions</h2>
+    <h2>{{ t('voip.extensions') }}</h2>
     <table v-if="voip.extensions.length" class="users-table">
       <thead>
         <tr>
-          <th>Number</th>
-          <th>Name</th>
-          <th>Person</th>
-          <th>Status</th>
-          <th title="Rings when someone calls the main number">Main number</th>
+          <th>{{ t('voip.number') }}</th>
+          <th>{{ t('common.name') }}</th>
+          <th>{{ t('dashboard.person') }}</th>
+          <th>{{ t('users.status') }}</th>
+          <th :title="t('voip.mainHint')">{{ t('voip.main') }}</th>
           <th></th>
         </tr>
       </thead>
@@ -212,125 +200,124 @@ function duration(s: number) {
           <td><strong>{{ e.number }}</strong></td>
           <td>
             {{ e.name }}
-            <span v-if="e.dnd" class="hint-inline"> · do not disturb</span>
-            <span v-else-if="e.forward_to" class="hint-inline"> · forwarded to {{ e.forward_to }}</span>
+            <span v-if="e.dnd" class="hint-inline"> · {{ t('phone.dnd') }}</span>
+            <span v-else-if="e.forward_to" class="hint-inline"> · {{ t('voip.forwardedTo', { to: e.forward_to }) }}</span>
           </td>
-          <td>{{ personName(e.username) }}<span v-if="!e.username" class="hint-inline">shared phone</span></td>
-          <td><span class="pill" :class="stateClass[e.state]">{{ stateLabel[e.state] }}</span></td>
+          <td>{{ personName(e.username) }}<span v-if="!e.username" class="hint-inline">{{ t('voip.shared') }}</span></td>
+          <td><span class="pill" :class="stateClass[e.state]">{{ t(`voip.state.${e.state}`) }}</span></td>
           <td>
             <input type="checkbox" :checked="e.in_main_group" :disabled="busy[e.number]" @change="toggleMain(e)" />
           </td>
           <td class="row-actions">
-            <button class="secondary" @click="setupFor = e">Phone setup</button>
-            <button class="secondary" :disabled="busy[e.number]" @click="resetPassword(e)">New password</button>
-            <button class="secondary" :disabled="busy[e.number]" @click="removeExtension(e)">Remove</button>
+            <button class="secondary" @click="setupFor = e">{{ t('voip.setup') }}</button>
+            <button class="secondary" :disabled="busy[e.number]" @click="resetPassword(e)">{{ t('password.new') }}</button>
+            <button class="secondary" :disabled="busy[e.number]" @click="removeExtension(e)">{{ t('common.remove') }}</button>
           </td>
         </tr>
       </tbody>
     </table>
-    <p v-else-if="!voip.loading" class="hint">No extensions yet — add the first one below.</p>
+    <p v-else-if="!voip.loading" class="hint">{{ t('voip.noExtensions') }}</p>
 
     <form class="add-row" @submit.prevent="addExtension">
-      <input v-model.trim="newExt.number" type="text" placeholder="Number, e.g. 101" inputmode="numeric" required class="num" />
+      <input v-model.trim="newExt.number" type="text" :placeholder="t('voip.numberExample')" inputmode="numeric" required class="num" />
       <select v-if="users.available" v-model="newExt.username" @change="pickUser">
-        <option value="">Shared phone (no person)</option>
+        <option value="">{{ t('voip.sharedOption') }}</option>
         <option v-for="u in unassignedUsers" :key="u.username" :value="u.username">
           {{ u.name || u.username }}
         </option>
       </select>
-      <input v-model.trim="newExt.name" type="text" placeholder="Name shown on calls" required />
-      <button :disabled="adding">{{ adding ? 'Adding…' : 'Add extension' }}</button>
+      <input v-model.trim="newExt.name" type="text" :placeholder="t('voip.callerName')" required />
+      <button :disabled="adding">{{ adding ? t('voip.adding') : t('voip.add') }}</button>
     </form>
     <p v-if="addError" class="error">{{ addError }}</p>
-    <p class="hint small">Numbers are 2–5 digits and can't start with 0 or 9 (those are for the main number and outside calls).</p>
+    <p class="hint small">{{ t('voip.numberRules') }}</p>
 
     <h2>
-      Outside line
+      {{ t('voip.outside') }}
       <span v-if="voip.settings" class="pill" :class="{
         'pill-good': voip.settings.trunk_status === 'connected',
         'pill-bad': voip.settings.trunk_status === 'not_connected',
         'pill-neutral': voip.settings.trunk_status === 'off',
       }">
-        {{ voip.settings.trunk_status === 'connected' ? 'connected' : voip.settings.trunk_status === 'off' ? 'off' : 'not connected' }}
+        {{ voip.settings.trunk_status === 'connected' ? t('vpn.connected') : voip.settings.trunk_status === 'off' ? t('vpn.off') : t('voip.notConnected') }}
       </span>
     </h2>
     <p class="hint">
-      To call real phone numbers, sign up with any SIP provider and copy the details they give you here.
-      Without one, extensions can still call each other.
+      {{ t('voip.outsideHint') }}
     </p>
     <form class="trunk-form" @submit.prevent="saveTrunk">
-      <label class="check"><input v-model="trunk.trunk_enabled" type="checkbox" /> Use an outside line</label>
-      <label>Provider server <input v-model.trim="trunk.trunk_host" type="text" placeholder="sip.provider.com" /></label>
-      <label>Username <input v-model.trim="trunk.trunk_username" type="text" autocomplete="off" /></label>
+      <label class="check"><input v-model="trunk.trunk_enabled" type="checkbox" /> {{ t('voip.useLine') }}</label>
+      <label>{{ t('voip.provider') }} <input v-model.trim="trunk.trunk_host" dir="ltr" type="text" placeholder="sip.provider.com" /></label>
+      <label>{{ t('common.username') }} <input v-model.trim="trunk.trunk_username" dir="ltr" type="text" autocomplete="off" /></label>
       <label>
-        Password
+        {{ t('common.password') }}
         <input
           v-model="trunk.trunk_password"
           type="password"
           autocomplete="new-password"
-          :placeholder="voip.settings?.trunk_password_set ? 'Saved — leave empty to keep it' : ''"
+          :placeholder="voip.settings?.trunk_password_set ? t('voip.savedKeep') : ''"
         />
       </label>
-      <label>Company phone number <input v-model.trim="trunk.trunk_caller_id" type="text" placeholder="Shown to people you call (optional)" /></label>
+      <label>{{ t('voip.companyNumber') }} <input v-model.trim="trunk.trunk_caller_id" type="text" :placeholder="t('voip.companyNumberHint')" /></label>
       <label class="check">
-        <input v-model="trunk.allow_international" type="checkbox" /> Allow international calls
+        <input v-model="trunk.allow_international" type="checkbox" /> {{ t('voip.international') }}
       </label>
       <p class="hint small">
-        International calls are off by default, so a leaked phone password can't run up a big bill.
+        {{ t('voip.internationalHint') }}
       </p>
       <div class="save-row">
-        <button :disabled="savingTrunk">{{ savingTrunk ? 'Saving…' : 'Save' }}</button>
-        <span v-if="trunkSaved" class="saved">Saved.</span>
+        <button :disabled="savingTrunk">{{ savingTrunk ? t('common.saving') : t('common.save') }}</button>
+        <span v-if="trunkSaved" class="saved">{{ t('common.saved') }}</span>
         <span v-if="trunkError" class="error">{{ trunkError }}</span>
       </div>
     </form>
 
-    <h2>Phone menu</h2>
+    <h2>{{ t('voip.menu') }}</h2>
     <PhoneMenu />
 
-    <h2>What to dial</h2>
+    <h2>{{ t('voip.whatToDial') }}</h2>
     <table class="users-table dial-table">
       <tbody>
-        <tr><td><code>101</code>, <code>102</code>, …</td><td>Call a colleague</td></tr>
-        <tr><td><code>0</code></td><td>The main number (rings everyone ticked above) — also what callers from outside get when they press 0 in the phone menu</td></tr>
-        <tr><td><code>9</code> + number</td><td>Outside call, e.g. <code>95551234</code></td></tr>
-        <tr><td><code>*97</code></td><td>Your voicemail</td></tr>
-        <tr><td><code>*98</code></td><td>Main number's voicemail</td></tr>
-        <tr><td><code>*50</code></td><td>Hear the phone menu, exactly as an outside caller does (only when it is switched on)</td></tr>
-        <tr><td><code>*99</code></td><td>Record the phone menu greeting (only from the extension chosen in "Phone menu")</td></tr>
-        <tr><td><code>*43</code></td><td>Echo test — hear yourself to check the phone works</td></tr>
+        <tr><td><code>101</code>, <code>102</code>, …</td><td>{{ t('voip.dialColleague') }}</td></tr>
+        <tr><td><code>0</code></td><td>{{ t('voip.dial0') }}</td></tr>
+        <tr><td><code>9</code> + {{ t('voip.number') }}</td><td>{{ t('voip.dial9') }} <code dir="ltr">95551234</code></td></tr>
+        <tr><td><code>*97</code></td><td>{{ t('voip.dial97') }}</td></tr>
+        <tr><td><code>*98</code></td><td>{{ t('voip.dial98') }}</td></tr>
+        <tr><td><code>*50</code></td><td>{{ t('voip.dial50') }}</td></tr>
+        <tr><td><code>*99</code></td><td>{{ t('voip.dial99') }}</td></tr>
+        <tr><td><code>*43</code></td><td>{{ t('voip.dial43') }}</td></tr>
       </tbody>
     </table>
 
     <h2>
-      Recent calls
-      <button type="button" class="secondary refresh" @click="voip.fetchCalls()">Refresh</button>
+      {{ t('voip.recent') }}
+      <button type="button" class="secondary refresh" @click="voip.fetchCalls()">{{ t('logs.refresh') }}</button>
     </h2>
     <table v-if="voip.calls.length" class="users-table">
       <thead>
         <tr>
-          <th>When</th>
-          <th>From</th>
-          <th>To</th>
-          <th>Talk time</th>
-          <th>Result</th>
+          <th>{{ t('logs.when') }}</th>
+          <th>{{ t('logs.from') }}</th>
+          <th>{{ t('voip.to') }}</th>
+          <th>{{ t('voip.talk') }}</th>
+          <th>{{ t('logs.result') }}</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="(c, i) in voip.calls" :key="i">
-          <td>{{ c.start ? new Date(c.start).toLocaleString() : '' }}</td>
-          <td>{{ c.from }}</td>
-          <td>{{ c.to }}</td>
+          <td>{{ c.start ? formatDateTime(c.start) : '' }}</td>
+          <td><bdi>{{ c.from }}</bdi></td>
+          <td><bdi>{{ c.to }}</bdi></td>
           <td>{{ duration(c.talk_seconds) }}</td>
           <td>
             <span class="pill" :class="c.result === 'answered' ? 'pill-good' : c.result === 'voicemail' ? 'pill-neutral' : 'pill-warn'">
-              {{ resultLabel[c.result] }}
+              {{ resultLabel(c.result) }}
             </span>
           </td>
         </tr>
       </tbody>
     </table>
-    <p v-else-if="!voip.loading" class="hint">No calls yet.</p>
+    <p v-else-if="!voip.loading" class="hint">{{ t('phone.noCalls') }}</p>
   </div>
 </template>
 
@@ -394,7 +381,7 @@ h2 {
   width: 100%;
 }
 .users-table th {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.7rem;
   font-family: var(--font-ui);
   font-size: 0.72rem;
@@ -404,7 +391,7 @@ h2 {
   border-bottom: 1px solid var(--border);
 }
 .users-table td {
-  text-align: left;
+  text-align: start;
   padding: 0.6rem 0.7rem;
   border-bottom: 1px solid var(--border);
 }

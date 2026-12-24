@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatTime } from '../i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, errorText } from '../api/client'
 
@@ -12,7 +13,7 @@ let timer: ReturnType<typeof setInterval> | undefined
 
 const until = computed(() => {
   const d = state.value?.expires_at ? new Date(state.value.expires_at) : null
-  return d && !isNaN(d.getTime()) ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+  return d && !isNaN(d.getTime()) ? formatTime(d, { hour: '2-digit', minute: '2-digit' }) : ''
 })
 
 async function load() {
@@ -39,8 +40,8 @@ async function act(run: () => Promise<Access>, failure: string) {
   }
 }
 
-const allow = () => act(() => api.post<Access>('/support/access'), 'Could not allow support access. Try again.')
-const stop = () => act(() => api.delete<Access>('/support/access'), 'Could not stop support access. Try again.')
+const allow = () => act(() => api.post<Access>('/support/access'), t('access.allowFailed'))
+const stop = () => act(() => api.delete<Access>('/support/access'), t('access.stopFailed'))
 
 onMounted(() => {
   void load()
@@ -52,30 +53,27 @@ onUnmounted(() => clearInterval(timer))
 
 <template>
   <section class="card" aria-labelledby="access-title">
-    <h2 id="access-title">Let support connect</h2>
+    <h2 id="access-title">{{ t('access.title') }}</h2>
     <template v-if="state && !state.available">
-      <p class="hint">Support access needs a licence key. Enter it in About first.</p>
+      <p class="hint">{{ t('access.needKey') }}</p>
     </template>
     <template v-else-if="state?.active">
       <p class="on" role="status">
-        <strong>Support access is on</strong><span v-if="until"> until {{ until }}</span>
+        <strong>{{ t('access.on') }}</strong><span v-if="until"> {{ t('access.until', { time: until }) }}</span>
       </p>
       <div v-if="state.code" class="code-box">
-        <span class="hint">Tell support this code:</span>
-        <span class="code" data-testid="access-code">{{ state.code }}</span>
+        <span class="hint">{{ t('access.tellCode') }}</span>
+        <span class="code" dir="ltr" data-testid="access-code">{{ state.code }}</span>
       </div>
-      <p v-else-if="state.claimed" class="hint">Support has used the code and can connect.</p>
-      <p class="hint">Support can see this server's logs and manage its services while this is on. Every use is recorded.</p>
-      <div class="actions"><button type="button" class="stop" :disabled="busy" @click="stop">{{ busy ? 'Stopping…' : 'Stop support access' }}</button></div>
+      <p v-else-if="state.claimed" class="hint">{{ t('access.claimed') }}</p>
+      <p class="hint">{{ t('access.onHint') }}</p>
+      <div class="actions"><button type="button" class="stop" :disabled="busy" @click="stop">{{ busy ? t('access.stopping') : t('access.stop') }}</button></div>
     </template>
     <template v-else>
-      <p class="hint">
-        If support needs to look at this server, you can let them connect for 2 hours. Nothing needs to be opened on your
-        network, only you can turn it on, and you can stop it at any time. You will get a code to read to support.
-      </p>
-      <div class="actions"><button type="button" :disabled="busy" @click="allow">{{ busy ? 'Starting…' : 'Allow support access' }}</button></div>
+      <p class="hint">{{ t('access.offHint') }}</p>
+      <div class="actions"><button type="button" :disabled="busy" @click="allow">{{ busy ? t('access.starting') : t('access.allow') }}</button></div>
     </template>
-    <p v-if="checkFailed && !state" class="hint">Could not check the current support access status. You can still try to allow it.</p>
+    <p v-if="checkFailed && !state" class="hint">{{ t('access.checkFailed') }}</p>
     <p v-if="message" class="status failed" role="alert">{{ message }}</p>
   </section>
 </template>

@@ -1,3 +1,4 @@
+import { setPersonalLanguage, t } from '../i18n'
 import { defineStore } from 'pinia'
 import { api, ApiError } from '../api/client'
 import type { PortalMe } from '../api/types'
@@ -10,6 +11,7 @@ export const usePortalStore = defineStore('portal', {
   state: () => ({
     username: null as string | null,
     group: '',
+    language: '',
     checked: false,
   }),
   actions: {
@@ -18,6 +20,7 @@ export const usePortalStore = defineStore('portal', {
         const res = await api.get<PortalMe>('/portal/me')
         this.username = res.username
         this.group = res.group
+        this.language = res.language ?? ''
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           this.username = null
@@ -31,7 +34,12 @@ export const usePortalStore = defineStore('portal', {
     async login(username: string, password: string) {
       await api.post('/portal/login', { username, password })
       await this.fetchMe()
-      if (!this.username) throw new Error('Session unavailable')
+      if (!this.username) throw new Error(t('common.sessionUnavailable'))
+    },
+    async setLanguage(language: string) {
+      await api.put('/portal/me/language', { language })
+      this.language = language
+      await setPersonalLanguage(language)
     },
     async logout() {
       await api.post('/portal/logout')

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { errorText } from '../api/client'
 import { onMounted, reactive } from 'vue'
 import { useModulesStore } from '../stores/modules'
 import type { Manifest } from '../api/types'
+import { fieldLabel, moduleDescription, moduleName, moduleNote, statusLabel, categoryLabel } from '../i18n/modules'
 
 const modules = useModulesStore()
 const openForms = reactive<Record<string, boolean>>({})
@@ -28,7 +30,7 @@ async function perform(id: string, action: () => Promise<void>) {
   try {
     await action()
   } catch (e) {
-    actionErrors[id] = errorText(e, 'Couldn’t confirm the change. Check the module status before retrying.')
+    actionErrors[id] = errorText(e, t('store.changeFailed'))
   } finally {
     busy[id] = false
   }
@@ -99,8 +101,9 @@ function submitInstall(id: string) {
 
 function run(id: string, action: 'enable' | 'disable' | 'uninstall') {
   if (action === 'uninstall') {
-    const name = modules.catalog.find(m => m.id === id)?.name ?? id
-    if (!confirm(`Uninstall ${name}? The service will stop and users will lose access. Stored data volumes will be kept for reinstallation.`)) return
+    const found = modules.catalog.find(m => m.id === id)
+    const name = found ? moduleName(found) : id
+    if (!confirm(t('store.confirmUninstall', { name }))) return
   }
   return perform(id, () => modules[action](id))
 }
@@ -120,100 +123,100 @@ function applyModuleUpdate(id: string) {
   <div>
     <div class="header-row">
       <div>
-        <h1>Module Store</h1>
-        <p class="subtitle">Install, configure, and manage the services running on this deployment.</p>
+        <h1>{{ t('nav.moduleStore') }}</h1>
+        <p class="subtitle">{{ t('store.subtitle') }}</p>
       </div>
       <button class="secondary" :disabled="modules.checkingUpdates" @click="modules.checkForUpdates()">
-        {{ modules.checkingUpdates ? 'Checking…' : 'Check for updates' }}
+        {{ modules.checkingUpdates ? t('store.checking') : t('store.checkUpdates') }}
       </button>
     </div>
     <p v-if="modules.updateCheckError" class="subtitle">{{ modules.updateCheckError }}</p>
     <div v-if="modules.loadFailed" role="alert">
-      Couldn’t load the module list.
-      <button :disabled="modules.loading" @click="load">Retry</button>
+      {{ t('store.listFailed') }}
+      <button :disabled="modules.loading" @click="load">{{ t('common.retry') }}</button>
     </div>
-    <p v-else-if="modules.loading && !modules.catalog.length" role="status">Loading modules…</p>
+    <p v-else-if="modules.loading && !modules.catalog.length" role="status">{{ t('store.loading') }}</p>
     <div v-else class="grid">
       <div v-for="m in modules.catalog" :key="m.id" class="card">
-        <h2>{{ m.name }}</h2>
+        <h2>{{ moduleName(m) }}</h2>
         <p v-if="actionErrors[m.id]" role="alert" class="error-message">{{ actionErrors[m.id] }}</p>
-        <p>{{ m.description }}</p>
-        <p class="category">{{ m.category }} · v{{ m.version }}</p>
+        <p>{{ moduleDescription(m) }}</p>
+        <p class="category"><bdi>{{ categoryLabel(m.category) }} · v{{ m.version }}</bdi></p>
 
         <div v-if="modules.updates[m.id]" class="update-notice">
           <span class="pill" :class="severityPillClass(modules.updates[m.id].severity)">
-            {{ modules.updates[m.id].severity }} update
+            {{ t(`store.severity.${modules.updates[m.id].severity}`) }}
           </span>
-          <p class="changelog">{{ modules.updates[m.id].changelog }}</p>
+          <p class="changelog" dir="auto">{{ modules.updates[m.id].changelog }}</p>
           <button class="secondary" :disabled="pending(m.id)" @click="applyModuleUpdate(m.id)">
-            {{ busy[m.id] || modules.updates[m.id].status === 'updating' ? 'Updating…' : `Update to ${modules.updates[m.id].latest_version}` }}
+            {{ busy[m.id] || modules.updates[m.id].status === 'updating' ? t('store.updating') : t('store.updateTo', { version: modules.updates[m.id].latest_version }) }}
           </button>
           <p v-if="modules.updates[m.id].status === 'failed'" class="update-failed">{{ modules.updates[m.id].message }}</p>
         </div>
 
         <div v-if="statusFor(m.id) === 'installing'" class="installing">
-          <span class="pill pill-neutral">installing…</span>
-          <p class="hint">This can take a few minutes the first time (pulling images) — feel free to leave this page, it keeps running.</p>
+          <span class="pill pill-neutral">{{ t('status.installing') }}</span>
+          <p class="hint">{{ t('store.installingHint') }}</p>
         </div>
 
         <div v-else-if="statusFor(m.id) === 'not_installed' || statusFor(m.id) === 'error'">
           <p v-if="statusFor(m.id) === 'error'" class="error-message">
-            Install failed: {{ modules.statuses[m.id]?.error_message }}
+            {{ t('store.installFailed', { error: modules.statuses[m.id]?.error_message ?? '' }) }}
           </p>
           <p v-if="modules.fit[m.id]?.level === 'block'" class="error-message">{{ modules.fit[m.id].message }}</p>
           <p v-else-if="modules.fit[m.id]?.level === 'warn'" class="hint">{{ modules.fit[m.id].message }}</p>
-          <p v-else-if="m.available && modules.fit[m.id]?.needs_mb" class="hint">Needs about {{ modules.fit[m.id].needs_mb }} MB of memory.</p>
+          <p v-else-if="m.available && modules.fit[m.id]?.needs_mb" class="hint">{{ t('store.needsMemory', { mb: modules.fit[m.id].needs_mb ?? 0 }) }}</p>
           <button :class="{ secondary: !m.available }" :disabled="!m.available || modules.fit[m.id]?.level === 'block'" @click="openInstallForm(m)">
-            {{ !m.available ? 'Coming soon' : statusFor(m.id) === 'error' ? 'Retry install' : 'Install' }}
+            {{ !m.available ? t('store.soon') : statusFor(m.id) === 'error' ? t('store.retryInstall') : t('store.install') }}
           </button>
 
           <form v-if="openForms[m.id]" @submit.prevent="submitInstall(m.id)" class="config-form">
             <label v-for="f in visibleFields(m)" :key="f.key">
-              {{ f.label }}
+              {{ fieldLabel(m.id, f) }}
               <div v-if="f.type === 'secret'" class="secret-field">
                 <input
                   v-model="formValues[m.id][f.key]"
                   type="text"
-                  placeholder="Leave blank to auto-generate"
+                  :placeholder="t('store.autoGenerate')"
                 />
-                <button type="button" @click="generateSecret(m.id, f.key)">Generate</button>
+                <button type="button" @click="generateSecret(m.id, f.key)">{{ t('store.generate') }}</button>
               </div>
               <input v-else v-model="formValues[m.id][f.key]" type="text" />
             </label>
-            <button type="submit" :disabled="pending(m.id)">{{ busy[m.id] ? 'Starting…' : 'Confirm install' }}</button>
+            <button type="submit" :disabled="pending(m.id)">{{ busy[m.id] ? t('store.starting') : t('store.confirmInstall') }}</button>
           </form>
         </div>
 
         <div v-else class="actions">
-          <span class="pill" :class="statusFor(m.id) === 'running' ? 'pill-good' : 'pill-warn'">{{ statusFor(m.id) }}</span>
-          <button v-if="statusFor(m.id) === 'stopped'" :disabled="pending(m.id)" @click="run(m.id, 'enable')">Enable</button>
-          <button v-if="statusFor(m.id) === 'running'" class="secondary" :disabled="pending(m.id)" @click="run(m.id, 'disable')">Disable</button>
-          <button class="secondary" :disabled="pending(m.id)" @click="run(m.id, 'uninstall')">Uninstall</button>
+          <span class="pill" :class="statusFor(m.id) === 'running' ? 'pill-good' : 'pill-warn'">{{ statusLabel(statusFor(m.id)) }}</span>
+          <button v-if="statusFor(m.id) === 'stopped'" :disabled="pending(m.id)" @click="run(m.id, 'enable')">{{ t('store.enable') }}</button>
+          <button v-if="statusFor(m.id) === 'running'" class="secondary" :disabled="pending(m.id)" @click="run(m.id, 'disable')">{{ t('store.disable') }}</button>
+          <button class="secondary" :disabled="pending(m.id)" @click="run(m.id, 'uninstall')">{{ t('store.uninstall') }}</button>
 
           <ul v-if="statusFor(m.id) === 'running' && (modules.links[m.id]?.length || m.internal_panel)" class="links">
             <li v-if="m.internal_panel">
-              <router-link :to="m.internal_panel">Manage</router-link>
+              <router-link :to="m.internal_panel">{{ t('store.manage') }}</router-link>
             </li>
             <li v-for="l in modules.links[m.id]" v-show="m.address_kind !== 'webdav'" :key="l.name">
-              <a :href="linkUrl(l.hostname, m.needs_tls)" target="_blank" rel="noopener">{{ l.name || 'Open' }}</a>
+              <a :href="linkUrl(l.hostname, m.needs_tls)" target="_blank" rel="noopener">{{ l.name || t('store.open') }}</a>
             </li>
           </ul>
           <div v-if="statusFor(m.id) === 'running' && modules.links[m.id]?.length" class="address-box">
-            <span class="address-label">Address</span>
-            <code>{{ cardAddress(m, modules.links[m.id][0].hostname) }}</code>
-            <p v-if="m.connect_note" class="hint">{{ m.connect_note }}</p>
+            <span class="address-label">{{ t('store.address') }}</span>
+            <code dir="ltr">{{ cardAddress(m, modules.links[m.id][0].hostname) }}</code>
+            <p v-if="m.connect_note" class="hint">{{ moduleNote(m) }}</p>
           </div>
 
           <div v-if="statusFor(m.id) === 'running' && hasPrimaryRoute(m)" class="visibility">
             <span class="pill" :class="isPrivate(m.id) ? 'pill-neutral' : 'pill-warn'">
-              {{ isPrivate(m.id) ? 'Private (office network and VPN only)' : 'Public (anyone who can reach this server, including the internet)' }}
+              {{ isPrivate(m.id) ? t('store.private') : t('store.public') }}
             </span>
             <button class="secondary" :disabled="pending(m.id)" @click="toggleVisibility(m.id)">
-              {{ isPrivate(m.id) ? 'Make public' : 'Make private' }}
+              {{ isPrivate(m.id) ? t('store.makePublic') : t('store.makePrivate') }}
             </button>
             <p v-if="isPrivate(m.id) && modules.statuses[m.id]?.private_port" class="hint">
-              Over the VPN it is also reachable at
-              <code>{{ INTERNAL_GATEWAY_IP }}:{{ modules.statuses[m.id]?.private_port }}</code>
+              {{ t('store.overVpn') }}
+              <code dir="ltr">{{ INTERNAL_GATEWAY_IP }}:{{ modules.statuses[m.id]?.private_port }}</code>
             </p>
           </div>
         </div>
@@ -247,7 +250,7 @@ h1 {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-faint);
-  margin-right: 0.5rem;
+  margin-inline-end: 0.5rem;
 }
 .address-box code {
   user-select: all;

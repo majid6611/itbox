@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatDay } from '../i18n'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { api, errorText } from '../api/client'
 
@@ -52,10 +53,10 @@ async function pay(i: Invoice) {
     const { url } = await api.post<{ url: string }>(`/billing/invoices/${i.id}/pay`)
     window.open(url, '_blank', 'noopener')
     waiting.value = true
-    message.value = 'The payment page opened in a new tab. When you have paid, this list updates by itself.'
+    message.value = t('billing.opened')
   } catch (e) {
     failed.value = true
-    message.value = errorText(e, 'Could not open the payment page. Try again in a moment.')
+    message.value = errorText(e, t('billing.openFailed'))
   } finally {
     paying.value = null
   }
@@ -74,34 +75,34 @@ onUnmounted(() => {
 
 <template>
   <section class="card" aria-labelledby="billing-title">
-    <h2 id="billing-title">Billing</h2>
-    <p v-if="loadFailed && !data" class="hint">Could not load your invoices. They will appear here when the connection is back.</p>
-    <p v-else-if="data && !data.available" class="hint">Invoices need a licence key. Enter it in About first.</p>
-    <p v-else-if="data && data.invoices.length === 0" class="hint">No invoices yet.</p>
+    <h2 id="billing-title">{{ t('billing.title') }}</h2>
+    <p v-if="loadFailed && !data" class="hint">{{ t('billing.loadFailed') }}</p>
+    <p v-else-if="data && !data.available" class="hint">{{ t('billing.needKey') }}</p>
+    <p v-else-if="data && data.invoices.length === 0" class="hint">{{ t('billing.none') }}</p>
     <div v-else-if="data" class="wrap">
       <table>
         <thead>
-          <tr><th>Invoice</th><th>Issued</th><th>Due</th><th class="num">Total</th><th>Status</th><th></th></tr>
+          <tr><th>{{ t('billing.invoice') }}</th><th>{{ t('billing.issued') }}</th><th>{{ t('billing.due') }}</th><th class="num">{{ t('billing.total') }}</th><th>{{ t('billing.status') }}</th><th></th></tr>
         </thead>
         <tbody>
           <tr v-for="i in data.invoices" :key="i.id">
             <td>
               {{ i.number }}
-              <div v-if="i.note" class="hint">{{ i.note }}</div>
+              <div v-if="i.note" dir="auto" class="hint">{{ i.note }}</div>
               <div class="hint">
-                <span v-for="(it, n) in i.items" :key="n">{{ n ? '; ' : '' }}{{ it.qty }} × {{ it.description }}</span>
-                <span v-if="i.tax_cents"> (tax {{ money(i.tax_cents, i.currency) }} included)</span>
+                <span v-for="(it, n) in i.items" :key="n">{{ n ? '; ' : '' }}<bdi>{{ it.qty }} × {{ it.description }}</bdi></span>
+                <span v-if="i.tax_cents"> {{ t('billing.tax', { amount: money(i.tax_cents, i.currency) }) }}</span>
               </div>
             </td>
-            <td>{{ day(i.issued_at) }}</td>
-            <td>{{ i.due_at }}</td>
+            <td>{{ formatDay(day(i.issued_at)) }}</td>
+            <td>{{ formatDay(day(i.due_at)) }}</td>
             <td class="num">{{ money(i.total_cents, i.currency) }}</td>
-            <td><span class="pill" :class="state(i)">{{ state(i) }}</span><div v-if="i.paid_at" class="hint">{{ day(i.paid_at) }}</div></td>
+            <td><span class="pill" :class="state(i)">{{ t(`billing.state.${state(i)}`) }}</span><div v-if="i.paid_at" class="hint">{{ formatDay(day(i.paid_at)) }}</div></td>
             <td>
               <button v-if="i.status === 'open' && i.pay_online" type="button" :disabled="paying !== null" @click="pay(i)">
-                {{ paying === i.id ? 'Opening…' : 'Pay now' }}
+                {{ paying === i.id ? t('billing.opening') : t('billing.payNow') }}
               </button>
-              <span v-else-if="i.status === 'open'" class="hint">To pay, contact support@yycit.net</span>
+              <span v-else-if="i.status === 'open'" class="hint">{{ t('billing.payContact') }}</span>
             </td>
           </tr>
         </tbody>
@@ -142,13 +143,13 @@ table {
 }
 th,
 td {
-  text-align: left;
+  text-align: start;
   padding: 0.5rem 0.5rem;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 .num {
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 .pill {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatDate, formatSize } from '../i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from './Icon.vue'
 import FileTrash from './FileTrash.vue'
@@ -31,7 +32,7 @@ const rows = computed(() => files.results ?? files.items)
 const atTop = computed(() => files.path === '' && !searching.value)
 
 const crumbs = computed(() => {
-  const out = [{ label: 'Files', path: '' }]
+  const out = [{ label: t('nav.files'), path: '' }]
   const segs = files.path ? files.path.split('/') : []
   segs.forEach((seg, i) => out.push({ label: i === 0 ? (files.labels[seg] ?? seg) : seg, path: segs.slice(0, i + 1).join('/') }))
   return out
@@ -56,31 +57,19 @@ function openItem(item: FileItem) {
   go(pathOf(item))
 }
 
-function size(n: number) {
-  if (n < 1024) return `${n} B`
-  const units = ['KB', 'MB', 'GB', 'TB']
-  let v = n / 1024
-  let i = 0
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i++
-  }
-  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`
-}
-const when = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '')
+const when = (iso?: string) => (iso ? formatDate(iso, { month: 'short', day: 'numeric', year: 'numeric' }) : '')
 
 // ---- upload ----
-const TOP_HINT = 'Open My files or a team folder first, then drop your files there.'
 async function send(items: UploadItem[], folders: string[] = [], truncated = false) {
   if (searching.value) return
   if (atTop.value) {
-    notice.value = TOP_HINT
+    notice.value = t('files.topHint')
     return
   }
   if (!items.length && !folders.length) return
   notice.value = ''
   await files.uploadItems(items, folders)
-  if (truncated) notice.value = `Only the first ${MAX_FILES} files were uploaded — drop the rest again.`
+  if (truncated) notice.value = t('files.onlyFirst', { max: MAX_FILES })
 }
 function onPick(e: Event) {
   const input = e.target as HTMLInputElement
@@ -147,14 +136,14 @@ async function doDelete(item: FileItem) {
   notice.value = ''
   const before = files.error
   await files.remove(item)
-  if (files.error === before || files.error === '') notice.value = `“${shownName(item)}” moved to Trash. You can get it back from Trash for 30 days.`
+  if (files.error === before || files.error === '') notice.value = t('files.movedToTrash', { name: shownName(item) })
 }
 function openTrash() {
   notice.value = ''
   view.value = 'trash'
 }
 async function restored(path: string) {
-  notice.value = `Restored to ${path.split('/').slice(0, -1).join(' › ') || 'your files'}.`
+  notice.value = t('files.restoredTo', { place: path.split('/').slice(0, -1).join(' › ') || t('files.yourFiles') })
 }
 </script>
 
@@ -172,78 +161,78 @@ async function restored(path: string) {
     <div class="toolbar">
       <label class="search">
         <Icon name="search" :size="16" />
-        <input v-model="query" type="search" placeholder="Search by file name" aria-label="Search by file name" @input="onSearchInput" />
+        <input v-model="query" type="search" :placeholder="t('files.searchByName')" :aria-label="t('files.searchByName')" @input="onSearchInput" />
       </label>
       <template v-if="!atTop && !searching">
-        <button type="button" :disabled="files.uploading" @click="picker?.click()">Upload files</button>
-        <button type="button" class="secondary" :disabled="files.uploading" @click="folderPicker?.click()">Upload folder</button>
-        <button type="button" class="secondary" @click="startFolder">New folder</button>
-        <input ref="picker" type="file" multiple hidden aria-label="Choose files to upload" @change="onPick" />
-        <input ref="folderPicker" type="file" webkitdirectory hidden aria-label="Choose a folder to upload" @change="onPick" />
+        <button type="button" :disabled="files.uploading" @click="picker?.click()">{{ t('files.uploadFiles') }}</button>
+        <button type="button" class="secondary" :disabled="files.uploading" @click="folderPicker?.click()">{{ t('files.uploadFolder') }}</button>
+        <button type="button" class="secondary" @click="startFolder">{{ t('files.newFolder') }}</button>
+        <input ref="picker" type="file" multiple hidden :aria-label="t('files.chooseFiles')" @change="onPick" />
+        <input ref="folderPicker" type="file" webkitdirectory hidden :aria-label="t('files.chooseFolder')" @change="onPick" />
       </template>
-      <button type="button" class="secondary" @click="openTrash">Trash</button>
+      <button type="button" class="secondary" @click="openTrash">{{ t('files.trash') }}</button>
     </div>
 
-    <nav v-if="!searching" class="crumbs" aria-label="Folder">
+    <nav v-if="!searching" class="crumbs" :aria-label="t('files.folder')">
       <template v-for="(c, i) in crumbs" :key="c.path">
         <span v-if="i" class="sep">›</span>
-        <strong v-if="i === crumbs.length - 1">{{ c.label }}</strong>
-        <a v-else href="#" @click.prevent="go(c.path)">{{ c.label }}</a>
+        <strong v-if="i === crumbs.length - 1"><bdi>{{ c.label }}</bdi></strong>
+        <a v-else href="#" @click.prevent="go(c.path)"><bdi>{{ c.label }}</bdi></a>
       </template>
     </nav>
     <p v-else class="crumbs">
-      Results for “{{ query.trim() }}”
-      <button type="button" class="secondary small" @click="clearSearch">Clear search</button>
+      {{ t('files.resultsFor', { query: query.trim() }) }}
+      <button type="button" class="secondary small" @click="clearSearch">{{ t('files.clearSearch') }}</button>
     </p>
 
     <p v-if="files.error" role="alert" class="error">
-      {{ files.error }} <button type="button" class="secondary small" @click="files.refresh()">Try again</button>
+      {{ files.error }} <button type="button" class="secondary small" @click="files.refresh()">{{ t('common.tryAgain') }}</button>
     </p>
     <p v-if="notice" role="status" class="notice">{{ notice }}</p>
     <p v-if="files.uploading" role="status" class="notice">
-      <template v-if="files.progress.total">Uploading {{ Math.min(files.progress.done + 1, files.progress.total) }} of {{ files.progress.total }} — {{ files.progress.current }}</template>
-      <template v-else>Uploading…</template>
+      <template v-if="files.progress.total">{{ t('files.uploadingOf', { current: Math.min(files.progress.done + 1, files.progress.total), total: files.progress.total, name: files.progress.current }) }}</template>
+      <template v-else>{{ t('wikiTools.uploading') }}</template>
     </p>
 
     <form v-if="creating" class="inline" @submit.prevent="makeFolder">
-      <input id="new-folder-name" v-model="folderName" placeholder="Folder name" aria-label="Folder name" maxlength="255" />
-      <button type="submit">Create</button>
-      <button type="button" class="secondary" @click="creating = false">Cancel</button>
+      <input id="new-folder-name" v-model="folderName" :placeholder="t('files.folderName')" :aria-label="t('files.folderName')" dir="auto" maxlength="255" />
+      <button type="submit">{{ t('common.create') }}</button>
+      <button type="button" class="secondary" @click="creating = false">{{ t('common.cancel') }}</button>
     </form>
 
-    <p v-if="files.loading && rows.length === 0" class="hint">Loading…</p>
+    <p v-if="files.loading && rows.length === 0" class="hint">{{ t('common.loading') }}</p>
     <p v-else-if="rows.length === 0 && !files.error" class="empty">
-      <template v-if="searching">No file or folder has that name.</template>
-      <template v-else-if="atTop">Nothing to show yet.</template>
-      <template v-else>Nothing here yet — drag files or folders in, or press Upload files.</template>
+      <template v-if="searching">{{ t('files.noName') }}</template>
+      <template v-else-if="atTop">{{ t('files.nothingYet') }}</template>
+      <template v-else>{{ t('files.emptyFolder') }}</template>
     </p>
-    <p v-if="searching && files.partial" class="hint">Showing the first matches only — try a longer name to narrow it down.</p>
+    <p v-if="searching && files.partial" class="hint">{{ t('files.partial') }}</p>
 
     <ul v-if="rows.length" class="rows">
       <li v-for="item in rows" :key="pathOf(item)">
         <Icon :name="item.dir ? 'folder' : 'file'" :size="20" class="kind" />
         <form v-if="renaming === pathOf(item)" class="inline grow" @submit.prevent="doRename(item)">
-          <input id="rename-name" v-model="renameText" aria-label="New name" maxlength="255" />
-          <button type="submit">Save</button>
-          <button type="button" class="secondary" @click="renaming = null">Cancel</button>
+          <input id="rename-name" v-model="renameText" :aria-label="t('files.newName')" dir="auto" maxlength="255" />
+          <button type="submit">{{ t('common.save') }}</button>
+          <button type="button" class="secondary" @click="renaming = null">{{ t('common.cancel') }}</button>
         </form>
         <template v-else>
           <div class="name">
-            <a v-if="item.dir" href="#" @click.prevent="openItem(item)">{{ shownName(item) }}</a>
-            <a v-else :href="downloadUrl(item)" download>{{ shownName(item) }}</a>
-            <span v-if="searching" class="meta">in {{ whereIs(item) }}</span>
+            <a v-if="item.dir" href="#" @click.prevent="openItem(item)"><bdi>{{ shownName(item) }}</bdi></a>
+            <a v-else :href="downloadUrl(item)" download><bdi>{{ shownName(item) }}</bdi></a>
+            <span v-if="searching" class="meta">{{ t('files.in', { place: whereIs(item) }) }}</span>
           </div>
-          <span class="meta size">{{ item.dir ? '' : size(item.size) }}</span>
+          <span class="meta size">{{ item.dir ? '' : formatSize(item.size) }}</span>
           <span class="meta when">{{ when(item.modified) }}</span>
           <span v-if="!item.label" class="actions">
-            <a v-if="!item.dir" class="button secondary small" :href="downloadUrl(item)" download>Download</a>
-            <button type="button" class="secondary small" @click="startRename(item)">Rename</button>
-            <button type="button" class="secondary small" @click="doDelete(item)">Delete</button>
+            <a v-if="!item.dir" class="button secondary small" :href="downloadUrl(item)" download>{{ t('common.download') }}</a>
+            <button type="button" class="secondary small" @click="startRename(item)">{{ t('wiki.rename') }}</button>
+            <button type="button" class="secondary small" @click="doDelete(item)">{{ t('common.delete') }}</button>
           </span>
         </template>
       </li>
     </ul>
-    <p v-if="dragging" class="drop">{{ atTop ? 'Open My files or a team folder first, then drop your files there.' : 'Drop files or folders to upload them here' }}</p>
+    <p v-if="dragging" class="drop">{{ atTop ? t('files.topHint') : t('files.dropHere') }}</p>
   </div>
 </template>
 
@@ -353,7 +342,7 @@ async function restored(path: string) {
 }
 .size {
   width: 5rem;
-  text-align: right;
+  text-align: end;
 }
 .when {
   width: 7.5rem;

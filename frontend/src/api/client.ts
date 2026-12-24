@@ -1,12 +1,13 @@
+import { t } from '../i18n'
 import { checkSession } from '../session'
 
 export function loginError(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 401) return 'Incorrect account or password.'
-    if (e.status === 429) return 'Too many login attempts. Try again later.'
-    if (e.status === 400) return errorText(e, 'Check your login details.')
+    if (e.status === 401) return t('login.badCredentials')
+    if (e.status === 429) return t('login.tooMany')
+    if (e.status === 400) return errorText(e, t('login.checkDetails'))
   }
-  return 'Sign-in is temporarily unavailable. Check your connection and try again.'
+  return t('login.unavailable')
 }
 
 const BASE = '/api'

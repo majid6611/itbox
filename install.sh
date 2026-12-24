@@ -101,6 +101,21 @@ if [ -z "${SKIP_CONFIG:-}" ]; then
   read -r -p "Base domain [${default_domain}]: " base_domain
   base_domain=${base_domain:-$default_domain}
 
+  echo
+  echo "-- Language --"
+  echo "The default language of the web pages. Each person can choose their own,"
+  echo "and you can change the default later in Settings."
+  echo "  en = English   fr = Français   es = Español   fa = فارسی (Persian)"
+  while true; do
+    read -r -p "Default language [en]: " default_language
+    default_language=${default_language:-en}
+    default_language=${default_language,,}
+    case "$default_language" in
+      en|fr|es|fa) break ;;
+      *) echo "Type en, fr, es or fa." ;;
+    esac
+  done
+
   # Nobody ever needs to know or type this one.
   postgres_password=$(openssl rand -base64 24 | tr -d '/+=' | head -c 32)
 
@@ -109,6 +124,7 @@ if [ -z "${SKIP_CONFIG:-}" ]; then
   cat > "$REPO_ROOT/.env" <<EOF
 POSTGRES_PASSWORD=${postgres_password}
 BASE_DOMAIN=${base_domain}
+DEFAULT_LANGUAGE=${default_language}
 ADMIN_EMAIL=${admin_email}
 ADMIN_PASSWORD=${admin_password}
 EOF

@@ -1,8 +1,9 @@
+import { t } from '../i18n'
 import { watch, type Ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 
 export function useUnsavedChanges(dirty: Ref<boolean>, saving: Ref<boolean>) {
-  const canLeave = () => !saving.value && (!dirty.value || window.confirm('Discard your unsaved changes?'))
+  const canLeave = () => !saving.value && (!dirty.value || window.confirm(t('common.discardChanges')))
   onBeforeRouteLeave(canLeave)
   watch([dirty, saving], ([changed, pending], _, cleanup) => {
     if (!changed && !pending) return

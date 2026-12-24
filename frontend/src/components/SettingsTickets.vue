@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, formatDateTime, language } from '../i18n'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { api, errorText } from '../api/client'
 
@@ -29,7 +30,7 @@ const replies = ref<Record<number, string>>({})
 const replying = ref<number | null>(null)
 let timer: ReturnType<typeof setInterval> | undefined
 
-const when = (iso: string) => iso.replace('T', ' ').replace('Z', ' UTC')
+const when = (iso: string) => (language() === 'en' ? iso.replace('T', ' ').replace('Z', ' UTC') : formatDateTime(iso))
 
 async function load() {
   try {
@@ -56,29 +57,29 @@ async function send() {
     body.value = ''
     urgent.value = false
     openIds.value.add(id)
-    message.value = 'Sent. Support will answer here.'
+    message.value = t('tickets.sent')
     await load()
   } catch (e) {
     failed.value = true
-    message.value = errorText(e, 'Could not send the ticket. Try again in a moment.')
+    message.value = errorText(e, t('tickets.sendFailed'))
   } finally {
     sending.value = false
   }
 }
 
-async function reply(t: Ticket) {
-  const text = (replies.value[t.id] ?? '').trim()
+async function reply(ticket: Ticket) {
+  const text = (replies.value[ticket.id] ?? '').trim()
   if (!text || replying.value !== null) return
-  replying.value = t.id
+  replying.value = ticket.id
   message.value = ''
   failed.value = false
   try {
-    await api.post(`/support/tickets/${t.id}/messages`, { body: text })
-    replies.value[t.id] = ''
+    await api.post(`/support/tickets/${ticket.id}/messages`, { body: text })
+    replies.value[ticket.id] = ''
     await load()
   } catch (e) {
     failed.value = true
-    message.value = errorText(e, 'Could not send your message. Try again in a moment.')
+    message.value = errorText(e, t('tickets.replyFailed'))
   } finally {
     replying.value = null
   }
@@ -89,9 +90,9 @@ function toggle(id: number) {
   else openIds.value.add(id)
 }
 
-function state(t: Ticket) {
-  if (t.status === 'closed') return 'Closed'
-  return t.waiting_on === 'customer' ? 'Support answered' : 'Waiting for support'
+function state(ticket: Ticket) {
+  if (ticket.status === 'closed') return t('tickets.closed')
+  return ticket.waiting_on === 'customer' ? t('tickets.answered') : t('tickets.waiting')
 }
 
 onMounted(() => {
@@ -107,49 +108,49 @@ onUnmounted(() => {
 
 <template>
   <section class="card" aria-labelledby="tickets-title">
-    <h2 id="tickets-title">Support tickets</h2>
-    <p v-if="loadFailed && !data" class="hint">Could not load your tickets. They will appear here when the connection is back.</p>
-    <p v-else-if="data && !data.available" class="hint">Support tickets need a licence key. Enter it in About first.</p>
+    <h2 id="tickets-title">{{ t('tickets.title') }}</h2>
+    <p v-if="loadFailed && !data" class="hint">{{ t('tickets.loadFailed') }}</p>
+    <p v-else-if="data && !data.available" class="hint">{{ t('tickets.needKey') }}</p>
     <template v-else-if="data">
       <form class="new" @submit.prevent="send">
         <label>
-          Subject
-          <input v-model="title" type="text" maxlength="120" required placeholder="What is the problem, in a few words?" />
+          {{ t('tickets.subject') }}
+          <input v-model="title" type="text" maxlength="120" required :placeholder="t('tickets.subjectPlaceholder')" />
         </label>
         <label>
-          Details
-          <textarea v-model="body" rows="4" maxlength="5000" required placeholder="What happened, what you expected, and since when." />
+          {{ t('tickets.details') }}
+          <textarea v-model="body" rows="4" maxlength="5000" required :placeholder="t('tickets.detailsPlaceholder')" />
         </label>
-        <label class="check"><input v-model="attach" type="checkbox" /> Include a diagnostic file about this server (recommended)</label>
-        <label class="check"><input v-model="urgent" type="checkbox" /> This is urgent (the system is down or data is at risk)</label>
+        <label class="check"><input v-model="attach" type="checkbox" /> {{ t('tickets.attach') }}</label>
+        <label class="check"><input v-model="urgent" type="checkbox" /> {{ t('tickets.urgent') }}</label>
         <div class="actions">
-          <button type="submit" :disabled="sending || !title.trim() || !body.trim()">{{ sending ? 'Sending…' : 'Send to support' }}</button>
+          <button type="submit" :disabled="sending || !title.trim() || !body.trim()">{{ sending ? t('support.sending') : t('support.send') }}</button>
         </div>
       </form>
 
-      <p v-if="data.tickets.length === 0" class="hint">No tickets yet.</p>
+      <p v-if="data.tickets.length === 0" class="hint">{{ t('tickets.none') }}</p>
       <ul v-else class="tickets">
-        <li v-for="t in data.tickets" :key="t.id">
-          <button type="button" class="head" :aria-expanded="openIds.has(t.id)" @click="toggle(t.id)">
-            <span class="name">{{ t.title }}</span>
-            <span v-if="t.severity === 'urgent'" class="pill urgent">urgent</span>
-            <span class="pill" :class="t.status === 'closed' ? 'closed' : t.waiting_on === 'customer' ? 'answered' : 'open'">{{ state(t) }}</span>
+        <li v-for="tk in data.tickets" :key="tk.id">
+          <button type="button" class="head" :aria-expanded="openIds.has(tk.id)" @click="toggle(tk.id)">
+            <span class="name" dir="auto">{{ tk.title }}</span>
+            <span v-if="tk.severity === 'urgent'" class="pill urgent">{{ t('tickets.urgentPill') }}</span>
+            <span class="pill" :class="tk.status === 'closed' ? 'closed' : tk.waiting_on === 'customer' ? 'answered' : 'open'">{{ state(tk) }}</span>
           </button>
-          <div v-if="openIds.has(t.id)" class="thread">
-            <div v-for="m in t.messages" :key="m.id" class="msg" :class="m.author">
-              <div class="hint">{{ m.author === 'support' ? 'Support' : 'You' }} · {{ when(m.at) }}</div>
-              <p>{{ m.body }}</p>
+          <div v-if="openIds.has(tk.id)" class="thread">
+            <div v-for="m in tk.messages" :key="m.id" class="msg" :class="m.author">
+              <div class="hint">{{ m.author === 'support' ? t('tickets.supportAuthor') : t('tickets.you') }} · {{ when(m.at) }}</div>
+              <p dir="auto">{{ m.body }}</p>
             </div>
-            <form class="replybox" @submit.prevent="reply(t)">
+            <form class="replybox" @submit.prevent="reply(tk)">
               <textarea
-                v-model="replies[t.id]"
+                v-model="replies[tk.id]"
                 rows="2"
                 maxlength="5000"
-                :aria-label="t.status === 'closed' ? 'Reply to reopen this ticket' : 'Reply'"
-                :placeholder="t.status === 'closed' ? 'Reply to reopen this ticket' : 'Reply'"
+                :aria-label="tk.status === 'closed' ? t('tickets.reopen') : t('tickets.reply')"
+                :placeholder="tk.status === 'closed' ? t('tickets.reopen') : t('tickets.reply')"
               />
-              <button type="submit" :disabled="replying !== null || !(replies[t.id] ?? '').trim()">
-                {{ replying === t.id ? 'Sending…' : 'Send' }}
+              <button type="submit" :disabled="replying !== null || !(replies[tk.id] ?? '').trim()">
+                {{ replying === tk.id ? t('support.sending') : t('tickets.send') }}
               </button>
             </form>
           </div>
@@ -221,7 +222,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  text-align: left;
+  text-align: start;
   font: inherit;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--border);

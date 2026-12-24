@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { defineStore } from 'pinia'
 import { api, ApiError, errorText } from '../api/client'
 import { foldersNeeded, type UploadItem } from '../utils/dropEntries'
@@ -22,7 +23,7 @@ export interface TrashEntry {
   from: string
 }
 
-const UNREACHABLE = "Couldn't reach the file share. Check your connection and try again."
+const unreachable = () => t('files.shareUnreachable')
 
 // The path to send for a row: a search result already carries its full path.
 export function itemPath(folder: string, item: FileItem, fromSearch: boolean): string {
@@ -48,7 +49,7 @@ export const useFilesStore = defineStore('files', {
   }),
   actions: {
     fail(e: unknown) {
-      this.error = errorText(e, UNREACHABLE)
+      this.error = errorText(e, unreachable())
     },
     async open(path: string) {
       this.loading = true
@@ -109,7 +110,7 @@ export const useFilesStore = defineStore('files', {
             // "already there" is fine — dropping into an existing folder merges.
             if (!(e instanceof ApiError && e.status === 409)) {
               broken.add(dir)
-              failed.push(`folder ${dir}: ${errorText(e, 'could not be created')}`)
+              failed.push(t('files.folderFailed', { name: dir, reason: errorText(e, t('files.couldNotCreate')) }))
             }
           }
         }
@@ -118,12 +119,12 @@ export const useFilesStore = defineStore('files', {
           this.progress = { done, total, current: file.name }
           const label = dir ? `${dir}/${file.name}` : file.name
           if ([...broken].some((b) => dir === b || dir.startsWith(b + '/'))) {
-            failed.push(`${label}: its folder could not be created`)
+            failed.push(t('files.parentFailed', { name: label }))
           } else {
             try {
               await api.putFile(dir ? `${base}/${dir}` : base, file.name, file)
             } catch (e) {
-              failed.push(`${label}: ${errorText(e, 'could not be uploaded')}`)
+              failed.push(`${label}: ${errorText(e, t('files.couldNotUpload'))}`)
             }
           }
           done++
@@ -133,7 +134,7 @@ export const useFilesStore = defineStore('files', {
         this.progress = { done: 0, total: 0, current: '' }
       }
       await this.open(base)
-      if (failed.length) this.error = `Not uploaded — ${failed.join(' ')}`
+      if (failed.length) this.error = t('files.notUploaded', { list: failed.join(' ') })
     },
     async newFolder(name: string) {
       await this.change(() => api.post('/portal/files/folder', { path: this.path, name }))

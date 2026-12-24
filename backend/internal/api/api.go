@@ -24,13 +24,15 @@ import (
 )
 
 type Server struct {
-	reportKick   chan struct{} // wakes the support reporter after a health change
-	accessRun    accessRunner  // Docker for support access; tests swap it
-	code         accessMemory  // the live support-access code, memory only
-	portalHealth singleflight.Group
-	fileIdxOnce  sync.Once // the web file browser's shared search index
-	fileIdx      *filebrowser.Index
-	recoveryMu   sync.Mutex // exclude module recovery during full database replacement
+	// DefaultLanguage is what the installer chose (DEFAULT_LANGUAGE).
+	DefaultLanguage string
+	reportKick      chan struct{} // wakes the support reporter after a health change
+	accessRun       accessRunner  // Docker for support access; tests swap it
+	code            accessMemory  // the live support-access code, memory only
+	portalHealth    singleflight.Group
+	fileIdxOnce     sync.Once // the web file browser's shared search index
+	fileIdx         *filebrowser.Index
+	recoveryMu      sync.Mutex // exclude module recovery during full database replacement
 	// One backup or restore owns the destination until it finishes.
 	runMu    sync.Mutex
 	runDone  chan struct{}
@@ -124,6 +126,7 @@ func NewRouter(s *Server) http.Handler {
 	registerBilling(api, s)
 	registerTickets(api, s)
 	registerAuth(api, s)
+	registerLanguage(api, s)
 	registerModules(api, s)
 	registerUsers(api, s)
 	registerGroups(api, s)

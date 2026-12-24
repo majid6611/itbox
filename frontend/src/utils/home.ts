@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { CalendarEvent, ChatCustomGroup } from '../api/types'
 import type { TargetKind } from '../stores/chat'
 
@@ -20,7 +21,7 @@ export function unreadRows(unread: Record<string, number>, customGroups: ChatCus
     const raw = key.slice(i + 1)
     if (kind === 'custom') {
       const id = Number(raw)
-      rows.push({ key, kind, name: id, count, label: customGroups.find((g) => g.id === id)?.name ?? 'A group chat' })
+      rows.push({ key, kind, name: id, count, label: customGroups.find((g) => g.id === id)?.name ?? t('home.aGroupChat') })
     } else {
       rows.push({ key, kind, name: raw, count, label: raw })
     }

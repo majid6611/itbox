@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import { computed, onMounted } from 'vue'
+import Rich from '../components/Rich.vue'
 import FileShareGuide from '../components/FileShareGuide.vue'
 import { useModulesStore } from '../stores/modules'
 
@@ -12,20 +14,16 @@ const isPrivate = computed(() => modules.statuses['fileshare-webdav']?.visibilit
 
 <template>
   <div>
-    <h1>File Share</h1>
-    <p class="subtitle">
-      This is what to tell your staff. Employees also see this same guide under <strong>Files</strong> in their portal.
-    </p>
-    <p v-if="isPrivate" class="hint">
-      This module is set to <strong>Private</strong>: it works from the office network and over the VPN, not from the internet.
-    </p>
+    <h1>{{ t('share.title') }}</h1>
+    <p class="subtitle"><Rich k="share.lead" /></p>
+    <p v-if="isPrivate" class="hint"><Rich k="share.private" /></p>
     <div v-if="modules.loadFailed" role="alert">
-      Couldn’t load file sharing settings.
-      <button :disabled="modules.loading" @click="modules.refreshStatus()">Retry</button>
+      {{ t('share.loadFailed') }}
+      <button :disabled="modules.loading" @click="modules.refreshStatus()">{{ t('common.retry') }}</button>
     </div>
-    <p v-else-if="modules.loading" role="status">Loading file sharing settings…</p>
+    <p v-else-if="modules.loading" role="status">{{ t('share.loading') }}</p>
     <FileShareGuide v-else-if="hostname" :hostname="hostname" />
-    <p v-else class="hint">Install and start the File Share module first.</p>
+    <p v-else class="hint">{{ t('share.installFirst') }}</p>
   </div>
 </template>
 
