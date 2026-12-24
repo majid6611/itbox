@@ -16,10 +16,11 @@ cd itbox
 ```
 
 `install.sh` installs Docker if it isn't already there, asks for the
-admin account (email + a password, entered twice and hidden) and the
+admin account (email + a password, entered twice and hidden), the
 domain this deployment is reached at (`localhost` is fine for trying it
 out — no setup needed, `*.localhost` resolves to your own machine
-automatically), then starts everything. That's the whole install — no
+automatically) and the default language of the web pages (see
+"Languages"), then starts everything. That's the whole install — no
 manual `.env` editing, no compiler, nothing else to configure first.
 
 Safe to re-run: if `.env` already exists, it's left alone by default, so
@@ -392,6 +393,51 @@ What the platform does on its own, and what it tells people:
 To move a pinned image forward: pull the new one, copy its digest
 (`docker image inspect <image> --format '{{index .RepoDigests 0}}'`) into the
 compose file, bump the module's `version`, and test an install.
+
+## Languages
+
+The web pages come in English (`en`), French (`fr`), Spanish (`es`) and Persian
+(`fa`, laid out right to left, with Persian digits and dates).
+
+**Choosing one**
+
+- At install, `install.sh` asks for the default. It is stored as
+  `DEFAULT_LANGUAGE` in `.env` (English if unset).
+- The admin can change it for the whole company under **Settings → Company
+  language**. This also changes the sign-in pages.
+- Each person can pick their own: employees on their **Account** page, the
+  admin in the **Language** box in Settings. Choosing "Company default" there
+  goes back to following the company.
+
+A person's own choice wins over the company language, which wins over
+`DEFAULT_LANGUAGE`. The sign-in pages have no language menu: they show the
+language last used in that browser, otherwise the company's.
+
+**What stays English:** server error messages, the desktop chat app, alert
+messages, phone voice prompts, calendar invitations, log and audit entries, and
+the vendor-side support pages. In Persian the calendar keeps a Gregorian month
+grid, and date pickers are the browser's own.
+
+The French, Spanish and Persian texts have not been reviewed by native
+speakers yet.
+
+**Changing or adding texts**
+
+- All texts are in `frontend/src/locales/<code>.json`. A new text needs an entry
+  in all four files; `npm test` fails on a missing key or a placeholder or plural
+  form that doesn't match. Write a literal `@` as `{'@'}`.
+- Use `t()`, `tn()` (plurals) and the date, number and size helpers from
+  `frontend/src/i18n`, not `toLocaleString`.
+- Module names and descriptions are translated under `modules.<id>` in the
+  locale files. A module without an entry shows the English text from its
+  manifest.
+- In CSS use `margin-inline-start`, `text-align: start` and the like, not left
+  and right, so Persian lays out correctly. Put class `flip` on arrows that
+  should mirror.
+
+**Adding a language:** add it to `LANGUAGES` and `loaders` in
+`frontend/src/i18n/index.ts`, add its locale file, and add its code to
+`backend/internal/api/language.go` and the language question in `install.sh`.
 
 ## Sign-in and permissions
 
