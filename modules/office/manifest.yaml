@@ -1,0 +1,24 @@
+id: office
+name: Office
+description: >-
+  Edit Word, Excel and PowerPoint files from the Files page, right in the
+  browser. Several people can work on the same file at once, and it is saved
+  back to the shared drive. Needs File Share. Uses about 1 GB of memory and
+  3 GB of disk.
+category: collaboration
+version: "1.0.0"
+compose_file: docker-compose.yaml
+needs_disk_mb: 4096
+requires:
+  - fileshare-webdav
+config_schema:
+  - key: jwt_secret
+    label: Editor key
+    type: secret
+    default: ""
+    hidden: true
+path_routes:
+  - path: /office-editor
+    service: onlyoffice
+    port: 80
+    strip_prefix: true

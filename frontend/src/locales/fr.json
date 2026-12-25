@@ -531,6 +531,10 @@
       "mesh": "parc",
       "networking": "réseau",
       "storage": "stockage"
+    },
+    "office": {
+      "name": "Bureautique",
+      "description": "Modifiez des fichiers Word, Excel et PowerPoint depuis la page Fichiers, directement dans le navigateur. Plusieurs personnes peuvent travailler sur le même fichier, enregistré ensuite sur le lecteur partagé. Nécessite le partage de fichiers. Utilise environ 1 Go de mémoire et 3 Go de disque."
     }
   },
   "status": {

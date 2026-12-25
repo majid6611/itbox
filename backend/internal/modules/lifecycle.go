@@ -446,6 +446,17 @@ func (m *Manager) Install(ctx context.Context, moduleID string, config map[strin
 		}
 	}
 
+	if missing := missingRequirement(manifest.Requires, func(id string) bool {
+		_, ok, err := m.GetInstalled(ctx, id)
+		return err == nil && ok
+	}); missing != "" {
+		name := missing
+		if other, ok := m.registry.Get(missing); ok {
+			name = other.Name
+		}
+		return fmt.Errorf("Install %s first.", name)
+	}
+
 	// A first install must fit the server. A module that is already
 	// installed (an update, a retry) already counts in what is used.
 	var already int
@@ -745,4 +756,14 @@ func (m *Manager) ListStatuses(ctx context.Context) ([]Status, error) {
 		}
 	}
 	return result, nil
+}
+
+// missingRequirement returns the first required module that isn't installed, or "".
+func missingRequirement(requires []string, installed func(id string) bool) string {
+	for _, id := range requires {
+		if !installed(id) {
+			return id
+		}
+	}
+	return ""
 }

@@ -60,6 +60,10 @@ type Manifest struct {
 	Routes           []Route          `yaml:"routes" json:"routes,omitempty"`
 	PathRoutes       []PathRoute      `yaml:"path_routes,omitempty" json:"path_routes,omitempty"`
 
+	// Requires lists modules that must already be installed: this one is
+	// useless without them (the office editor without a file share).
+	Requires []string `yaml:"requires,omitempty" json:"requires,omitempty"`
+
 	// NeedsDiskMB is roughly the disk the module's images and data take once
 	// installed, for the free-space check before installing (default 1024).
 	// Leave it out unless the images are unusually big.

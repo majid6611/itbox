@@ -1,0 +1,36 @@
+# Cap each container's log (Docker keeps them forever otherwise, and a chatty
+# container can fill a small disk): 3 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  default: {}
+  edge:
+    external: true
+    name: it-platform-edge
+
+services:
+  onlyoffice:
+    logging: *logging
+    image: onlyoffice/documentserver:10.0.0@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3
+    restart: unless-stopped
+    mem_limit: 2g
+    environment:
+      JWT_SECRET: ${jwt_secret}
+      # It fetches and saves files through the backend, which has a private
+      # address. Every request is signed with JWT_SECRET.
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+    volumes:
+      # Edits not yet written to the share live here, so a restart keeps them.
+      - office_lib:/var/lib/onlyoffice
+      - office_data:/var/www/onlyoffice/Data
+    networks:
+      - default
+      - edge
+
+volumes:
+  office_lib:
+  office_data:

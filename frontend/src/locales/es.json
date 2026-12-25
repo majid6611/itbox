@@ -531,6 +531,10 @@
       "mesh": "equipos",
       "networking": "red",
       "storage": "almacenamiento"
+    },
+    "office": {
+      "name": "Ofimática",
+      "description": "Edite archivos de Word, Excel y PowerPoint desde la página Archivos, directamente en el navegador. Varias personas pueden trabajar en el mismo archivo, que se guarda en la unidad compartida. Requiere el uso compartido de archivos. Usa alrededor de 1 GB de memoria y 3 GB de disco."
     }
   },
   "status": {
