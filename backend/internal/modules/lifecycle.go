@@ -315,8 +315,9 @@ func (m *Manager) pathRouteTargets(moduleID string, routes []PathRoute) []proxy.
 	targets := make([]proxy.PathRouteTarget, 0, len(routes))
 	for _, r := range routes {
 		targets = append(targets, proxy.PathRouteTarget{
-			Path:     r.Path,
-			Upstream: m.upstream(moduleID, Route{Service: r.Service, Port: r.Port}),
+			Path:        r.Path,
+			Upstream:    m.upstream(moduleID, Route{Service: r.Service, Port: r.Port}),
+			StripPrefix: r.StripPrefix,
 		})
 	}
 	return targets

@@ -82,3 +82,34 @@ func TestDiskFullDuringRouteWrite(t *testing.T) {
 		t.Fatalf("temporary files left: %v %v", entries, err)
 	}
 }
+
+func TestPathRouteStripPrefix(t *testing.T) {
+	m := NewManager(noReload{}, t.TempDir(), "fixture")
+	write := func(strip bool) string {
+		t.Helper()
+		if err := m.SetPathRoutes(t.Context(), "office", []PathRouteTarget{{Path: "/office-editor", Upstream: "x:80", StripPrefix: strip}}); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(m.pathRouteConfPath("office"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	extra := []string{
+		"rewrite ^/office-editor/(.*)$ /$1 break;",
+		"proxy_set_header X-Forwarded-Host $http_host/office-editor;",
+		"client_max_body_size 100m;",
+	}
+	stripped, plain := write(true), write(false)
+	for _, want := range append([]string{"location /office-editor/ {"}, extra...) {
+		if !strings.Contains(stripped, want) {
+			t.Errorf("stripping route lacks %q:\n%s", want, stripped)
+		}
+	}
+	for _, not := range extra {
+		if strings.Contains(plain, not) {
+			t.Errorf("plain route must not have %q", not)
+		}
+	}
+}

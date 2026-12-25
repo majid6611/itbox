@@ -359,6 +359,10 @@ func (m *Manager) pruneVhosts(moduleID string, keep map[string]bool) (bool, erro
 type PathRouteTarget struct {
 	Path     string
 	Upstream string
+	// StripPrefix is for a service that expects to live at "/" (ONLYOFFICE):
+	// the prefix is removed from the request and announced to the service in
+	// X-Forwarded-Host, so the links it builds keep it.
+	StripPrefix bool
 }
 
 // SetPathRoutes writes (or overwrites) one module's path-based proxy
@@ -373,6 +377,13 @@ func (m *Manager) SetPathRoutes(ctx context.Context, moduleID string, targets []
 	}
 	var conf string
 	for _, t := range targets {
+		extra := ""
+		if t.StripPrefix {
+			extra = fmt.Sprintf(`        rewrite ^%[1]s/(.*)$ /$1 break;
+        proxy_set_header X-Forwarded-Host $http_host%[1]s;
+        client_max_body_size 100m;
+`, t.Path)
+		}
 		conf += fmt.Sprintf(`    location %s/ {
         resolver 127.0.0.11 valid=10s;
         set $upstream "http://%s";
@@ -394,8 +405,8 @@ func (m *Manager) SetPathRoutes(ctx context.Context, moduleID string, targets []
         # chat connection after its default 60s read/send timeout.
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
-    }
-`, t.Path, t.Upstream)
+%s    }
+`, t.Path, t.Upstream, extra)
 	}
 	if err := writeConfig(m.pathRouteConfPath(moduleID), []byte(conf)); err != nil {
 		return fmt.Errorf("write nginx path routes for %s: %w", moduleID, err)

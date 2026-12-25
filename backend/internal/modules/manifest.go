@@ -44,6 +44,8 @@ type PathRoute struct {
 	Path    string `yaml:"path" json:"path"`
 	Service string `yaml:"service" json:"service"`
 	Port    int    `yaml:"port" json:"port"`
+	// StripPrefix removes Path before the request reaches the service.
+	StripPrefix bool `yaml:"strip_prefix,omitempty" json:"strip_prefix,omitempty"`
 }
 
 type Manifest struct {
