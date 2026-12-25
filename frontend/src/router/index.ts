@@ -25,6 +25,7 @@ const Calendar = () => import('../views/portal/Calendar.vue')
 const Contacts = () => import('../views/portal/Contacts.vue')
 const Phone = () => import('../views/portal/Phone.vue')
 const Files = () => import('../views/portal/Files.vue')
+const Office = () => import('../views/portal/Office.vue')
 const Home = () => import('../views/portal/Home.vue')
 const Account = () => import('../views/portal/Account.vue')
 const FileShare = () => import('../views/FileShare.vue')
@@ -55,6 +56,7 @@ const router = createRouter({
     { path: '/portal/contacts', name: 'portal-contacts', component: Contacts },
     { path: '/portal/phone', name: 'portal-phone', component: Phone },
     { path: '/portal/files', name: 'portal-files', component: Files },
+    { path: '/portal/office', name: 'portal-office', component: Office },
     { path: '/portal/account', name: 'portal-account', component: Account },
     { path: '/file-share', name: 'file-share', component: FileShare },
   ],

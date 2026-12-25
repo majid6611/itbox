@@ -244,7 +244,15 @@
     "trashEmpty": "La corbeille est vide.",
     "deletedOn": "supprimé le {date}",
     "from": "depuis {place}",
-    "restore": "Restaurer"
+    "restore": "Restaurer",
+    "newDocument": "Nouveau document",
+    "documentType": "Type",
+    "documentName": "Nom",
+    "kindDocx": "Document",
+    "kindXlsx": "Classeur",
+    "kindPptx": "Présentation",
+    "backToFiles": "Retour aux fichiers",
+    "editorFailed": "Impossible d'ouvrir ce document dans l'éditeur. Il est peut-être endommagé, ou l'éditeur démarre encore."
   },
   "phone": {
     "saveFailed": "Enregistrement impossible.",

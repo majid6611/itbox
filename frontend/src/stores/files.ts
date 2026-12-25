@@ -31,6 +31,10 @@ export function itemPath(folder: string, item: FileItem, fromSearch: boolean): s
   return `${folder}/${item.name}`
 }
 
+// What the Office module's editor can open.
+export type DocumentKind = 'docx' | 'xlsx' | 'pptx'
+export const editable = (name: string) => /\.(docx|xlsx|pptx)$/i.test(name)
+
 const q = (p: string) => encodeURIComponent(p)
 
 export const useFilesStore = defineStore('files', {
@@ -135,6 +139,17 @@ export const useFilesStore = defineStore('files', {
       }
       await this.open(base)
       if (failed.length) this.error = t('files.notUploaded', { list: failed.join(' ') })
+    },
+    // Makes a blank document in the open folder; returns its path, or null.
+    async newDocument(kind: DocumentKind, name: string): Promise<string | null> {
+      this.error = ''
+      try {
+        const res = await api.post<{ path: string }>('/portal/office/new', { path: this.path, kind, name })
+        return res.path
+      } catch (e) {
+        this.fail(e)
+        return null
+      }
     },
     async newFolder(name: string) {
       await this.change(() => api.post('/portal/files/folder', { path: this.path, name }))

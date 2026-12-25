@@ -3,10 +3,17 @@ import { t, formatDate, formatSize } from '../i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from './Icon.vue'
 import FileTrash from './FileTrash.vue'
-import { itemPath, useFilesStore, type FileItem } from '../stores/files'
+import { useRouter } from 'vue-router'
+import { editable, itemPath, useFilesStore, type DocumentKind, type FileItem } from '../stores/files'
+import { usePortalModulesStore } from '../stores/portalModules'
 import { itemsFromDrop, itemsFromFileList, MAX_FILES, type UploadItem } from '../utils/dropEntries'
 
 const files = useFilesStore()
+const router = useRouter()
+const modules = usePortalModulesStore()
+// The editor needs both the Office module and the file share.
+const officeOn = computed(() => !!modules.modules.office && !!modules.fileshareHostname)
+const opensInEditor = (item: FileItem) => officeOn.value && !item.dir && editable(item.name)
 const view = ref<'files' | 'trash'>('files')
 const query = ref('')
 const notice = ref('')
@@ -55,6 +62,28 @@ function go(path: string) {
 function openItem(item: FileItem) {
   if (!item.dir) return
   go(pathOf(item))
+}
+
+const editorRoute = (path: string) => ({ name: 'portal-office', query: { path } })
+
+// ---- new document ----
+const writing = ref(false)
+const docKind = ref<DocumentKind>('docx')
+const docName = ref('')
+async function startDocument() {
+  writing.value = true
+  creating.value = false
+  docName.value = ''
+  await nextTick()
+  document.getElementById('new-document-name')?.focus()
+}
+async function makeDocument() {
+  const name = docName.value.trim()
+  if (!name) return
+  writing.value = false
+  notice.value = ''
+  const path = await files.newDocument(docKind.value, name)
+  if (path) router.push(editorRoute(path))
 }
 
 const when = (iso?: string) => (iso ? formatDate(iso, { month: 'short', day: 'numeric', year: 'numeric' }) : '')
@@ -167,6 +196,7 @@ async function restored(path: string) {
         <button type="button" :disabled="files.uploading" @click="picker?.click()">{{ t('files.uploadFiles') }}</button>
         <button type="button" class="secondary" :disabled="files.uploading" @click="folderPicker?.click()">{{ t('files.uploadFolder') }}</button>
         <button type="button" class="secondary" @click="startFolder">{{ t('files.newFolder') }}</button>
+        <button v-if="officeOn" type="button" class="secondary" @click="startDocument">{{ t('files.newDocument') }}</button>
         <input ref="picker" type="file" multiple hidden :aria-label="t('files.chooseFiles')" @change="onPick" />
         <input ref="folderPicker" type="file" webkitdirectory hidden :aria-label="t('files.chooseFolder')" @change="onPick" />
       </template>
@@ -200,6 +230,17 @@ async function restored(path: string) {
       <button type="button" class="secondary" @click="creating = false">{{ t('common.cancel') }}</button>
     </form>
 
+    <form v-if="writing && !atTop && !searching" class="inline" @submit.prevent="makeDocument">
+      <select v-model="docKind" :aria-label="t('files.documentType')">
+        <option value="docx">{{ t('files.kindDocx') }}</option>
+        <option value="xlsx">{{ t('files.kindXlsx') }}</option>
+        <option value="pptx">{{ t('files.kindPptx') }}</option>
+      </select>
+      <input id="new-document-name" v-model="docName" :placeholder="t('files.documentName')" :aria-label="t('files.documentName')" dir="auto" maxlength="250" />
+      <button type="submit">{{ t('common.create') }}</button>
+      <button type="button" class="secondary" @click="writing = false">{{ t('common.cancel') }}</button>
+    </form>
+
     <p v-if="files.loading && rows.length === 0" class="hint">{{ t('common.loading') }}</p>
     <p v-else-if="rows.length === 0 && !files.error" class="empty">
       <template v-if="searching">{{ t('files.noName') }}</template>
@@ -219,6 +260,7 @@ async function restored(path: string) {
         <template v-else>
           <div class="name">
             <a v-if="item.dir" href="#" @click.prevent="openItem(item)"><bdi>{{ shownName(item) }}</bdi></a>
+            <router-link v-else-if="opensInEditor(item)" :to="editorRoute(pathOf(item))"><bdi>{{ shownName(item) }}</bdi></router-link>
             <a v-else :href="downloadUrl(item)" download><bdi>{{ shownName(item) }}</bdi></a>
             <span v-if="searching" class="meta">{{ t('files.in', { place: whereIs(item) }) }}</span>
           </div>

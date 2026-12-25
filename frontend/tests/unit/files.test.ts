@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { api, ApiError } from '../../src/api/client'
-import { useFilesStore, itemPath } from '../../src/stores/files'
+import { useFilesStore, itemPath, editable } from '../../src/stores/files'
 
 beforeEach(() => setActivePinia(createPinia()))
 afterEach(() => vi.restoreAllMocks())
@@ -174,4 +174,24 @@ it('files inside a folder that could not be made are reported, not silently drop
   expect(put).toHaveBeenCalledTimes(1) // only b.txt
   expect(s.error).toContain('a.txt')
   expect(s.error).toContain('D')
+})
+
+it('only Word, Excel and PowerPoint files are editable', () => {
+  for (const n of ['A.DOCX', 'b.xlsx', 'c.Pptx']) expect(editable(n)).toBe(true)
+  for (const n of ['a.doc', 'a.pdf', 'docx', 'a.docx.zip']) expect(editable(n)).toBe(false)
+})
+
+it('newDocument creates in the open folder and returns the new path', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ path: 'alice/docs/Plan.docx' })
+  const s = useFilesStore()
+  s.path = 'alice/docs'
+  expect(await s.newDocument('docx', 'Plan')).toBe('alice/docs/Plan.docx')
+  expect(post).toHaveBeenCalledWith('/portal/office/new', { path: 'alice/docs', kind: 'docx', name: 'Plan' })
+})
+
+it('newDocument reports a failure and returns null', async () => {
+  vi.spyOn(api, 'post').mockRejectedValue(new ApiError(503, 'The editor is off'))
+  const s = useFilesStore()
+  expect(await s.newDocument('xlsx', 'x')).toBeNull()
+  expect(s.error).not.toBe('')
 })

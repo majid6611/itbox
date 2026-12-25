@@ -244,7 +244,15 @@
     "trashEmpty": "La papelera está vacía.",
     "deletedOn": "eliminado el {date}",
     "from": "de {place}",
-    "restore": "Restaurar"
+    "restore": "Restaurar",
+    "newDocument": "Documento nuevo",
+    "documentType": "Tipo",
+    "documentName": "Nombre",
+    "kindDocx": "Documento",
+    "kindXlsx": "Hoja de cálculo",
+    "kindPptx": "Presentación",
+    "backToFiles": "Volver a Archivos",
+    "editorFailed": "No se pudo abrir este documento en el editor. Puede estar dañado, o el editor aún se está iniciando."
   },
   "phone": {
     "saveFailed": "No se pudo guardar.",

@@ -244,7 +244,15 @@
     "trashEmpty": "Trash is empty.",
     "deletedOn": "deleted {date}",
     "from": "from {place}",
-    "restore": "Restore"
+    "restore": "Restore",
+    "newDocument": "New document",
+    "documentType": "Type",
+    "documentName": "Name",
+    "kindDocx": "Document",
+    "kindXlsx": "Spreadsheet",
+    "kindPptx": "Presentation",
+    "backToFiles": "Back to Files",
+    "editorFailed": "This document couldn't be opened in the editor. It may be damaged, or the editor may still be starting."
   },
   "phone": {
     "saveFailed": "Could not save.",
