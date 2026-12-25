@@ -13,12 +13,12 @@ together. Today they can only download a file, change it and upload it again.
 - Several people opening the same file edit it together.
 - Create a new blank document, spreadsheet or presentation.
 - Same login and same folder permissions as the Files page today.
-- Persian text displays correctly.
 
 ## Not in the first version
 
 Phone editing, sharing links outside the company, version history, editing other
-formats (.doc, .odt, PDF and so on stay download-only), a separate Office page.
+formats (.doc, .odt, PDF and so on stay download-only), a separate Office page,
+fixing Persian display in existing documents (not important for now).
 
 ## It has failed if
 
@@ -70,9 +70,7 @@ ONLYOFFICE lacks it.
   formulas, charts, dropdowns and conditional colouring.
 - About 600 MB of memory with two users on small files; 3.1 GB on disk.
 - Persian shows disconnected letters in Calibri, Cambria and Tahoma. Arial and
-  DejaVu Sans are fine. New files avoid this through Arial. Existing files in
-  the other fonts should be fixed in the container too, if a free font
-  substitution can do it; if not, say so to the customer.
+  DejaVu Sans are fine. New files use Arial; existing files are left as they are.
 - The editor service restarted once about two minutes after first start and
   an open editor lost its connection.
 

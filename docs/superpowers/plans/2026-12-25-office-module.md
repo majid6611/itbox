@@ -66,19 +66,9 @@ ONLYOFFICE under a sub-path needs the prefix removed and announced in `X-Forward
 - [ ] **Step 6:** Install on the local dev stack (POST `/api/modules/office/install`; dev stack only, not the registry). `curl -s -o /dev/null -w '%{http_code}' http://localhost/office-editor/web-apps/apps/api/documents/api.js` → `200`.
 - [ ] **Step 7:** Commit `Office module: ONLYOFFICE served at /office-editor`.
 
-### Task 3: Persian in existing documents
+### Task 3: Persian in existing documents (skipped)
 
-Arial and DejaVu Sans render Persian; Calibri, Cambria and Tahoma show disconnected letters.
-
-**Files:**
-- Create only if it works: `modules/office/service/Dockerfile` (and then in Task 2's compose `build: ${MODULE_DIR}/service`, image `majidphp/itbox-office:${MODULE_VERSION}`, plus a matrix row in `.github/workflows/publish-images.yml`)
-- Create: `scripts/office-fonts-test.py` (writes a docx with one Persian line each in Calibri, Cambria, Tahoma, Arial)
-
-- [ ] **Step 1:** Write the script, open its file in the running editor, screenshot → reproduces the broken letters in three fonts.
-- [ ] **Step 2:** In a throwaway container, try in this order, running `documentserver-generate-allfonts.sh` after each: (a) add free fonts that have Arabic-script letters (`fonts-dejavu`, `fonts-noto-core`, Vazirmatn); (b) additionally a substitution that sends complex-script text in the three fonts to one that has the letters.
-- [ ] **Step 3:** Accept only if all four lines show joined letters **and** the saved file still names the original fonts (check `word/document.xml`). Do not ship fonts whose licence forbids redistribution.
-- [ ] **Step 4:** If accepted, put it in the Dockerfile and re-run Step 1 on the built image. If not, change nothing and write the limit under "Found in the test" in the spec.
-- [ ] **Step 5:** Commit `Office: Persian text in Calibri documents` or `Office: record the Persian font limit`, and tell Majid which.
+Left out for now (Majid, 25 December 2026). Nothing to build.
 
 ### Task 4: Blank documents and safe writes in the file browser
 
@@ -183,7 +173,7 @@ Behaviour: the editor is offered when `modules.office` is true and `fileshareHos
 **Files:**
 - Create: `frontend/tests/live/office.spec.ts` (follow the existing live tests)
 
-- [ ] **Step 1:** Through the platform's address, as two employees: new document, both type, Ctrl+S, both close; the drive copy (fetched over WebDAV) contains both texts. Same open-edit-save for a spreadsheet and a presentation. Replace a file over WebDAV while open → both versions exist. A third employee from another group cannot open a group file. A 0-byte `.docx` shows the error and stays 0 bytes. Persian typed in a new document is joined.
+- [ ] **Step 1:** Through the platform's address, as two employees: new document, both type, Ctrl+S, both close; the drive copy (fetched over WebDAV) contains both texts. Same open-edit-save for a spreadsheet and a presentation. Replace a file over WebDAV while open → both versions exist. A third employee from another group cannot open a group file. A 0-byte `.docx` shows the error and stays 0 bytes.
 - [ ] **Step 2:** Turn HTTPS mode on and repeat open and save.
 - [ ] **Step 3:** 25 editor tabs open at once: all editable (the old 20 limit is gone). Record peak memory with `docker stats`.
 - [ ] **Step 4:** Fresh install: note whether the editor restarts itself a few minutes after first start. If it does, make the portal treat the module as not ready until it has (a `healthcheck` in compose), and re-check.
