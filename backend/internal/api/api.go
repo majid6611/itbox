@@ -32,6 +32,8 @@ type Server struct {
 	portalHealth    singleflight.Group
 	fileIdxOnce     sync.Once // the web file browser's shared search index
 	fileIdx         *filebrowser.Index
+	officeOnce      sync.Once // the Office module's editor
+	officeSvc       *officeService
 	recoveryMu      sync.Mutex // exclude module recovery during full database replacement
 	// One backup or restore owns the destination until it finishes.
 	runMu    sync.Mutex
@@ -141,7 +143,11 @@ func NewRouter(s *Server) http.Handler {
 	registerCalendarSettings(api, s)
 	registerPortal(api, s)
 	registerFiles(api, s)
+	registerOffice(api, s)
 	router.Put("/api/portal/files/upload", s.handleFileUpload)
+	// Called by ONLYOFFICE, not by a browser: each request carries its own signature.
+	router.Get("/api/office/file", func(w http.ResponseWriter, r *http.Request) { s.office().serveFile(w, r) })
+	router.Post("/api/office/callback", func(w http.ResponseWriter, r *http.Request) { s.office().serveCallback(w, r) })
 	registerVpnPortal(api, s)
 	registerAudit(api, s)
 	registerSystemLog(api, s)
