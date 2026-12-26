@@ -267,8 +267,8 @@ async function handleLogout() {
 [dir='rtl'] .topbar.side nav a { --edge: -3px; }
 
 main { max-width: 72rem; margin: 0 auto; padding: 2rem 1.75rem; }
-main.admin { max-width: 1440px; padding: 0 2.5rem 3rem; }
-main.portal { max-width: 1440px; padding: 2rem 2.5rem 2.5rem; }
+main.admin { max-width: none; padding: 0 2.5rem 3rem; }
+main.portal { max-width: none; padding: 2rem 2.5rem 2.5rem; }
 .workspace-bar { height: 64px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); margin-bottom: 2rem; font-size: 0.8rem; color: var(--text-dim); }
 .workspace-bar strong { color: var(--text); font-weight: 600; }
 .breadcrumb-divider { margin: 0 0.8rem; color: var(--text-faint); }

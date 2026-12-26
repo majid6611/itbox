@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { t, formatDateTime, language } from '../../i18n'
 import { spansMultipleDays } from '../../utils/calendarDays'
-import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import FullCalendar from '@fullcalendar/vue3'
 import frLocale from '@fullcalendar/core/locales/fr'
@@ -29,19 +29,6 @@ const portal = usePortalStore()
 
 const showSubscribeInfo = ref(false)
 
-// "Wide view": the calendar uses the whole browser width and most of its
-// height (the page stays a normal page, this is not browser full screen).
-// The page's <main> has a max width, so it is widened by a class on it.
-const wide = ref(localStorage.getItem('calendar-wide') === '1')
-function applyWide() {
-  document.getElementById('main-content')?.classList.toggle('calendar-wide', wide.value)
-}
-watch(wide, (on) => {
-  localStorage.setItem('calendar-wide', on ? '1' : '0')
-  applyWide()
-})
-onMounted(applyWide)
-onBeforeUnmount(() => document.getElementById('main-content')?.classList.remove('calendar-wide'))
 // Same path convention as the backend's own radicalefs.CompanyCalendarPath
 // / PersonalCalendarPath — these are the exact URLs a phone or desktop
 // calendar app subscribes to directly (bypassing this platform's own API
@@ -405,7 +392,8 @@ const calendarOptions = computed(() => ({
   // early with a guess and hoping this prop updates it later.
   initialView: openDay ? VIEW_NAME.day : VIEW_NAME[calendar.settings?.default_view ?? 'month'],
   headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
-  height: wide.value ? 'max(36rem, calc(100vh - 9rem))' : 'auto',
+  // Fills the screen below the page title; a phone just gets the whole grid.
+  height: window.innerWidth > 700 ? 'max(36rem, calc(100vh - 17rem))' : 'auto',
   selectable: true,
   editable: true,
   slotMinTime: (calendar.settings?.start_time ?? '07:00') + ':00',
@@ -457,14 +445,6 @@ function toggleAttendee(username: string) {
           @click="showSubscribeInfo = !showSubscribeInfo"
         >
           📱 {{ t('calendar.subscribe') }}
-        </button>
-        <button
-          type="button"
-          class="secondary subscribe-toggle"
-          :aria-pressed="wide"
-          @click="wide = !wide"
-        >
-          {{ wide ? '⤡ ' + t('calendar.normalWidth') : '⤢ ' + t('calendar.wideView') }}
         </button>
       </div>
 
@@ -755,10 +735,7 @@ button.danger {
 </style>
 
 <style>
-/* Not scoped: the class goes on App.vue's <main>. */
-main.calendar-wide {
-  max-width: none;
-}
+/* Not scoped: these style FullCalendar's own elements. */
 /* On a phone the month title and the view buttons don't fit on one line. */
 @media (max-width: 700px) {
   .fc .fc-header-toolbar { flex-wrap: wrap; gap: .5rem; }

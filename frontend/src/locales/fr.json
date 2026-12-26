@@ -313,8 +313,6 @@
     "unavailable": "Le module Agenda n’est pas disponible — demandez à un administrateur de le vérifier dans le catalogue de modules.",
     "personal": "Personnel",
     "subscribe": "S’abonner depuis un téléphone ou un ordinateur",
-    "normalWidth": "Largeur normale",
-    "wideView": "Vue large",
     "subscribeHint": "Ajoutez-les comme comptes CalDAV dans l’application d’agenda de votre téléphone ou ordinateur, avec votre nom d’utilisateur ({username}) et le même mot de passe qu’ici.",
     "companyCalendar": "Agenda de l’entreprise",
     "personalCalendar": "Agenda personnel",

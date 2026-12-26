@@ -313,8 +313,6 @@
     "unavailable": "The Calendar module isn't available right now — ask an admin to check it in the Module Store.",
     "personal": "Personal",
     "subscribe": "Subscribe from phone/computer",
-    "normalWidth": "Normal width",
-    "wideView": "Wide view",
     "subscribeHint": "Add these as CalDAV accounts in your phone or desktop calendar app, using your portal username ({username}) and the same password you log in here with.",
     "companyCalendar": "Company calendar",
     "personalCalendar": "Personal calendar",

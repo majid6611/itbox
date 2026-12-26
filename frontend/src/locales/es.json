@@ -313,8 +313,6 @@
     "unavailable": "El módulo de Calendario no está disponible; pida a un administrador que lo revise en la tienda de módulos.",
     "personal": "Personal",
     "subscribe": "Suscribirse desde el teléfono u ordenador",
-    "normalWidth": "Ancho normal",
-    "wideView": "Vista ancha",
     "subscribeHint": "Añádalas como cuentas CalDAV en la aplicación de calendario de su teléfono u ordenador, con su usuario del portal ({username}) y la misma contraseña que usa aquí.",
     "companyCalendar": "Calendario de la empresa",
     "personalCalendar": "Calendario personal",
