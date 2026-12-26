@@ -74,6 +74,7 @@ async function create() {
   align-items: center;
   gap: 0.75rem;
   margin-bottom: 1.25rem;
+  padding: 1rem 1.25rem;
 }
 .new input {
   flex: 1;
@@ -90,6 +91,7 @@ ul {
 li a {
   display: block;
   min-height: 5rem;
+  padding: 1rem 1.25rem;
   font-weight: 700;
   font-size: 1.05rem;
   color: var(--text);

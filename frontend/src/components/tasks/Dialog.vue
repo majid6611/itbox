@@ -46,6 +46,7 @@ onBeforeUnmount(() => {
   width: min(34rem, 100%);
   max-height: 100%;
   overflow: auto;
+  padding: 1.25rem;
 }
 header {
   display: flex;
