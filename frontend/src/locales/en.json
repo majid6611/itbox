@@ -83,7 +83,8 @@
     "checkingSession": "Checking session…",
     "notFound": "Page not found.",
     "goHome": "Go home",
-    "transcripts": "Transcripts"
+    "transcripts": "Transcripts",
+    "tasks": "Tasks"
   },
   "login": {
     "welcome": "Welcome back",
@@ -143,7 +144,8 @@
     "vpnDownload": "Download setup file",
     "needPassword": "Need to change your password? Open",
     "yourAccountLink": "your account",
-    "transcriptsText": "What was said in your calls"
+    "transcriptsText": "What was said in your calls",
+    "tasksText": "See who is doing what on your boards."
   },
   "password": {
     "mismatch": "The two new passwords don't match.",
@@ -552,6 +554,10 @@
     "meeting-transcripts": {
       "name": "Meeting Transcripts",
       "description": "Turns what was said in a video call into text, with who said it, on this server. Someone switches it on during the call with the \"Closed captions\" button and everyone sees that it is on; the text is ready some time after the call. A call started from a chat conversation is posted back there for its members; other calls are for the administrator. The audio is deleted once the text is made, and nothing is sent to any outside service. English only."
+    },
+    "tasks": {
+      "name": "Tasks",
+      "description": "Simple task boards for small teams: columns, cards you drag between them, who each one is assigned to and when it is due. Everyone signed in can make a board and choose who is on it. Kept in this platform’s own database."
     }
   },
   "status": {
@@ -1285,5 +1291,66 @@
       "transcribing": "Writing",
       "error": "Failed"
     }
+  },
+  "tasks": {
+    "title": "Tasks",
+    "intro": "Boards you are on.",
+    "empty": "No boards yet. Create one for your team.",
+    "newBoard": "New board",
+    "boardName": "Board name",
+    "create": "Create board",
+    "youAdmin": "You are an admin",
+    "todo": "To do",
+    "doing": "Doing",
+    "done": "Done",
+    "allBoards": "All boards",
+    "members": "Members ({n})",
+    "mine": "Only my tasks",
+    "archived": "Archived",
+    "addCard": "Add task",
+    "cardTitle": "Task title",
+    "add": "Add",
+    "addColumn": "Add column",
+    "columnName": "Column name",
+    "columnMenu": "Options for {name}",
+    "rename": "Rename",
+    "moveBack": "Move earlier",
+    "moveForward": "Move later",
+    "removeColumn": "Remove column",
+    "cardsGoTo": "Move its cards to",
+    "task": "Task",
+    "description": "Description",
+    "assignee": "Assigned to",
+    "nobody": "Nobody",
+    "due": "Due date",
+    "overdue": "Overdue",
+    "hasDescription": "Has a description",
+    "moveTo": "Move to",
+    "archive": "Archive",
+    "restore": "Restore",
+    "deleteForGood": "Delete for good",
+    "confirmDelete": "Delete “{name}” for good? This cannot be undone.",
+    "noArchived": "Nothing is archived.",
+    "from": "From {name}",
+    "makeAdmin": "Board admin",
+    "addPerson": "Add a person",
+    "choosePerson": "Choose someone",
+    "remove": "Remove",
+    "confirmRemove": "Remove {name} from this board?",
+    "disabled": "disabled",
+    "deleteBoard": "Delete board",
+    "confirmDeleteBoard": "Delete the board “{name}” and all its tasks? This cannot be undone.",
+    "close": "Close",
+    "gone": "That board is no longer available to you.",
+    "loadFailed": "Could not load. Try again.",
+    "failed": "That did not work. Try again.",
+    "conflict": "Someone else changed this task. Their version is shown; make your change again.",
+    "adminTitle": "Task boards",
+    "adminIntro": "Every board and who runs it. Tasks themselves are visible to members only.",
+    "adminEmpty": "No boards yet.",
+    "admins": "Admins",
+    "memberCount": "Members",
+    "cardCount": "Tasks",
+    "appoint": "Make admin"
   }
 }

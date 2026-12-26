@@ -83,7 +83,8 @@
     "checkingSession": "Vérification de la session…",
     "notFound": "Page introuvable.",
     "goHome": "Retour à l’accueil",
-    "transcripts": "Transcriptions"
+    "transcripts": "Transcriptions",
+    "tasks": "Tâches"
   },
   "login": {
     "welcome": "Bon retour",
@@ -143,7 +144,8 @@
     "vpnDownload": "Télécharger le fichier de configuration",
     "needPassword": "Besoin de changer de mot de passe ? Ouvrez",
     "yourAccountLink": "votre compte",
-    "transcriptsText": "Ce qui s’est dit pendant vos appels"
+    "transcriptsText": "Ce qui s’est dit pendant vos appels",
+    "tasksText": "Voyez qui fait quoi sur vos tableaux."
   },
   "password": {
     "mismatch": "Les deux nouveaux mots de passe ne correspondent pas.",
@@ -552,6 +554,10 @@
     "meeting-transcripts": {
       "name": "Transcription des réunions",
       "description": "Transforme en texte ce qui a été dit dans un appel vidéo, avec qui l’a dit, sur ce serveur. Quelqu’un l’active pendant l’appel avec le bouton « Sous-titres » et tout le monde voit qu’elle est active ; le texte est prêt un moment après l’appel. Un appel lancé depuis une conversation y est publié pour ses membres ; les autres appels sont réservés à l’administrateur. L’audio est supprimé une fois le texte produit, et rien n’est envoyé à un service extérieur. Anglais uniquement."
+    },
+    "tasks": {
+      "name": "Tâches",
+      "description": "Des tableaux de tâches simples pour les petites équipes : des colonnes, des cartes à faire glisser, la personne chargée et l’échéance. Chacun peut créer un tableau et choisir ses membres. Les données restent dans la base de cette plateforme."
     }
   },
   "status": {
@@ -1285,5 +1291,66 @@
       "transcribing": "Rédaction",
       "error": "Échec"
     }
+  },
+  "tasks": {
+    "title": "Tâches",
+    "intro": "Les tableaux dont vous faites partie.",
+    "empty": "Aucun tableau pour l’instant. Créez-en un pour votre équipe.",
+    "newBoard": "Nouveau tableau",
+    "boardName": "Nom du tableau",
+    "create": "Créer le tableau",
+    "youAdmin": "Vous êtes administrateur",
+    "todo": "À faire",
+    "doing": "En cours",
+    "done": "Terminé",
+    "allBoards": "Tous les tableaux",
+    "members": "Membres ({n})",
+    "mine": "Mes tâches seulement",
+    "archived": "Archivées",
+    "addCard": "Ajouter une tâche",
+    "cardTitle": "Titre de la tâche",
+    "add": "Ajouter",
+    "addColumn": "Ajouter une colonne",
+    "columnName": "Nom de la colonne",
+    "columnMenu": "Options de {name}",
+    "rename": "Renommer",
+    "moveBack": "Déplacer avant",
+    "moveForward": "Déplacer après",
+    "removeColumn": "Supprimer la colonne",
+    "cardsGoTo": "Déplacer ses cartes vers",
+    "task": "Tâche",
+    "description": "Description",
+    "assignee": "Attribuée à",
+    "nobody": "Personne",
+    "due": "Échéance",
+    "overdue": "En retard",
+    "hasDescription": "Avec description",
+    "moveTo": "Déplacer vers",
+    "archive": "Archiver",
+    "restore": "Restaurer",
+    "deleteForGood": "Supprimer définitivement",
+    "confirmDelete": "Supprimer définitivement « {name} » ? Cette action est irréversible.",
+    "noArchived": "Rien n’est archivé.",
+    "from": "De {name}",
+    "makeAdmin": "Administrateur du tableau",
+    "addPerson": "Ajouter une personne",
+    "choosePerson": "Choisir une personne",
+    "remove": "Retirer",
+    "confirmRemove": "Retirer {name} de ce tableau ?",
+    "disabled": "désactivé",
+    "deleteBoard": "Supprimer le tableau",
+    "confirmDeleteBoard": "Supprimer le tableau « {name} » et toutes ses tâches ? Cette action est irréversible.",
+    "close": "Fermer",
+    "gone": "Ce tableau ne vous est plus accessible.",
+    "loadFailed": "Chargement impossible. Réessayez.",
+    "failed": "Cela n’a pas fonctionné. Réessayez.",
+    "conflict": "Quelqu’un d’autre a modifié cette tâche. Voici sa version ; refaites votre modification.",
+    "adminTitle": "Tableaux de tâches",
+    "adminIntro": "Tous les tableaux et leurs administrateurs. Les tâches ne sont visibles que par les membres.",
+    "adminEmpty": "Aucun tableau pour l’instant.",
+    "admins": "Administrateurs",
+    "memberCount": "Membres",
+    "cardCount": "Tâches",
+    "appoint": "Nommer administrateur"
   }
 }

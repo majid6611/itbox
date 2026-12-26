@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        module: [chat, meeting-transcripts, voip, wiki]
+        module: [chat, meeting-transcripts, tasks, voip, wiki]
     services:
       postgres:
         image: postgres:16

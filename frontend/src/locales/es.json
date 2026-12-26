@@ -83,7 +83,8 @@
     "checkingSession": "Comprobando la sesión…",
     "notFound": "Página no encontrada.",
     "goHome": "Ir al inicio",
-    "transcripts": "Transcripciones"
+    "transcripts": "Transcripciones",
+    "tasks": "Tareas"
   },
   "login": {
     "welcome": "Bienvenido de nuevo",
@@ -143,7 +144,8 @@
     "vpnDownload": "Descargar el archivo de configuración",
     "needPassword": "¿Necesita cambiar la contraseña? Abra",
     "yourAccountLink": "su cuenta",
-    "transcriptsText": "Lo que se dijo en sus llamadas"
+    "transcriptsText": "Lo que se dijo en sus llamadas",
+    "tasksText": "Mira quién hace qué en tus tableros."
   },
   "password": {
     "mismatch": "Las dos contraseñas nuevas no coinciden.",
@@ -552,6 +554,10 @@
     "meeting-transcripts": {
       "name": "Transcripción de reuniones",
       "description": "Convierte en texto lo que se dijo en una videollamada, con quién lo dijo, en este servidor. Alguien la activa durante la llamada con el botón «Subtítulos» y todos ven que está activa; el texto está listo un rato después de la llamada. Una llamada iniciada desde una conversación se publica allí para sus miembros; las demás son para el administrador. El audio se borra una vez hecho el texto y no se envía nada a ningún servicio externo. Solo en inglés."
+    },
+    "tasks": {
+      "name": "Tareas",
+      "description": "Tableros de tareas sencillos para equipos pequeños: columnas, tarjetas que se arrastran, a quién está asignada cada una y cuándo vence. Cualquiera puede crear un tablero y elegir sus miembros. Todo se guarda en la base de datos de esta plataforma."
     }
   },
   "status": {
@@ -1285,5 +1291,66 @@
       "transcribing": "Escribiendo",
       "error": "Falló"
     }
+  },
+  "tasks": {
+    "title": "Tareas",
+    "intro": "Los tableros en los que participas.",
+    "empty": "Aún no hay tableros. Crea uno para tu equipo.",
+    "newBoard": "Tablero nuevo",
+    "boardName": "Nombre del tablero",
+    "create": "Crear tablero",
+    "youAdmin": "Eres administrador",
+    "todo": "Por hacer",
+    "doing": "En curso",
+    "done": "Hecho",
+    "allBoards": "Todos los tableros",
+    "members": "Miembros ({n})",
+    "mine": "Solo mis tareas",
+    "archived": "Archivadas",
+    "addCard": "Añadir tarea",
+    "cardTitle": "Título de la tarea",
+    "add": "Añadir",
+    "addColumn": "Añadir columna",
+    "columnName": "Nombre de la columna",
+    "columnMenu": "Opciones de {name}",
+    "rename": "Cambiar nombre",
+    "moveBack": "Mover antes",
+    "moveForward": "Mover después",
+    "removeColumn": "Quitar columna",
+    "cardsGoTo": "Mover sus tarjetas a",
+    "task": "Tarea",
+    "description": "Descripción",
+    "assignee": "Asignada a",
+    "nobody": "Nadie",
+    "due": "Fecha límite",
+    "overdue": "Atrasada",
+    "hasDescription": "Tiene descripción",
+    "moveTo": "Mover a",
+    "archive": "Archivar",
+    "restore": "Restaurar",
+    "deleteForGood": "Eliminar para siempre",
+    "confirmDelete": "¿Eliminar «{name}» para siempre? No se puede deshacer.",
+    "noArchived": "No hay nada archivado.",
+    "from": "De {name}",
+    "makeAdmin": "Administrador del tablero",
+    "addPerson": "Añadir una persona",
+    "choosePerson": "Elige a alguien",
+    "remove": "Quitar",
+    "confirmRemove": "¿Quitar a {name} de este tablero?",
+    "disabled": "desactivado",
+    "deleteBoard": "Eliminar tablero",
+    "confirmDeleteBoard": "¿Eliminar el tablero «{name}» y todas sus tareas? No se puede deshacer.",
+    "close": "Cerrar",
+    "gone": "Ese tablero ya no está disponible para ti.",
+    "loadFailed": "No se pudo cargar. Inténtalo de nuevo.",
+    "failed": "No ha funcionado. Inténtalo de nuevo.",
+    "conflict": "Otra persona cambió esta tarea. Se muestra su versión; vuelve a hacer tu cambio.",
+    "adminTitle": "Tableros de tareas",
+    "adminIntro": "Todos los tableros y quién los administra. Las tareas solo las ven los miembros.",
+    "adminEmpty": "Aún no hay tableros.",
+    "admins": "Administradores",
+    "memberCount": "Miembros",
+    "cardCount": "Tareas",
+    "appoint": "Hacer administrador"
   }
 }

@@ -1,0 +1,24 @@
+# Cap each container's log (Docker keeps them forever otherwise, and a chatty
+# container can fill a small disk): 3 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  edge:
+    external: true
+    name: it-platform-edge
+
+services:
+  app:
+    logging: *logging
+    build: ${MODULE_DIR}/service
+    image: majidphp/itbox-tasks:${MODULE_VERSION}
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    networks:
+      - edge

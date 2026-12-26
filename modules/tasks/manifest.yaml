@@ -1,0 +1,22 @@
+id: tasks
+name: Tasks
+description: >-
+  Simple task boards for small teams: columns, cards you drag between them,
+  who each one is assigned to and when it is due. Everyone signed in can make
+  a board and choose who is on it. Kept in this platform's own database.
+category: collaboration
+version: "1.0.0"
+compose_file: docker-compose.yaml
+needs_database: true
+requires: [ldap-openldap]
+internal_panel: /tasks-admin
+soft_dependencies:
+  - id: ldap-openldap
+    integration: directory
+path_routes:
+  - path: /api/portal/tasks
+    service: app
+    port: 8080
+  - path: /api/tasks
+    service: app
+    port: 8080
