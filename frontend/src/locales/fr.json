@@ -346,6 +346,7 @@
     "exists": "Une page existe déjà à {path}.",
     "createFailed": "Impossible de créer la page.",
     "historyConflict": "Quelqu’un vient de modifier cette page — rouvrez l’historique et réessayez.",
+    "uploadFailed": "Impossible d’envoyer le fichier. Le stockage de fichiers est peut-être arrêté — contactez votre administrateur.",
     "confirmLeave": "Vous avez des modifications non enregistrées. Quitter sans enregistrer ?",
     "confirmDeleteFile": "Supprimer « {name} » ? S’il s’agit d’une image affichée dans la page, elle disparaîtra.",
     "confirmDelete": "Supprimer « {title} » et tout son historique ? Cette action est irréversible.",

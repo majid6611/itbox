@@ -346,6 +346,7 @@
     "exists": "Ya existe una página en {path}.",
     "createFailed": "No se pudo crear la página.",
     "historyConflict": "Alguien acaba de cambiar esta página; vuelva a abrir el historial e inténtelo de nuevo.",
+    "uploadFailed": "No se pudo subir el archivo. Puede que el almacenamiento de archivos esté parado; avise a su administrador.",
     "confirmLeave": "Tiene cambios sin guardar. ¿Salir sin guardar?",
     "confirmDeleteFile": "¿Eliminar «{name}»? Si se muestra dentro de la página, esa imagen dejará de verse.",
     "confirmDelete": "¿Eliminar «{title}» y todo su historial? No se puede deshacer.",

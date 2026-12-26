@@ -346,6 +346,7 @@
     "exists": "A page already exists at {path}.",
     "createFailed": "Could not create the page.",
     "historyConflict": "Someone else changed this page just now — reopen History and try again.",
+    "uploadFailed": "The file could not be uploaded. File storage may not be running — ask your administrator.",
     "confirmLeave": "You have unsaved changes. Leave without saving?",
     "confirmDeleteFile": "Delete \"{name}\"? If it's shown inside the page, that image will break.",
     "confirmDelete": "Delete \"{title}\" and its entire history? This can't be undone.",

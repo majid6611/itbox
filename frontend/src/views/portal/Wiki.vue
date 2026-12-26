@@ -41,6 +41,7 @@ const newPage = ref({ path: '', title: '' })
 const titleDraft = ref('')
 const saving = ref(false)
 const uploadBusy = ref(false)
+const uploadError = ref('')
 const previewRevisionId = ref<number | null>(null)
 const previewContent = ref('')
 const notFound = ref(false)
@@ -71,8 +72,14 @@ const contentExtensions = [
 // embed. Requires the page to already exist (it always does by the time
 // you're editing — a new page is created with empty content first).
 async function uploadImageFile(file: File): Promise<string> {
-  const attachment = await wiki.uploadAttachment(activePath.value, file)
-  return `/api/portal/wiki/attachments/${attachment.id}`
+  saveError.value = ''
+  try {
+    const attachment = await wiki.uploadAttachment(activePath.value, file)
+    return `/api/portal/wiki/attachments/${attachment.id}`
+  } catch (e) {
+    saveError.value = t('wiki.uploadFailed')
+    throw e
+  }
 }
 
 // Content is always rendered through this Tiptap/ProseMirror instance,
@@ -167,6 +174,7 @@ async function loadPage(path: string) {
   dirty.value = false
   conflict.value = false
   saveError.value = ''
+  uploadError.value = ''
   showHistory.value = false
   previewRevisionId.value = null
   notFound.value = false
@@ -425,8 +433,11 @@ async function uploadFile(e: Event) {
   const file = input.files?.[0]
   if (!file) return
   uploadBusy.value = true
+  uploadError.value = ''
   try {
     await wiki.uploadAttachment(activePath.value, file)
+  } catch {
+    uploadError.value = t('wiki.uploadFailed')
   } finally {
     uploadBusy.value = false
     input.value = ''
@@ -445,7 +456,7 @@ watch(
   <div v-if="moduleUnavailable" class="empty-state">
     <p>{{ t('wiki.unavailable') }}</p>
   </div>
-  <div v-else class="wiki-layout">
+  <div v-else class="wiki-layout" :class="{ 'has-page': activePath }">
     <aside class="sidebar">
       <input v-model="searchQuery" type="search" class="search-box" :placeholder="t('wiki.searchPages')" />
       <ul v-if="searchQuery.trim()" class="search-results">
@@ -508,12 +519,12 @@ watch(
           <div class="actions">
             <template v-if="editing">
               <button :disabled="saving" @click="save">{{ saving ? t('common.saving') : t('common.save') }}</button>
-              <button :disabled="saving" @click="cancelEdit">{{ t('common.cancel') }}</button>
+              <button class="secondary" :disabled="saving" @click="cancelEdit">{{ t('common.cancel') }}</button>
             </template>
             <template v-else>
               <button v-if="wiki.current.can_write" @click="startEdit">{{ t('common.edit') }}</button>
-              <button @click="openHistory">{{ showHistory ? t('wiki.hideHistory') : t('wiki.history') }}</button>
-              <button v-if="wiki.current.can_write" @click="startRename">{{ t('wiki.rename') }}</button>
+              <button class="secondary" @click="openHistory">{{ showHistory ? t('wiki.hideHistory') : t('wiki.history') }}</button>
+              <button v-if="wiki.current.can_write" class="secondary" @click="startRename">{{ t('wiki.rename') }}</button>
               <button v-if="wiki.current.can_write" class="danger" @click="deletePage">{{ t('common.delete') }}</button>
             </template>
           </div>
@@ -521,7 +532,7 @@ watch(
         <form v-if="showRename" class="rename-form" @submit.prevent="confirmRename">
           <input v-model="renamePath" dir="ltr" placeholder="new/category/path" required />
           <button type="submit">{{ t('wiki.move') }}</button>
-          <button type="button" @click="showRename = false">{{ t('common.cancel') }}</button>
+          <button type="button" class="secondary" @click="showRename = false">{{ t('common.cancel') }}</button>
         </form>
         <p class="hint-inline">{{ t('wiki.lastUpdated', { date: when(wiki.current.updated_at), name: wiki.current.updated_by }) }}</p>
         <div v-if="conflict" class="conflict-banner">
@@ -561,6 +572,7 @@ watch(
             </li>
           </ul>
           <input ref="fileInput" type="file" :disabled="uploadBusy" @change="uploadFile" />
+          <p v-if="uploadError" role="alert" class="form-error">{{ uploadError }}</p>
         </section>
       </div>
     </main>
@@ -622,9 +634,11 @@ watch(
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
 }
 .page-header h1 {
+  flex: 1 1 14rem;
   margin: 0;
   font-size: 1.4rem;
 }
@@ -632,12 +646,13 @@ watch(
   font-size: 1.4rem;
   font-family: var(--font-ui);
   font-weight: 700;
-  flex: 1;
+  flex: 1 1 14rem;
+  min-width: 0;
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
-  flex-shrink: 0;
 }
 .actions .danger {
   background: var(--danger-bg);
@@ -727,7 +742,10 @@ watch(
   font-size: 0.88rem;
   font-weight: 600;
 }
-.link-btn:hover {
+/* :not(:disabled) is needed to outrank the global button hover, which fills
+   the background with the text's own colour. */
+.link-btn:hover:not(:disabled) {
+  background: none;
   color: var(--accent-hover);
 }
 .revision-preview {
@@ -789,6 +807,16 @@ watch(
   background: var(--code-bg);
   font-weight: 700;
 }
+/* Text in list items and table cells is wrapped in a paragraph; without
+   this every bullet and row gets a paragraph's space around it. */
+.tiptap :deep(li p),
+.tiptap :deep(td p),
+.tiptap :deep(th p),
+.tiptap-view :deep(li p),
+.tiptap-view :deep(td p),
+.tiptap-view :deep(th p) {
+  margin: 0;
+}
 .attachments {
   margin-top: 2.5rem;
   border-top: 1px solid var(--border);
@@ -798,13 +826,16 @@ watch(
   font-size: 1rem;
   margin: 0 0 0.5rem;
 }
+.attachments li .link-btn {
+  margin-inline-start: 0.6rem;
+}
 .attachments ul {
   list-style: none;
   padding: 0;
   margin: 0 0 0.5rem;
 }
 
-/* Phones: the page tree stacks above the page instead of beside it. */
+/* Phones: the tree and the page stack. With a page open, the page comes first. */
 @media (max-width: 700px) {
   .wiki-layout {
     flex-direction: column;
@@ -812,10 +843,21 @@ watch(
     gap: 1rem;
   }
   .sidebar {
+    box-sizing: border-box;
     width: 100%;
     border-inline-end: none;
     border-bottom: 1px solid var(--border);
-    padding: 0 0 0.75rem;
+    padding: 0.9rem;
+  }
+  .content {
+    padding: 1rem 0.9rem;
+  }
+  .has-page .content {
+    order: -1;
+  }
+  .has-page .sidebar {
+    border-bottom: none;
+    border-top: 1px solid var(--border);
   }
 }
 </style>
