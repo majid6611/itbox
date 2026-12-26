@@ -171,7 +171,7 @@ type BackupVersionsOutput struct {
 }
 
 type RestoreVersionInput struct {
-	SessionToken string `cookie:"session"`
+	SessionToken string `cookie:"itp_session"`
 	Body         struct {
 		Path    string `json:"path"`
 		Version string `json:"version" required:"false" doc:"empty for the latest backup's copy"`

@@ -123,3 +123,33 @@ func TestSetGroups(t *testing.T) {
 		t.Fatalf("unticked group should go: %v %v", err, g.memberships)
 	}
 }
+
+// An empty path is refused only after the sign-in check, so 400 means the
+// admin's session was recognised and 401 that it wasn't.
+func TestBackupVersionRoutesSignIn(t *testing.T) {
+	ctx, pool := t.Context(), testdb.New(t)
+	if err := db.Migrate(ctx, pool, "", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO admin_users(email,password_hash) VALUES ('boss@example.test','fixture');
+		INSERT INTO sessions(token,admin_user_id,expires_at) SELECT 'admin',id,now()+interval '1 hour' FROM admin_users`); err != nil {
+		t.Fatal(err)
+	}
+	router := NewRouter(&Server{DB: pool, Auth: auth.NewService(pool), Employee: employee.NewService(pool), Audit: audit.NewService(pool)})
+	for _, r := range []struct{ method, path, body string }{
+		{"GET", "/api/backup/versions?path=", ""},
+		{"POST", "/api/backup/restore-version", `{"path":""}`},
+	} {
+		for cookie, want := range map[string]int{"itp_session=admin": 400, "": 401, "itp_employee_session=admin": 401} {
+			req := httptest.NewRequest(r.method, r.path, strings.NewReader(r.body))
+			req.Header.Set("Cookie", cookie)
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != want {
+				t.Errorf("%s %s with %q: want %d, got %d", r.method, r.path, cookie, want, rec.Code)
+			}
+		}
+	}
+}
