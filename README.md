@@ -168,6 +168,7 @@ Modules currently in the catalog:
 | `assets` | implemented — admin-only Equipment list (our own small service on the shared Postgres): who has which laptop, phone or printer, serial numbers, and warranty end dates with ended/soon-ending ones flagged |
 | `network-devices` | implemented — watches the office LAN (arp-scan in a host-network container, handing results to the web half through a file) and lists every device that has connected; unapproved ones show as New and alert after ten minutes |
 | `voip` | implemented — feature module, office phone system (Asterisk): extensions, a main number that rings a group, one SIP outside line, voicemail, call log — all managed from our own panel; employees get their phone setup + a directory in the portal |
+| `office` | implemented — edit Word, Excel and PowerPoint files from the portal Files page, together, via ONLYOFFICE (needs `fileshare-webdav`); saved back to the share once a minute |
 
 **Why Garage, not MinIO:** MinIO was the original pick, but its
 community edition's web console was stripped out in mid-2025 and the
