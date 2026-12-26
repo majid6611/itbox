@@ -29,6 +29,10 @@ Cards no longer slide; columns still do.
 Separate single-drag timing on the slowed phone sometimes showed one pause of
 about 0.2 s as a drag began. The full runs did not repeat it.
 
+The review fixes made after these runs (leaving a board, the role tick box,
+save conflicts, JSON-only requests, user deletion) do not touch loading or
+dragging; the load test was not repeated.
+
 ## Not tested
 - A real phone.
 - A slow network.

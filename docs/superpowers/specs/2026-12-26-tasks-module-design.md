@@ -1,6 +1,6 @@
 # Tasks module: design
 
-Status: design approved 2026-12-26.
+Status: design approved 2026-12-26; built the same day, not yet merged.
 
 ## Intent
 Let a small team see who is doing what, on a simple board that stays on the
@@ -53,7 +53,11 @@ meeting suggestions.
   from the board's members or nobody, due date or none. A card past its due
   date is marked. There is no "done" state; a board's columns say that.
 - **Saving a card someone else changed** is refused; the page shows the newer
-  version instead of overwriting it.
+  version instead of overwriting it. What only you changed stays in the form;
+  where both changed the title or description, your text is listed so you can
+  copy it back.
+- **Requests that change something** must be sent as JSON, so a form on another
+  page of the same site cannot act as you.
 - **Moving** says "put this card in that column, before that card", so two
   people moving at once cannot scramble the order.
 - **Removing a column** that holds cards, archived ones included, asks which
@@ -62,7 +66,8 @@ meeting suggestions.
   the card at the bottom of its column. A board admin can delete an archived
   card for good, after a confirmation.
 - **Removing a member** leaves their cards on the board with no assignee.
-  Deleting a user from the platform does the same on every board.
+  Deleting a user from the platform does the same on every board, before the
+  account is removed; creating a user clears anything left under that name.
 - **Disabled users** cannot sign in or be added; their name stays on cards.
 - **Other people's changes** appear within about 5 seconds. A hidden tab stops
   asking.

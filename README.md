@@ -749,6 +749,10 @@ admins choose the members and add, rename, reorder and remove columns. Members
 create cards, drag them, assign them and set due dates. Cards can be archived
 and restored; only a board admin can delete one for good.
 
+Other people's changes appear within about 5 seconds; if two people edit one
+card, the second save is refused rather than overwriting the first. Removing
+the module keeps the boards in the database.
+
 A board is visible to its members only. The administrator sees which boards
 exist and who runs them, and can give one a new admin or delete it, but cannot
 read the cards.

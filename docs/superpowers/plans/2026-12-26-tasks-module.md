@@ -10,6 +10,25 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-26-tasks-module-design.md`
 
+**Status (2026-12-26):** all nine tasks built on `tasks-module` and reviewed
+once; not merged or pushed. Load results:
+`2026-12-26-tasks-module-results.md`. Not checked: a real phone, a slow
+network, a full platform backup and restore, the wording in French, Spanish and
+Persian by a native speaker.
+
+**Known small issues, left for later:**
+- A disabled person still counts as a board's remaining admin; the platform
+  admin can appoint another.
+- "Could not load" stays above a board that loaded on the next try.
+- A new task's title is lost if adding it fails.
+- Closing or archiving a card drops unsaved edits without asking.
+- A directory error can hide a later error in the members window.
+- With "Only my tasks" on, a card dropped last goes to the end of the whole
+  column.
+- A NUL character in a title, or a board deleted at the moment it is read,
+  answers with a general error.
+- A just-deleted user can be re-added for up to 30 seconds.
+
 ## Global Constraints
 - Module id `tasks`, version `1.0.0`, `requires: [ldap-openldap]`, image `majidphp/itbox-tasks`.
 - No Go or Node on the host: build and test in containers.
