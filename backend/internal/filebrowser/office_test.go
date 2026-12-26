@@ -125,3 +125,16 @@ func TestNewDocument(t *testing.T) {
 		t.Errorf("bad name: %v", err)
 	}
 }
+
+func TestOwnOnly(t *testing.T) {
+	b, _, _ := setup(t, "alice", "sales")
+	own := b.OwnOnly()
+	for p, want := range map[string]bool{"/alice/a.docx": true, "/sales/a.docx": false, "/shared/a.docx": false} {
+		if own.CanReach(p) != want {
+			t.Errorf("CanReach(%s) = %v", p, !want)
+		}
+	}
+	if !b.CanReach("/sales/a.docx") || b.CanReach("/bob/a.docx") {
+		t.Error("the original browser must be unchanged")
+	}
+}

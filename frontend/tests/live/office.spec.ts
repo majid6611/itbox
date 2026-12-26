@@ -237,3 +237,69 @@ test('reinstalling the module leaves a working editor', async () => {
   await admin.close()
   await a.context().close()
 })
+
+async function signInAdmin() {
+  const admin = await browser.newContext({ baseURL: base, ignoreHTTPSErrors: true })
+  const login = await admin.request.post('/api/auth/login', { data: { email: process.env.OFFICE_ADMIN_EMAIL, password: process.env.OFFICE_ADMIN_PASSWORD } })
+  expect(login.ok()).toBeTruthy()
+  return admin
+}
+
+for (const how of ['disabled', 'deleted']) {
+  test(`someone ${how} while editing is put out of the document`, async () => {
+    test.skip(!process.env.OFFICE_ADMIN_EMAIL, 'set OFFICE_ADMIN_EMAIL and OFFICE_ADMIN_PASSWORD')
+    const admin = await signInAdmin()
+    const name = `leaver${how}${stamp}`
+    const made = await admin.request.post('/api/users', { data: { username: name, email: `${name}@example.test`, name, password, group } })
+    expect(made.ok(), await made.text()).toBeTruthy()
+    const a = await signIn(users[0])
+    const b = await signIn(name)
+    const doc = await a.request.post('/api/portal/office/new', { data: { path: group, kind: 'docx', name: `Leave ${how} ${stamp}` } })
+    const path = (await doc.json()).path as string
+    await open(a, path)
+    await open(b, path)
+    await type(b, 'BeforeLosing ')
+    const off = how === 'disabled'
+      ? await admin.request.post(`/api/users/${name}/disable`)
+      : await admin.request.delete(`/api/users/${name}`)
+    expect(off.ok(), await off.text()).toBeTruthy()
+    await b.waitForTimeout(90_000) // the platform checks once a minute
+    await type(b, 'AfterLosing ')
+    await b.screenshot({ path: `test-results/office-${how}.png` })
+    // At the end of the text, so the click can't split the other person's word.
+    await a.frameLocator('iframe[name="frameEditor"]').locator('#editor_sdk').click({ position: { x: 400, y: 200 } })
+    await a.keyboard.press('Control+End')
+    await a.keyboard.type('StillHere ', { delay: 40 })
+    await a.waitForTimeout(3000)
+    await save(a)
+    await b.screenshot({ path: `test-results/office-${how}-after.png` })
+    await leave(a)
+    await expect.poll(() => content(a, path), { timeout: 60_000 }).toContain('StillHere')
+    expect(await content(a, path)).toContain('BeforeLosing')
+    expect(await content(a, path)).not.toContain('AfterLosing')
+    if (how === 'disabled') await admin.request.delete(`/api/users/${name}`)
+    await admin.close()
+    await a.context().close()
+    await b.context().close()
+  })
+}
+
+test('work closed while File Share is down is written when it is back', async () => {
+  test.skip(!process.env.OFFICE_ADMIN_EMAIL, 'set OFFICE_ADMIN_EMAIL and OFFICE_ADMIN_PASSWORD')
+  const admin = await signInAdmin()
+  const a = await signIn(users[0])
+  const doc = await a.request.post('/api/portal/office/new', { data: { path: group, kind: 'docx', name: `Down ${stamp}` } })
+  const path = (await doc.json()).path as string
+  await open(a, path)
+  await type(a, 'ClosedWhileDown ')
+  expect((await admin.request.post('/api/modules/fileshare-webdav/disable', { timeout: 180_000 })).ok()).toBeTruthy()
+  try {
+    await a.goto('about:blank') // the last person leaves
+    await a.waitForTimeout(45_000) // the editor hands the document over
+  } finally {
+    expect((await admin.request.post('/api/modules/fileshare-webdav/enable', { timeout: 180_000 })).ok()).toBeTruthy()
+  }
+  await expect.poll(() => content(a, path), { timeout: 200_000, intervals: [10_000] }).toContain('ClosedWhileDown')
+  await admin.close()
+  await a.context().close()
+})

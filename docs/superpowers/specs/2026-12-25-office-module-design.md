@@ -79,6 +79,13 @@ ONLYOFFICE lacks it.
 - Persian shows disconnected letters in Calibri, Cambria and Tahoma. New files
   use Arial; existing files are left as they are.
 - An empty (0 byte) document opens as a blank one, as Windows creates them.
+- A shared document is saved with the rights of anyone in it who may still use
+  its folder. Only when nobody may does it go to one person's own folder.
+- If the last person closes while the share can't be written, the platform
+  keeps the document in its database and retries every minute. Only the server
+  log shows that it is waiting.
+- Someone disabled, deleted or moved to another group is put out of open
+  documents within about a minute.
 
 ## Licence
 

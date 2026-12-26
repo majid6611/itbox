@@ -35,6 +35,20 @@ func (b *Browser) Stat(ctx context.Context, p string) (string, webdavfs.Entry, e
 	return clean, e, nil
 }
 
+// OwnOnly limits the browser to the person's own folder: where the work of
+// someone whose account is off may still go.
+func (b *Browser) OwnOnly() *Browser {
+	c := *b
+	c.own = true
+	return &c
+}
+
+// CanReach says whether p is in a folder this browser may use.
+func (b *Browser) CanReach(p string) bool {
+	_, err := b.folder(p)
+	return err == nil
+}
+
 // Replace overwrites one file. The caller must know it is the version the
 // person has open.
 func (b *Browser) Replace(ctx context.Context, p string, body io.Reader) error {

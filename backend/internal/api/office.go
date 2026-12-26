@@ -19,11 +19,14 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"it-platform/backend/internal/directory"
 	"it-platform/backend/internal/filebrowser"
 	"it-platform/backend/internal/office"
 )
@@ -35,9 +38,14 @@ const (
 	officeBackendURL = "http://backend:8080"
 	officeFileFor    = 24 * time.Hour
 	officeSaveFor    = 30 * 24 * time.Hour
+	// How long a signed editor config can be used to get into a document.
+	officeConfigFor = 5 * time.Minute
 )
 
 var errOfficeDown = huma.Error503ServiceUnavailable("The editor isn't available right now.")
+
+// errRefused marks a callback that trying again would not help.
+var errRefused = errors.New("refused")
 
 var officeKinds = map[string]string{"docx": "word", "xlsx": "cell", "pptx": "slide"}
 
@@ -51,6 +59,7 @@ type officeService struct {
 	// who returns a person's file browser, and whether their account is active.
 	who        func(ctx context.Context, user string) (*filebrowser.Browser, bool, error)
 	editorAddr string
+	flushing   sync.Mutex // one writer of held documents at a time
 }
 
 // officeClaims is what our own URLs carry. They are signed with a key derived
@@ -83,10 +92,10 @@ func (o *officeService) claims(ctx context.Context, r *http.Request, use string)
 		return c, nil, err
 	}
 	if err := office.Verify(urlKey(secret), r.URL.Query().Get("t"), &c); err != nil {
-		return c, nil, err
+		return c, nil, fmt.Errorf("%w: %v", errRefused, err)
 	}
 	if c.Use != use {
-		return c, nil, errors.New("token is for something else")
+		return c, nil, fmt.Errorf("%w: token is for something else", errRefused)
 	}
 	return c, secret, nil
 }
@@ -106,12 +115,17 @@ func (o *officeService) config(ctx context.Context, user, p, lang string) (map[s
 	if err != nil {
 		return nil, err
 	}
+	// Work still waiting for the share goes first, so what opens is current.
+	o.retryPending(ctx)
 	clean, e, err := b.Stat(ctx, p)
 	if err != nil {
 		return nil, fileError(err)
 	}
 	sess, err := o.store.Open(ctx, clean, e.Size, e.Modified)
 	if err != nil {
+		return nil, internalError("open editor session", err)
+	}
+	if err := o.store.Join(ctx, sess.Key, user); err != nil {
 		return nil, internalError("open editor session", err)
 	}
 	claims := officeClaims{K: sess.Key, U: user, P: clean}
@@ -145,6 +159,7 @@ func (o *officeService) config(ctx context.Context, user, p, lang string) (map[s
 			"customization": map[string]any{"forcesave": true}, // Ctrl+S writes to the drive
 		},
 	}
+	cfg["exp"] = time.Now().Add(officeConfigFor).Unix()
 	token, err := office.Sign(secret, cfg)
 	if err != nil {
 		return nil, internalError("sign editor config", err)
@@ -229,12 +244,15 @@ func signedCallback(secret []byte, r *http.Request) (officeCallback, error) {
 	return wrapped.Payload, err
 }
 
-// serveCallback saves. It answers {"error":0} only when the work is safely on
-// the share; anything else makes ONLYOFFICE keep it and tell the person.
+// serveCallback saves. It answers {"error":0} only when the work is safe: on
+// the share, or held here until it can be. ONLYOFFICE tries again only on 5xx.
 func (o *officeService) serveCallback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := o.handleCallback(r); err != nil {
 		log.Printf("office save: %v", err)
+		if !errors.Is(err, errRefused) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
 		io.WriteString(w, `{"error":1}`)
 		return
 	}
@@ -249,27 +267,23 @@ func (o *officeService) handleCallback(r *http.Request) error {
 	}
 	cb, err := signedCallback(secret, r)
 	if err != nil {
-		return fmt.Errorf("unsigned or bad request: %w", err)
+		return fmt.Errorf("%w: unsigned or bad request: %v", errRefused, err)
 	}
 	if cb.Key != c.K {
-		return errors.New("the request is for another document")
+		return fmt.Errorf("%w: the request is for another document", errRefused)
 	}
 	switch cb.Status {
 	case officeClosed:
 		return o.store.Close(ctx, c.K)
 	case officeMustSave, officeForceSave:
 	case 3, 7:
-		return fmt.Errorf("the editor couldn't prepare %s for saving", c.P)
+		return fmt.Errorf("%w: the editor couldn't prepare %s for saving", errRefused, c.P)
 	default:
 		return nil // someone joined or left
 	}
-	user := c.U
+	editor := c.U
 	if len(cb.Users) > 0 && filebrowser.ValidName(cb.Users[0]) == nil {
-		user = cb.Users[0]
-	}
-	b, active, err := o.who(ctx, user)
-	if err != nil {
-		return err
+		editor = cb.Users[0]
 	}
 	file, err := o.download(ctx, cb.URL)
 	if err != nil {
@@ -277,28 +291,120 @@ func (o *officeService) handleCallback(r *http.Request) error {
 	}
 	defer func() { file.Close(); os.Remove(file.Name()) }()
 
-	var target string
-	if active {
-		target, err = o.store.Save(ctx, b, c.K, file)
+	err = o.write(ctx, c.K, c.P, []string{editor, c.U}, file)
+	if cb.Status != officeMustSave {
+		// The document is still open, so the editor keeps it for next time.
+		return err
 	}
-	// A disabled account, or a session we no longer know: keep the work, in
-	// the person's own folder or beside the file.
-	switch {
-	case !active:
-		target, err = b.SaveCopy(ctx, "/"+user+"/"+path.Base(c.P), file)
-	case errors.Is(err, office.ErrNoSession):
-		target, err = b.SaveCopy(ctx, c.P, file)
-	}
-	if err != nil {
-		return fmt.Errorf("save %s: %w", c.P, err)
-	}
-	if target != c.P {
-		log.Printf("office: %s was changed or is out of reach, saved as %s", c.P, target)
-	}
-	if cb.Status == officeMustSave {
+	if err == nil {
 		return o.store.Close(ctx, c.K)
 	}
+	// Everyone has left: nobody else will try again, so we keep it.
+	log.Printf("office: %v; keeping the document until it can be written", err)
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	data, err := io.ReadAll(file)
+	if err != nil {
+		return err
+	}
+	return o.store.Hold(ctx, c.K, c.P, editor, data)
+}
+
+// write puts one version of a document on the share. first is who to try
+// before the rest of the people who have it open: the last editor.
+func (o *officeService) write(ctx context.Context, key, p string, first []string, body io.Reader) error {
+	sess, err := o.store.Get(ctx, key)
+	known := !errors.Is(err, office.ErrNoSession)
+	if err != nil && known {
+		return err
+	}
+	target, people := p, first
+	if known {
+		target = sess.Target
+		recent := slices.Clone(sess.Users)
+		slices.Reverse(recent)
+		// The editor first, then whoever was here most recently.
+		people = append(append([]string{first[0]}, recent...), first[1:]...)
+	}
+	b, err := o.saver(ctx, target, people)
+	if err != nil {
+		return err
+	}
+	saved := ""
+	if known {
+		saved, err = o.store.Save(ctx, b, key, body)
+	} else {
+		saved, err = b.SaveCopy(ctx, p, body)
+	}
+	if err != nil {
+		return fmt.Errorf("save %s: %w", p, err)
+	}
+	if saved != target {
+		log.Printf("office: %s was changed or is out of reach, saved as %s", target, saved)
+	}
 	return nil
+}
+
+// saver chooses whose folder rights a save is made with. The document holds
+// everyone's work, so anyone in it who may still use its folder will do. If
+// nobody may, it goes to one person's own folder.
+func (o *officeService) saver(ctx context.Context, target string, people []string) (*filebrowser.Browser, error) {
+	var active, inactive *filebrowser.Browser
+	for _, user := range people {
+		b, on, err := o.who(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case on && b.CanReach(target):
+			return b, nil
+		case on && active == nil:
+			active = b
+		case !on && inactive == nil:
+			inactive = b.OwnOnly()
+		}
+	}
+	if active != nil {
+		return active, nil
+	}
+	return inactive, nil
+}
+
+// retryPending writes the documents that couldn't be saved when they were
+// closed.
+func (o *officeService) retryPending(ctx context.Context) {
+	o.flushing.Lock()
+	defer o.flushing.Unlock()
+	keys, err := o.store.Held(ctx)
+	if err != nil {
+		log.Printf("office: %v", err)
+		return
+	}
+	for _, key := range keys {
+		if err := o.writeHeld(ctx, key); err != nil {
+			log.Printf("office: still waiting to save: %v", err)
+		}
+	}
+}
+
+func (o *officeService) writeHeld(ctx context.Context, key string) error {
+	sess, err := o.store.Get(ctx, key)
+	if err != nil {
+		return err
+	}
+	if len(sess.Users) == 0 {
+		return fmt.Errorf("%s: nobody to save it as", sess.Path)
+	}
+	data, err := o.store.HeldData(ctx, key)
+	if err != nil {
+		return err
+	}
+	last := sess.Users[len(sess.Users)-1]
+	if err := o.write(ctx, key, sess.Path, []string{last}, bytes.NewReader(data)); err != nil {
+		return err
+	}
+	return o.store.Close(ctx, key)
 }
 
 // download fetches the edited document from the editor into a temporary file,
@@ -351,23 +457,47 @@ func (o *officeService) autosave(ctx context.Context) {
 	if err != nil {
 		return // not installed, or switched off
 	}
-	keys, err := o.store.Keys(ctx)
+	open, err := o.store.Live(ctx)
 	if err != nil {
 		log.Printf("office autosave: %v", err)
 		return
 	}
-	for _, key := range keys {
-		if err := o.forceSave(ctx, secret, key); err != nil {
+	for _, sess := range open {
+		err := o.dropLost(ctx, secret, sess)
+		if err == nil {
+			// The editor answers with an error code when there is nothing new
+			// or it no longer has the document: both are fine.
+			err = o.command(ctx, secret, sess.Key, map[string]any{"c": "forcesave", "key": sess.Key})
+		}
+		if err != nil {
 			log.Printf("office autosave: %v", err)
 			return // the editor isn't answering; try again next time
 		}
 	}
 }
 
-// forceSave asks for a save callback. The editor answers with an error code
-// when there is nothing new or it no longer has the document: both are fine.
-func (o *officeService) forceSave(ctx context.Context, secret []byte, key string) error {
-	command := map[string]any{"c": "forcesave", "key": key}
+// dropLost puts out of a document anyone who may no longer use its folder:
+// disabled, deleted or moved to another group while they had it open.
+func (o *officeService) dropLost(ctx context.Context, secret []byte, sess office.Session) error {
+	var lost []string
+	for _, user := range sess.Users {
+		b, on, err := o.who(ctx, user)
+		if err != nil {
+			log.Printf("office: can't check %s's access: %v", user, err)
+			return nil // can't tell; saving still matters
+		}
+		if !on || !b.CanReach(sess.Target) {
+			lost = append(lost, user)
+		}
+	}
+	if len(lost) == 0 {
+		return nil
+	}
+	return o.command(ctx, secret, sess.Key, map[string]any{"c": "drop", "key": sess.Key, "users": lost})
+}
+
+// command sends one signed request to the editor about a document.
+func (o *officeService) command(ctx context.Context, secret []byte, key string, command map[string]any) error {
 	token, err := office.Sign(secret, command)
 	if err != nil {
 		return err
@@ -396,7 +526,9 @@ func (o *officeService) forceSave(ctx context.Context, secret []byte, key string
 func (s *Server) startOfficeAutosave(ctx context.Context) {
 	go func() {
 		for waitForRetry(ctx, officeAutosaveEvery) {
-			s.office().autosave(ctx)
+			o := s.office()
+			o.retryPending(ctx) // even with the editor switched off
+			o.autosave(ctx)
 		}
 	}()
 }
@@ -433,18 +565,25 @@ func (s *Server) officePerson(ctx context.Context, user string) (*filebrowser.Br
 	}
 	// Without the directory we can't know their group, and "no group" would
 	// wrongly send a group file's save somewhere else.
-	if _, available, err := s.directoryClient(ctx); err != nil || !available {
+	dir, available, err := s.directoryClient(ctx)
+	if err != nil || !available {
 		return nil, false, errors.New("the user directory isn't available")
 	}
 	group, err := s.employeeGroup(ctx, user)
 	if err != nil {
 		return nil, false, err
 	}
+	// A deleted account leaves no disabled flag behind, only its absence.
+	people, err := dir.ListUsers()
+	if err != nil {
+		return nil, false, err
+	}
+	listed := slices.ContainsFunc(people, func(u directory.User) bool { return strings.EqualFold(u.Username, user) })
 	var disabled bool
 	if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT FROM disabled_users WHERE lower(username) = lower($1))`, user).Scan(&disabled); err != nil {
 		return nil, false, err
 	}
-	return filebrowser.New(c, user, group, s.fileIndex()), !disabled, nil
+	return filebrowser.New(c, user, group, s.fileIndex()), listed && !disabled, nil
 }
 
 type OfficeConfigInput struct {

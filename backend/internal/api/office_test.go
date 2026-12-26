@@ -32,6 +32,7 @@ type officeFixture struct {
 	dav      *fakedav.Server
 	groups   map[string]string
 	disabled map[string]bool
+	down     bool // File Share is restarting
 	asked    []string // paths the fake editor was asked to serve
 }
 
@@ -41,9 +42,9 @@ func newOfficeFixture(t *testing.T) *officeFixture {
 	if err := db.Migrate(ctx, pool, "", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	f := &officeFixture{t: t, dav: fakedav.New(), groups: map[string]string{"alice": "sales", "bob": "hr"}, disabled: map[string]bool{}}
+	f := &officeFixture{t: t, dav: fakedav.New(), groups: map[string]string{"alice": "sales", "carol": "sales", "bob": "hr"}, disabled: map[string]bool{}}
 	t.Cleanup(f.dav.Close)
-	for _, d := range []string{"/alice", "/bob", "/sales", "/hr", "/shared"} {
+	for _, d := range []string{"/alice", "/carol", "/bob", "/sales", "/hr", "/shared"} {
 		f.dav.Dir(d)
 	}
 	f.dav.PutAt("/alice/a.docx", []byte("v1"), time.Now().Add(-time.Hour))
@@ -57,7 +58,11 @@ func newOfficeFixture(t *testing.T) *officeFixture {
 		store:  office.NewStore(pool),
 		secret: func(context.Context, bool) ([]byte, error) { return officeKey, nil },
 		who: func(_ context.Context, user string) (*filebrowser.Browser, bool, error) {
-			c := webdavfs.NewClient(f.dav.URL, "admin", "pw")
+			addr := f.dav.URL
+			if f.down {
+				addr = "http://127.0.0.1:1"
+			}
+			c := webdavfs.NewClient(addr, "admin", "pw")
 			return filebrowser.New(c, user, f.groups[user], filebrowser.NewIndex()), !f.disabled[user], nil
 		},
 		editorAddr: strings.TrimPrefix(editor.URL, "http://"),
@@ -83,12 +88,19 @@ func (f *officeFixture) open(user, path string) (fileURL, callbackURL, key strin
 
 func (f *officeFixture) callback(callbackURL string, secret []byte, claims map[string]any) string {
 	f.t.Helper()
+	_, body := f.post(callbackURL, secret, claims)
+	return body
+}
+
+// post is callback with the HTTP status too: ONLYOFFICE retries only on 5xx.
+func (f *officeFixture) post(callbackURL string, secret []byte, claims map[string]any) (int, string) {
+	f.t.Helper()
 	tok, _ := office.Sign(secret, claims)
 	body, _ := json.Marshal(map[string]any{"token": tok, "status": 2, "url": "http://evil.example/x"})
 	u, _ := url.Parse(callbackURL)
 	w := httptest.NewRecorder()
 	f.svc.serveCallback(w, httptest.NewRequest("POST", u.RequestURI(), bytes.NewReader(body)))
-	return strings.TrimSpace(w.Body.String())
+	return w.Code, strings.TrimSpace(w.Body.String())
 }
 
 func saved(user, key string, status int) map[string]any {
@@ -191,15 +203,138 @@ func TestOfficeCallbackSaves(t *testing.T) {
 	}
 }
 
-func TestOfficeCallbackShareDown(t *testing.T) {
+// While the document is still open the editor has it, so failing is right.
+func TestOfficeSaveFailsWhileOpenAndShareIsDown(t *testing.T) {
 	f := newOfficeFixture(t)
 	_, callbackURL, key := f.open("alice", "alice/a.docx")
-	f.dav.Close()
-	if got := f.callback(callbackURL, officeKey, saved("alice", key, 2)); got != `{"error":1}` {
-		t.Errorf("answer = %s", got)
+	f.down = true
+	code, got := f.post(callbackURL, officeKey, saved("alice", key, 6))
+	if code < 500 || got != `{"error":1}` {
+		t.Errorf("answer = %d %s", code, got)
 	}
 	if _, err := f.svc.store.Get(t.Context(), key); err != nil {
-		t.Errorf("the session must be kept for the retry: %v", err)
+		t.Errorf("the session must be kept: %v", err)
+	}
+}
+
+// Once everyone has left nobody else will try again, so the platform must.
+func TestOfficeFinalSaveIsKeptAndRetried(t *testing.T) {
+	f := newOfficeFixture(t)
+	_, callbackURL, key := f.open("alice", "alice/a.docx")
+	f.down = true
+	if got := f.callback(callbackURL, officeKey, saved("alice", key, 2)); got != `{"error":0}` {
+		t.Fatalf("answer = %s", got)
+	}
+	f.svc.retryPending(t.Context()) // still down: must stay held
+	f.down = false
+	if f.read("alice", "alice/a.docx") != "v1" {
+		t.Fatal("share was down")
+	}
+	// Opening it again writes the held work first, and starts afresh.
+	_, _, again := f.open("alice", "alice/a.docx")
+	if f.read("alice", "alice/a.docx") != "edited" {
+		t.Error("the held work wasn't written")
+	}
+	if again == key {
+		t.Error("a finished key was used again")
+	}
+	if _, err := f.svc.store.Get(t.Context(), key); !errors.Is(err, office.ErrNoSession) {
+		t.Errorf("the written session must be gone: %v", err)
+	}
+}
+
+func TestOfficeEditorUnreachableAsksForARetry(t *testing.T) {
+	f := newOfficeFixture(t)
+	_, callbackURL, key := f.open("alice", "alice/a.docx")
+	f.svc.editorAddr = "127.0.0.1:1"
+	if code, _ := f.post(callbackURL, officeKey, saved("alice", key, 2)); code < 500 {
+		t.Errorf("status = %d, the editor only retries 5xx", code)
+	}
+}
+
+// One person losing access must not take the shared document with them.
+func TestOfficeSharedSaveUsesSomeoneWhoStillHasAccess(t *testing.T) {
+	for name, change := range map[string]func(*officeFixture){
+		"moved":    func(f *officeFixture) { f.groups["alice"] = "hr" },
+		"disabled": func(f *officeFixture) { f.disabled["alice"] = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newOfficeFixture(t)
+			f.open("carol", "sales/plan.docx")
+			_, callbackURL, key := f.open("alice", "sales/plan.docx")
+			change(f)
+			if got := f.callback(callbackURL, officeKey, saved("alice", key, 6)); got != `{"error":0}` {
+				t.Fatalf("answer = %s", got)
+			}
+			if f.read("carol", "sales/plan.docx") != "edited" {
+				t.Error("the group file wasn't saved")
+			}
+			if f.dav.Has("/alice/plan (2).docx") {
+				t.Error("the shared document went into one person's folder")
+			}
+		})
+	}
+}
+
+func TestOfficeLoneDisabledEditorMakesOneCopy(t *testing.T) {
+	f := newOfficeFixture(t)
+	_, callbackURL, key := f.open("alice", "sales/plan.docx")
+	f.disabled["alice"] = true
+	f.callback(callbackURL, officeKey, saved("alice", key, 6))
+	f.callback(callbackURL, officeKey, saved("alice", key, 6))
+	if !f.dav.Has("/alice/plan (2).docx") || f.dav.Has("/alice/plan (3).docx") {
+		t.Errorf("want exactly one copy: %v", f.dav.Paths())
+	}
+}
+
+func TestOfficeDropsPeopleWhoLostAccess(t *testing.T) {
+	f := newOfficeFixture(t)
+	f.open("carol", "sales/plan.docx")
+	_, _, key := f.open("alice", "sales/plan.docx")
+	var dropped []string
+	editor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			C, Key, Token string
+			Users         []string
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.C == "drop" {
+			var signed struct{ Users []string }
+			if err := office.Verify(officeKey, body.Token, &signed); err != nil || !reflect.DeepEqual(signed.Users, body.Users) || body.Key != key {
+				t.Errorf("bad drop command: %v", err)
+			}
+			dropped = append(dropped, body.Users...)
+		}
+		io.WriteString(w, `{"error":0}`)
+	}))
+	defer editor.Close()
+	f.svc.editorAddr = strings.TrimPrefix(editor.URL, "http://")
+	f.svc.autosave(t.Context())
+	if len(dropped) != 0 {
+		t.Fatalf("dropped people who have access: %v", dropped)
+	}
+	f.groups["alice"] = "hr"
+	f.svc.autosave(t.Context())
+	if !reflect.DeepEqual(dropped, []string{"alice"}) {
+		t.Errorf("dropped = %v", dropped)
+	}
+}
+
+// A copied editor config must not let someone back in later.
+func TestOfficeConfigExpires(t *testing.T) {
+	f := newOfficeFixture(t)
+	cfg, err := f.svc.config(t.Context(), "alice", "alice/a.docx", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var signed struct {
+		Exp int64 `json:"exp"`
+	}
+	if err := office.Verify(officeKey, cfg["token"].(string), &signed); err != nil {
+		t.Fatal(err)
+	}
+	if left := time.Until(time.Unix(signed.Exp, 0)); left <= 0 || left > 10*time.Minute {
+		t.Errorf("config is valid for %v", left)
 	}
 }
 

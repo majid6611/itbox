@@ -38,6 +38,7 @@ type Browser struct {
 	c     *webdavfs.Client
 	self  string
 	group string
+	own   bool // limited to their own folder
 	idx   *Index
 	now   func() time.Time
 }
@@ -71,6 +72,9 @@ func (b *Browser) folder(p string) (string, error) {
 	}
 	if clean == "" {
 		return "", ErrBadName
+	}
+	if b.own && top(clean) != b.self {
+		return "", webdavfs.ErrNotAllowed
 	}
 	return clean, nil
 }
