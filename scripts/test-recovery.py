@@ -185,7 +185,7 @@ def run(mixed_load, faults):
         for i in range(30):
             name = f"staff{i+1}"
             users[name] = secrets.token_hex(12)
-            api("users", dict(username=name, password=users[name], group="sales",
+            api("users", dict(username=name, password=users[name], groups=["sales"],
                               name="Employee "+name, email=name+"@example.test"))
             if len(users) % 10 == 0:
                 print("Provisioned", len(users), flush=True)
@@ -194,11 +194,11 @@ def run(mixed_load, faults):
         exercise(hosts, users, prefix, docker, sql, faults)
         return
     alice = dict(username="alice", password=password)
-    api("users", dict(**alice, name="Alice Example", email="alice@example.test", group="sales"))
+    api("users", dict(**alice, name="Alice Example", email="alice@example.test", groups=["sales"]))
     api("portal/login", alice)
     page = dict(path="guide", title="Guide", content="<p>Recovery fixture</p>")
     api("portal/wiki/page", page, "wiki")
-    rules = [dict(group="sales", access="read")]
+    rules = [dict(groups=["sales"], access="read")]
     api("wiki/permissions", dict(path="guide", rules=rules), "wiki")
     payload = secrets.token_bytes(8*1024*1024)
     file_bytes(payload)

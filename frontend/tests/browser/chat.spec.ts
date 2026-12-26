@@ -11,7 +11,7 @@ async function chatService(page: Page) {
     const method = route.request().method()
     const reply = (json: unknown, status = 200) => route.fulfill({ status, json })
     if (path === '/theme') return reply({ theme: 'slate' })
-    if (path === '/portal/me') return reply({ username: 'alice', group: 'sales' })
+    if (path === '/portal/me') return reply({ username: 'alice', groups: ['sales'] })
     if (path === '/portal/modules') return reply({ modules: { chat: true } })
     if (path === '/portal/vpn') return reply({ available: false })
     if (path === '/portal/chat/channels') return reply({ channels: ['sales'] })

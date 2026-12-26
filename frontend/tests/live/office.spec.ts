@@ -250,7 +250,7 @@ for (const how of ['disabled', 'deleted']) {
     test.skip(!process.env.OFFICE_ADMIN_EMAIL, 'set OFFICE_ADMIN_EMAIL and OFFICE_ADMIN_PASSWORD')
     const admin = await signInAdmin()
     const name = `leaver${how}${stamp}`
-    const made = await admin.request.post('/api/users', { data: { username: name, email: `${name}@example.test`, name, password, group } })
+    const made = await admin.request.post('/api/users', { data: { username: name, email: `${name}@example.test`, name, password, groups: [group] } })
     expect(made.ok(), await made.text()).toBeTruthy()
     const a = await signIn(users[0])
     const b = await signIn(name)
