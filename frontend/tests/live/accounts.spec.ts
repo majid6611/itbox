@@ -19,7 +19,7 @@ test('directory provisioning, session persistence and revocation', async ({ page
   await page.getByLabel('Username').fill('alice')
   await page.getByLabel('Full name').fill('Alice Example')
   await page.getByLabel('Email').fill('alice@example.test')
-  await page.getByRole('combobox', { name: 'Group' }).selectOption('sales')
+  await page.getByRole('checkbox', { name: 'sales' }).check()
   await page.getByPlaceholder('Leave blank to auto-generate').fill('fixture-alice-2026')
   await page.getByRole('button', { name: 'Create user' }).click()
   const alice = page.getByRole('row').filter({ hasText: 'alice@example.test' })
