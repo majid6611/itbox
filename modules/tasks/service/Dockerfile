@@ -7,5 +7,5 @@ RUN CGO_ENABLED=0 go build -o /out/tasks ./main.go
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates
-COPY --from=build /out/tasks .usr/local/bin/tasks
+COPY --from=build /out/tasks /usr/local/bin/tasks
 ENTRYPOINT ["tasks"]
