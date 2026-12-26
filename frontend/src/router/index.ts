@@ -1,3 +1,4 @@
+import Transcripts from '../views/Transcripts.vue'
 import { ref } from 'vue'
 import { setPersonalLanguage } from '../i18n'
 import { createRouter, createWebHistory } from 'vue-router'
@@ -48,6 +49,8 @@ const router = createRouter({
     { path: '/assets', name: 'assets', component: Assets },
     { path: '/devices', name: 'devices', component: Devices },
     { path: '/voip', name: 'voip', component: Voip },
+    { path: '/transcripts/:id?', name: 'transcripts', component: Transcripts, props: (to) => ({ id: to.params.id || undefined, admin: true }) },
+    { path: '/portal/transcripts/:id?', name: 'portal-transcripts', component: Transcripts, props: (to) => ({ id: to.params.id || undefined }) },
     { path: '/portal/login', name: 'portal-login', component: PortalLogin },
     { path: '/portal', name: 'portal-home', component: Home },
     { path: '/portal/wiki/:pathMatch(.*)*', name: 'portal-wiki', component: Wiki },

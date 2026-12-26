@@ -1,0 +1,48 @@
+# Cap each container's log (Docker keeps them forever otherwise, and a chatty
+# container can fill a small disk): 3 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  edge:
+    external: true
+    name: it-platform-edge
+  # The video module's network, where its bridge and chat server live.
+  calls:
+    external: true
+    name: itp-video-jitsi_meet
+  # No route out: the speech engine can't reach anything but our service.
+  inner:
+    internal: true
+
+volumes:
+  spool: {}
+
+services:
+  app:
+    logging: *logging
+    build: ${MODULE_DIR}/service
+    image: majidphp/itbox-transcripts:${MODULE_VERSION}
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    volumes:
+      - spool:/spool
+    networks:
+      edge: {}
+      inner: {}
+      calls:
+        aliases: [itbox-transcripts]
+
+  engine:
+    logging: *logging
+    build: ${MODULE_DIR}/engine
+    image: majidphp/itbox-transcripts-engine:${MODULE_VERSION}
+    restart: unless-stopped
+    mem_limit: 2500m
+    networks:
+      - inner

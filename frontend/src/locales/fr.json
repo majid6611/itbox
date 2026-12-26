@@ -82,7 +82,8 @@
     "sessionFailed": "Impossible de vérifier votre session. Vérifiez votre connexion et réessayez.",
     "checkingSession": "Vérification de la session…",
     "notFound": "Page introuvable.",
-    "goHome": "Retour à l’accueil"
+    "goHome": "Retour à l’accueil",
+    "transcripts": "Transcriptions"
   },
   "login": {
     "welcome": "Bon retour",
@@ -141,7 +142,8 @@
     "vpnKeyUntil": "La clé du fichier est valable jusqu’au {date}.",
     "vpnDownload": "Télécharger le fichier de configuration",
     "needPassword": "Besoin de changer de mot de passe ? Ouvrez",
-    "yourAccountLink": "votre compte"
+    "yourAccountLink": "votre compte",
+    "transcriptsText": "Ce qui s’est dit pendant vos appels"
   },
   "password": {
     "mismatch": "Les deux nouveaux mots de passe ne correspondent pas.",
@@ -438,7 +440,8 @@
     "cancelReply": "Annuler la réponse",
     "peopleToMention": "Personnes à mentionner",
     "typeMessage": "Écrivez un message…  ({'@'} pour mentionner)",
-    "send": "Envoyer"
+    "send": "Envoyer",
+    "readTranscript": "Lire la transcription de l’appel"
   },
   "guide": {
     "address": "Adresse à saisir",
@@ -545,6 +548,10 @@
     "office": {
       "name": "Bureautique",
       "description": "Modifiez des fichiers Word, Excel et PowerPoint depuis la page Fichiers, directement dans le navigateur. Plusieurs personnes peuvent travailler sur le même fichier, enregistré ensuite sur le lecteur partagé. Nécessite le partage de fichiers. Utilise environ 1 Go de mémoire et 3 Go de disque."
+    },
+    "meeting-transcripts": {
+      "name": "Transcription des réunions",
+      "description": "Transforme en texte ce qui a été dit dans un appel vidéo, avec qui l’a dit, sur ce serveur. Quelqu’un l’active pendant l’appel avec le bouton « Sous-titres » et tout le monde voit qu’elle est active ; le texte est prêt un moment après l’appel. Un appel lancé depuis une conversation y est publié pour ses membres ; les autres appels sont réservés à l’administrateur. L’audio est supprimé une fois le texte produit, et rien n’est envoyé à un service extérieur. Anglais uniquement."
     }
   },
   "status": {
@@ -1254,5 +1261,29 @@
     "sent": "Envoyé. Le support répondra ici.",
     "sendFailed": "Impossible d’envoyer la demande. Réessayez dans un instant.",
     "replyFailed": "Impossible d’envoyer votre message. Réessayez dans un instant."
+  },
+  "transcripts": {
+    "title": "Transcriptions des appels",
+    "intro": "Les appels de vos conversations qui ont été transcrits.",
+    "adminIntro": "Vous pouvez lire les appels qui ne viennent pas d’une conversation, et supprimer toute transcription.",
+    "all": "Toutes les transcriptions",
+    "empty": "Aucune transcription pour le moment. Pendant un appel vidéo, appuyez sur « Sous-titres » puis démarrez-les.",
+    "missing": "Cette transcription n’est pas disponible.",
+    "loadFailed": "Impossible de charger les transcriptions. Vérifiez votre connexion et réessayez.",
+    "pending": "Le texte est encore en cours de rédaction. Cela peut prendre à peu près la durée de l’appel.",
+    "failed": "Cet appel n’a pas pu être transcrit.",
+    "nothingSaid": "Aucune parole entendue.",
+    "membersOnly": "Seuls les membres de cette conversation peuvent la lire.",
+    "privateGroup": "Groupe privé",
+    "noConversation": "Hors conversation",
+    "delete": "Supprimer",
+    "confirmDelete": "Supprimer cette transcription pour tout le monde ? Cette action est définitive.",
+    "deleteFailed": "Suppression impossible. Réessayez.",
+    "state": {
+      "recording": "En appel",
+      "queued": "En attente",
+      "transcribing": "Rédaction",
+      "error": "Échec"
+    }
   }
 }

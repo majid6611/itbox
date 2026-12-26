@@ -82,7 +82,8 @@
     "sessionFailed": "No se pudo comprobar su sesión. Compruebe su conexión e inténtelo de nuevo.",
     "checkingSession": "Comprobando la sesión…",
     "notFound": "Página no encontrada.",
-    "goHome": "Ir al inicio"
+    "goHome": "Ir al inicio",
+    "transcripts": "Transcripciones"
   },
   "login": {
     "welcome": "Bienvenido de nuevo",
@@ -141,7 +142,8 @@
     "vpnKeyUntil": "La clave del archivo sirve hasta el {date}.",
     "vpnDownload": "Descargar el archivo de configuración",
     "needPassword": "¿Necesita cambiar la contraseña? Abra",
-    "yourAccountLink": "su cuenta"
+    "yourAccountLink": "su cuenta",
+    "transcriptsText": "Lo que se dijo en sus llamadas"
   },
   "password": {
     "mismatch": "Las dos contraseñas nuevas no coinciden.",
@@ -438,7 +440,8 @@
     "cancelReply": "Cancelar respuesta",
     "peopleToMention": "Personas para mencionar",
     "typeMessage": "Escriba un mensaje…  ({'@'} para mencionar)",
-    "send": "Enviar"
+    "send": "Enviar",
+    "readTranscript": "Leer la transcripción de la llamada"
   },
   "guide": {
     "address": "Dirección que hay que escribir",
@@ -545,6 +548,10 @@
     "office": {
       "name": "Ofimática",
       "description": "Edite archivos de Word, Excel y PowerPoint desde la página Archivos, directamente en el navegador. Varias personas pueden trabajar en el mismo archivo, que se guarda en la unidad compartida. Requiere el uso compartido de archivos. Usa alrededor de 1 GB de memoria y 3 GB de disco."
+    },
+    "meeting-transcripts": {
+      "name": "Transcripción de reuniones",
+      "description": "Convierte en texto lo que se dijo en una videollamada, con quién lo dijo, en este servidor. Alguien la activa durante la llamada con el botón «Subtítulos» y todos ven que está activa; el texto está listo un rato después de la llamada. Una llamada iniciada desde una conversación se publica allí para sus miembros; las demás son para el administrador. El audio se borra una vez hecho el texto y no se envía nada a ningún servicio externo. Solo en inglés."
     }
   },
   "status": {
@@ -1254,5 +1261,29 @@
     "sent": "Enviado. Soporte responderá aquí.",
     "sendFailed": "No se pudo enviar el ticket. Inténtalo en un momento.",
     "replyFailed": "No se pudo enviar tu mensaje. Inténtalo en un momento."
+  },
+  "transcripts": {
+    "title": "Transcripciones de llamadas",
+    "intro": "Las llamadas de sus conversaciones que se transcribieron.",
+    "adminIntro": "Puede leer las llamadas que no empezaron en una conversación y borrar cualquier transcripción.",
+    "all": "Todas las transcripciones",
+    "empty": "Aún no hay transcripciones. En una videollamada, pulse «Subtítulos» y actívelos.",
+    "missing": "Esta transcripción no está disponible.",
+    "loadFailed": "No se pudieron cargar las transcripciones. Revise su conexión e inténtelo de nuevo.",
+    "pending": "El texto todavía se está escribiendo. Puede tardar más o menos lo que duró la llamada.",
+    "failed": "No se pudo convertir esta llamada en texto.",
+    "nothingSaid": "No se oyó a nadie hablar.",
+    "membersOnly": "Solo los miembros de esta conversación pueden leerla.",
+    "privateGroup": "Grupo privado",
+    "noConversation": "Fuera del chat",
+    "delete": "Borrar",
+    "confirmDelete": "¿Borrar esta transcripción para todos? No se puede deshacer.",
+    "deleteFailed": "No se pudo borrar. Inténtelo de nuevo.",
+    "state": {
+      "recording": "En llamada",
+      "queued": "En espera",
+      "transcribing": "Escribiendo",
+      "error": "Falló"
+    }
   }
 }

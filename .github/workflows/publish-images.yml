@@ -79,6 +79,8 @@ jobs:
           - { name: wiki, dir: modules/wiki/service }
           - { name: chat, dir: modules/chat/service }
           - { name: voip, dir: modules/voip/service }
+          - { name: transcripts, dir: modules/meeting-transcripts/service, manifest: modules/meeting-transcripts/manifest.yaml }
+          - { name: transcripts-engine, dir: modules/meeting-transcripts/engine, manifest: modules/meeting-transcripts/manifest.yaml }
           - { name: asterisk, dir: modules/voip/asterisk, manifest: modules/voip/manifest.yaml }
     steps:
       - uses: actions/checkout@v4

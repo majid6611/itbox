@@ -1,0 +1,29 @@
+id: meeting-transcripts
+name: Meeting Transcripts
+description: >-
+  Turns what was said in a video call into text, with who said it, on this
+  server. Someone switches it on during the call with the "Closed captions"
+  button and everyone sees that it is on; the text is ready some time after the
+  call. A call started from a chat conversation is posted back there for its
+  members; other calls are for the admin. The audio is deleted once the text is
+  made, and nothing is sent to any outside service. English only.
+category: collaboration
+version: "1.0.0"
+compose_file: docker-compose.yaml
+needs_database: true
+requires: [video-jitsi]
+# Two images, one with the speech model inside.
+needs_disk_mb: 2560
+internal_panel: /transcripts
+soft_dependencies:
+  - id: chat
+    integration: conversations
+  - id: ldap-openldap
+    integration: directory
+path_routes:
+  - path: /api/portal/transcripts
+    service: app
+    port: 8080
+  - path: /api/transcripts
+    service: app
+    port: 8080

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { transcriptPath } from '../../transcripts'
 import { t, formatDateTime, formatSize } from '../../i18n'
 import { OS_LABEL, RELEASES_API, RELEASES_PAGE, detectOS, pickDownload } from '../../utils/desktopApp'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -692,8 +693,9 @@ async function downloadDesktop(e: MouseEvent) {
                 <span v-if="m.reply_to.deleted" class="deleted-tombstone">{{ t('chat.quoteDeleted') }}</span>
                 <span v-else dir="auto">{{ snippet(m.reply_to.content) }}</span>
               </button>
+              <router-link v-if="m.content && transcriptPath(m.content)" class="call-link" :to="transcriptPath(m.content)!">📝 {{ t('chat.readTranscript') }}</router-link>
               <a
-                v-if="m.content && isPlainUrl(m.content)"
+                v-else-if="m.content && isPlainUrl(m.content)"
                 :href="callLinkHref(m.content)"
                 target="_blank"
                 rel="noopener noreferrer"
