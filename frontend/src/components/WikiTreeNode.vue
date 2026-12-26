@@ -21,7 +21,7 @@ defineProps<{
       :to="`/portal/wiki/${node.fullPath}`"
       :class="{ active: node.fullPath === activePath }"
     >
-      <bdi>{{ node.name }}</bdi>
+      <bdi>{{ node.page.title }}</bdi>
     </router-link>
     <span v-else class="folder">{{ node.name }}</span>
     <ul v-if="node.children.length" class="children">
@@ -52,6 +52,7 @@ a {
   padding: 0.3rem 0.4rem;
   border-radius: 6px;
   font-size: 0.88rem;
+  overflow-wrap: anywhere;
   text-decoration: none;
   color: var(--text-dim);
 }
