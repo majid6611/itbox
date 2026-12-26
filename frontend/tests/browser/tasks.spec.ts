@@ -333,3 +333,31 @@ test.describe('on a phone', () => {
     expect(state.sent.at(-1)).toMatchObject({ body: { column_id: 10, before: 1 } })
   })
 })
+
+test('platform admin: see who runs each board, appoint an admin, delete a board', async ({ page }) => {
+  let boards = [{ id: 1, name: 'Office move', admins: ['ann'], members: 2, cards: 3 }, { id: 2, name: 'Abandoned', admins: [] as string[], members: 0, cards: 7 }]
+  const sent: string[] = []
+  await page.context().route('**/api/**', async route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname.slice(4)
+    if (req.method() !== 'GET') sent.push(`${req.method()} ${path}`)
+    const reply = (json: unknown) => route.fulfill({ status: 200, json })
+    if (path === '/theme') return reply({ theme: 'slate' })
+    if (path === '/auth/me') return reply({ email: 'admin@example.test' })
+    if (path === '/tasks/boards') return reply(boards)
+    if (path === '/tasks/people') return reply(['ann', 'ben'])
+    if (path === '/tasks/boards/2/admins/ben') { boards[1] = { ...boards[1], admins: ['ben'], members: 1 }; return route.fulfill({ status: 204 }) }
+    if (path === '/tasks/boards/1' && req.method() === 'DELETE') { boards = boards.slice(1); return route.fulfill({ status: 204 }) }
+    return reply({})
+  })
+  page.on('dialog', d => d.accept())
+  await page.goto('/tasks-admin')
+  const row = (name: string) => page.locator('tbody tr').filter({ hasText: name })
+  await expect(row('Office move')).toContainText('ann')
+  await row('Abandoned').getByLabel('Add a person').selectOption('ben')
+  await row('Abandoned').getByRole('button', { name: 'Make admin' }).click()
+  await expect(row('Abandoned').locator('td').nth(1)).toHaveText('ben')
+  await row('Office move').getByRole('button', { name: 'Delete board' }).click()
+  await expect(row('Office move')).toHaveCount(0)
+  expect(sent).toEqual(['PUT /tasks/boards/2/admins/ben', 'DELETE /tasks/boards/1'])
+})
