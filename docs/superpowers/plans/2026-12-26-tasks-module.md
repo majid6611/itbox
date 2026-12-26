@@ -10,8 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-26-tasks-module-design.md`
 
-**Status (2026-12-26):** all nine tasks built on `tasks-module` and reviewed
-once; not merged or pushed. Load results:
+**Status (2026-12-26):** all nine tasks built, reviewed once and merged
+into `main`. Load results:
 `2026-12-26-tasks-module-results.md`. Not checked: a real phone, a slow
 network, a full platform backup and restore, the wording in French, Spanish and
 Persian by a native speaker.

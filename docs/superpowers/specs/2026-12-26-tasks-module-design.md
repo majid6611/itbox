@@ -1,6 +1,6 @@
 # Tasks module: design
 
-Status: design approved 2026-12-26; built the same day, not yet merged.
+Status: design approved 2026-12-26; built the same day and merged into `main`.
 
 ## Intent
 Let a small team see who is doing what, on a simple board that stays on the
