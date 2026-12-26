@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/go-ldap/ldap/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,8 +42,8 @@ func clientFromDB(ctx context.Context, db *pgxpool.Pool) (addr, bindDN, password
 	return "itp-ldap-openldap-openldap-1:389", fmt.Sprintf("uid=admin,%s", cfg.BaseDN), cfg.AdminPassword, cfg.BaseDN, true, nil
 }
 
-// GroupsFor returns the LDAP group the given username belongs to, or "" if
-// none (not an error — matches core's own employeeGroup, which degrades to
+// GroupsFor returns the LDAP groups the given username belongs to, none if
+// there are none (not an error — matches core's own employeeGroups, which degrades to
 // "matches nothing" rather than failing a page load over it).
 func GroupsFor(ctx context.Context, db *pgxpool.Pool, username string) ([]string, error) {
 	addr, bindDN, password, baseDN, available, err := clientFromDB(ctx, db)
@@ -69,14 +70,16 @@ func GroupsFor(ctx context.Context, db *pgxpool.Pool, username string) ([]string
 	}
 
 	userDN := fmt.Sprintf("uid=%s,ou=people,%s", ldap.EscapeDN(username), baseDN)
+	return groupsIn(res.Entries, userDN), nil
+}
+
+// groupsIn returns the names of the groups that list userDN as a member.
+func groupsIn(entries []*ldap.Entry, userDN string) []string {
 	var mine []string
-	for _, entry := range res.Entries {
-		for _, member := range entry.GetAttributeValues("member") {
-			if member == userDN {
-				mine = append(mine, entry.GetAttributeValue("cn"))
-				break
-			}
+	for _, entry := range entries {
+		if slices.Contains(entry.GetAttributeValues("member"), userDN) {
+			mine = append(mine, entry.GetAttributeValue("cn"))
 		}
 	}
-	return nil, nil
+	return mine
 }
