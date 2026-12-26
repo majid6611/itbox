@@ -83,6 +83,7 @@ async function save() {
       <button @click="load">{{ t('common.retry') }}</button>
     </div>
     <template v-else>
+      <div class="cols">
       <form @submit.prevent="save" class="settings-form">
         <section class="field-group">
           <label class="field-label" for="domain">{{ t('settings.domain') }}</label>
@@ -144,6 +145,7 @@ async function save() {
         <SettingsBilling />
         <SettingsSupportAccess />
       </div>
+      </div>
 
       <p v-if="settings.platformVersion" class="version-line">IT Platform v{{ settings.platformVersion }}</p>
     </template>
@@ -158,7 +160,6 @@ async function save() {
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
-  max-width: 34rem;
 }
 .field-group {
   display: flex;
@@ -256,7 +257,7 @@ async function save() {
   font-size: 0.78rem;
   color: var(--text-faint);
 }
-.settings-form { max-width: 48rem; gap: 1rem; }
+.settings-form { gap: 1rem; }
 .field-group {
   padding: clamp(1rem, 3vw, 1.5rem);
   border: 1px solid var(--border);
@@ -275,7 +276,5 @@ async function save() {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  max-width: 48rem;
-  margin-top: 1rem;
 }
 </style>

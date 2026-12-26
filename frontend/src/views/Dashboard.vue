@@ -111,8 +111,8 @@ const attentionCount = computed(() => modules.catalog.filter((m) => needsAttenti
 
 <template>
   <div>
-    <div class="page-heading">
-      <div><span class="eyebrow">{{ t('dashboard.eyebrow') }}</span><h1>{{ t('nav.overview') }}</h1>
+    <div class="page-head">
+      <div><h1>{{ t('nav.overview') }}</h1>
       <p class="subtitle">{{ t('dashboard.subtitle') }}</p></div>
       <button class="secondary refresh" :disabled="refreshing" @click="refresh">{{ refreshing ? t('dashboard.refreshing') : t('dashboard.refresh') }}</button>
     </div>
@@ -282,9 +282,6 @@ const attentionCount = computed(() => modules.catalog.filter((m) => needsAttenti
 .trend-name strong { color: var(--text, inherit); margin-inline-start: 0.3rem; }
 .trend svg { width: 100%; height: 32px; display: block; }
 .trend-note { font-size: 0.72rem; }
-h1 {
-  margin-bottom: 0.35rem;
-}
 .subtitle {
   color: var(--text-dim);
   font-size: 0.92rem;
@@ -359,11 +356,6 @@ h1 {
 </style>
 
 <style scoped>
-.eyebrow { font-size: .65rem; font-weight: 700; letter-spacing: .14em; color: var(--accent); }
-.page-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.8rem; }
-h1 { font-size: 2rem; letter-spacing: -.045em; margin-top: .35rem; }
-.page-heading .subtitle { margin: .4rem 0 0; }
-.refresh { white-space: nowrap; }
 .notice { background: var(--danger-bg); color: var(--danger-text); padding: 1rem; border-radius: 10px; }
 .health { background: var(--surface); padding: 1rem 1.25rem; }
 .health-ok { display: flex; align-items: center; gap: .9rem; font-size: .85rem; flex-wrap: wrap; }
@@ -393,31 +385,7 @@ h1 { font-size: 2rem; letter-spacing: -.045em; margin-top: .35rem; }
 .people { max-width: none; margin-top: 2rem; overflow-x: auto; padding: 1.25rem; }
 .people-head { margin-bottom: .75rem; }
 .people-table td { padding-block: .85rem; padding-inline: 0 .5rem; }
-@media (max-width: 700px) { .page-heading { align-items: flex-start; flex-direction: column; } .stats { gap: .5rem; } .stat { padding: 1rem .75rem; } .stat-number { font-size: 1.8rem; } .stat-label { font-size: .7rem; } .health-ok .hint { margin-inline-start: 0; } .section-heading { align-items: flex-start; } .section-heading .hint { max-width: 200px; } .service-search { width: 100%; } .service-search input { width: 100%; } .filter-tabs { width: 100%; } .filter-tabs button { flex: 1; padding: .45rem; } .people-head { flex-wrap: wrap; } }
-.page-heading {
-  min-height: 9.5rem;
-  padding: clamp(1.2rem, 3.2vw, 2rem);
-  border-radius: 16px;
-  background:
-    radial-gradient(ellipse at top right, var(--admin-nav-active-bg), transparent 66%),
-    var(--admin-nav-bg);
-  color: var(--admin-nav-text);
-}
-.page-heading h1 {
-  font-size: clamp(1.9rem, 4vw, 2.8rem);
-  line-height: 1.1;
-}
-.page-heading .eyebrow, .page-heading .subtitle { color: var(--admin-nav-text-dim); }
-.refresh {
-  background: var(--admin-nav-active-bg);
-  color: var(--admin-nav-text);
-  border-color: var(--admin-nav-text-dim);
-}
-.refresh:hover:not(:disabled) {
-  background: var(--admin-nav-bg);
-  color: var(--admin-nav-text);
-}
-.refresh:focus-visible { outline-color: var(--admin-nav-text); }
+@media (max-width: 700px) { .stats { gap: .5rem; } .stat { padding: 1rem .75rem; } .stat-number { font-size: 1.8rem; } .stat-label { font-size: .7rem; } .health-ok .hint { margin-inline-start: 0; } .section-heading { align-items: flex-start; } .section-heading .hint { max-width: 200px; } .service-search { width: 100%; } .service-search input { width: 100%; } .filter-tabs { width: 100%; } .filter-tabs button { flex: 1; padding: .45rem; } .people-head { flex-wrap: wrap; } }
 .health { border-inline-start: 3px solid var(--border-strong); }
 .health:has(.health-ok) { border-inline-start-color: var(--success-text); }
 .health:has(.health-row) { border-inline-start-color: var(--warning-text); }

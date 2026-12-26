@@ -265,7 +265,7 @@ async function removeGroup(name: string, memberCount: number) {
       </table>
 
       <h2>{{ t('users.groups') }}</h2>
-      <form @submit.prevent="createGroup" class="create-form">
+      <form @submit.prevent="createGroup" class="create-form group-form">
         <label>
           {{ t('users.newGroupName') }}
           <input v-model="newGroupName" type="text" required />
@@ -408,6 +408,8 @@ h2 {
   box-shadow: var(--shadow-card);
 }
 .create-form input { min-width: 0; width: 100%; }
+.create-form.group-form { display: flex; }
+.group-form label { flex: 0 1 22rem; }
 .secret-field { flex-wrap: wrap; }
 .users-table {
   background: var(--surface);

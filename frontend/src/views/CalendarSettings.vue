@@ -51,7 +51,7 @@ async function setColor(username: string, color: string) {
 
     <div v-if="admin.loading && !admin.settings" class="hint">{{ t('common.loading') }}</div>
 
-    <template v-else-if="admin.settings">
+    <div v-else-if="admin.settings" class="cols">
       <div class="card section">
         <h2>{{ t('calendarSettings.hoursTitle') }}</h2>
         <p class="hint">{{ t('calendarSettings.hoursHint') }}</p>
@@ -100,7 +100,7 @@ async function setColor(username: string, color: string) {
           {{ t('calendarSettings.noEmployees') }}
         </p>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -119,7 +119,6 @@ h1 {
 }
 .section {
   padding: 1.1rem 1.2rem;
-  max-width: 32rem;
   margin-bottom: 1.25rem;
 }
 .section h2 {

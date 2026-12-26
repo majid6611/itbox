@@ -179,6 +179,7 @@ function when(iso: string) {
         {{ lastBackup.error_message }}
       </p>
 
+      <div class="cols">
       <form @submit.prevent="save" class="config-form card">
         <h2>{{ t('backup.destination') }}</h2>
         <label class="radio">
@@ -253,6 +254,7 @@ function when(iso: string) {
         <span v-if="saved" class="saved">{{ t('common.saved') }}</span>
       </form>
 
+      <div>
       <h2>{{ t('backup.one') }}</h2>
       <p class="hint">{{ t('backup.oneHint') }}</p>
       <div class="card browse">
@@ -282,26 +284,30 @@ function when(iso: string) {
         </template>
         <p v-if="restored" role="status" class="saved">{{ restored }}</p>
       </div>
+      </div>
+      </div>
 
       <h2>{{ t('backup.history') }}</h2>
-      <table class="users-table" v-if="backup.runs.length">
-        <thead>
-          <tr>
-            <th>{{ t('backup.started') }}</th>
-            <th>{{ t('guide.type') }}</th>
-            <th>{{ t('users.status') }}</th>
-            <th>{{ t('backup.details') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in backup.runs" :key="r.started_at + r.kind">
-            <td>{{ when(r.started_at) }}</td>
-            <td>{{ kindLabel(r.kind) }}</td>
-            <td><span class="pill" :class="r.status === 'success' ? 'pill-good' : r.status === 'error' ? 'pill-bad' : 'pill-warn'">{{ t(`backup.state.${r.status}`) }}</span></td>
-            <td dir="auto">{{ r.error_message || '—' }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="history" v-if="backup.runs.length">
+        <table class="users-table">
+          <thead>
+            <tr>
+              <th>{{ t('backup.started') }}</th>
+              <th>{{ t('guide.type') }}</th>
+              <th>{{ t('users.status') }}</th>
+              <th>{{ t('backup.details') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in backup.runs" :key="r.started_at + r.kind">
+              <td>{{ when(r.started_at) }}</td>
+              <td>{{ kindLabel(r.kind) }}</td>
+              <td><span class="pill" :class="r.status === 'success' ? 'pill-good' : r.status === 'error' ? 'pill-bad' : 'pill-warn'">{{ t(`backup.state.${r.status}`) }}</span></td>
+              <td dir="auto">{{ r.error_message || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p v-else class="hint">{{ t('common.noRuns') }}</p>
     </template>
   </div>
@@ -325,8 +331,11 @@ h2 {
   font-size: 0.85rem;
   color: var(--text-faint);
 }
+/* On a phone the history scrolls inside itself, not the whole page. */
+.history {
+  overflow-x: auto;
+}
 .browse {
-  max-width: 40rem;
   padding: 1rem 1.25rem;
 }
 .crumbs {
@@ -365,7 +374,6 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  max-width: 28rem;
   padding: 1.1rem;
   margin-bottom: 1.5rem;
 }

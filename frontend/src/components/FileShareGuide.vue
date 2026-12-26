@@ -45,7 +45,8 @@ const linuxType = computed(() => (window.location.protocol === 'https:' ? 'Secur
 </script>
 
 <template>
-  <div class="guide">
+  <div class="guide cols">
+    <div>
     <div class="card address-card">
       <div class="row">
         <span class="label">{{ t('guide.address') }}</span>
@@ -67,6 +68,8 @@ const linuxType = computed(() => (window.location.protocol === 'https:' ? 'Secur
 
     <p class="hint"><Rich k="guide.intro" /></p>
 
+    </div>
+    <div>
     <div class="tabs">
       <button type="button" :class="{ active: tab === 'windows' }" @click="tab = 'windows'">Windows</button>
       <button type="button" :class="{ active: tab === 'mac' }" @click="tab = 'mac'">Mac</button>
@@ -136,12 +139,12 @@ const linuxType = computed(() => (window.location.protocol === 'https:' ? 'Secur
       </ol>
       <p class="hint small">{{ t('guide.mobNote') }}</p>
     </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .guide {
-  max-width: 44rem;
 }
 .address-card {
   padding: 1rem 1.2rem;

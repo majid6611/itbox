@@ -77,7 +77,8 @@ onMounted(() => phone.fetchAll())
     <h1>{{ t('nav.phone') }}</h1>
     <p class="subtitle">{{ t('phone.subtitle') }}</p>
 
-    <template v-if="phone.loaded">
+    <div v-if="phone.loaded" class="cols">
+      <div>
       <div v-if="phone.mine" class="card mine">
         <h2>{{ t('phone.yourExtension', { number: String(phone.mine.number) }) }}</h2>
         <p class="hint">{{ t('phone.setup') }}</p>
@@ -147,6 +148,8 @@ onMounted(() => phone.fetchAll())
         <p v-else class="hint">{{ t('phone.noCalls') }}</p>
       </template>
 
+      </div>
+      <div class="panel-card">
       <h2>{{ t('phone.dialing') }}</h2>
       <ul class="dial-list">
         <li><code>0</code> — {{ t('phone.dial0') }}</li>
@@ -165,7 +168,8 @@ onMounted(() => phone.fetchAll())
         </tbody>
       </table>
       <p v-else class="hint">{{ phone.directory.length ? t('phone.noMatch') : t('phone.noExtensions') }}</p>
-    </template>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -183,7 +187,6 @@ h2 {
 }
 .mine {
   padding: 1.25rem 1.5rem;
-  max-width: 36rem;
 }
 .mine h2 {
   margin-top: 0;
@@ -210,7 +213,6 @@ h2 {
 }
 .away {
   padding: 1rem 1.25rem;
-  max-width: 36rem;
   display: flex;
   flex-direction: column;
   gap: 0.8rem;
@@ -252,7 +254,6 @@ h2 {
 .vm-list {
   list-style: none;
   padding: 0;
-  max-width: 36rem;
 }
 .vm-list li {
   padding: 0.7rem 0.9rem;
@@ -276,7 +277,6 @@ h2 {
   width: 100%;
 }
 .calls {
-  max-width: 40rem;
 }
 .calls tr.missed td {
   color: var(--danger-text);
@@ -290,7 +290,6 @@ button.small {
   background: var(--surface);
   border-radius: 10px;
   padding: 1rem;
-  max-width: 32rem;
   color: var(--text-dim);
   font-size: 0.9rem;
 }
@@ -307,7 +306,6 @@ button.small {
 .dir-table {
   border-collapse: collapse;
   width: 100%;
-  max-width: 28rem;
 }
 .dir-table td {
   padding: 0.5rem 0.7rem;

@@ -91,7 +91,7 @@ const SUPPORT_EMAIL = 'support@yycit.net'
 
 <template>
   <div class="about-page">
-    <header class="page-heading"><span class="eyebrow">{{ t('about.eyebrow') }}</span><h1>{{ t('about.title') }}</h1><p>{{ t('about.lead') }}</p></header>
+    <header class="page-head"><div><h1>{{ t('about.title') }}</h1><p>{{ t('about.lead') }}</p></div></header>
 
     <section class="card introduction" aria-labelledby="intro-title">
       <div class="product-mark"><Icon name="mark" :size="34" /></div>
@@ -135,11 +135,11 @@ const SUPPORT_EMAIL = 'support@yycit.net'
 </template>
 
 <style scoped>
-.about-page { max-width: 1160px; margin: 0 auto; }
-.page-heading { margin-bottom: 1.75rem; }
+
+
 .eyebrow { font-size: .65rem; font-weight: 700; letter-spacing: .13em; color: var(--accent); }
 h1 { margin: .4rem 0; }
-.page-heading p, .intro-copy p { color: var(--text-dim); margin: 0; font-size: .9rem; }
+.intro-copy p { color: var(--text-dim); margin: 0; font-size: .9rem; }
 .introduction { display: flex; align-items: center; gap: 1.5rem; padding: 2rem; margin-bottom: 1.5rem; border-top: 3px solid var(--accent); }
 .product-mark { width: 76px; height: 76px; border-radius: 20px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex-shrink: 0; }
 .intro-copy { flex: 1; min-width: 0; }

@@ -793,15 +793,19 @@ async function downloadDesktop(e: MouseEvent) {
 <style scoped>
 .chat-layout {
   display: flex;
-  gap: 2rem;
   align-items: flex-start;
   height: calc(100vh - 4.5rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 .sidebar {
   width: 16rem;
   flex-shrink: 0;
   border-inline-end: 1px solid var(--border);
-  padding-inline-end: 1.25rem;
+  padding: 1rem;
   overflow-y: auto;
   height: 100%;
 }
@@ -812,9 +816,7 @@ async function downloadDesktop(e: MouseEvent) {
   font-size: 0.72rem;
   font-family: var(--font-ui);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-faint);
+  color: var(--text-dim);
   margin: 1.25rem 0 0.4rem;
 }
 .sidebar h2:first-child {
@@ -988,6 +990,7 @@ async function downloadDesktop(e: MouseEvent) {
   display: flex;
   flex-direction: column;
   height: 100%;
+  padding: 1rem 1.25rem;
 }
 .thread-header {
   display: flex;
@@ -1063,12 +1066,12 @@ async function downloadDesktop(e: MouseEvent) {
   flex: 1;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
-  background: var(--surface);
+  background: var(--bg);
 }
 .message {
   max-width: 32rem;
@@ -1193,9 +1196,10 @@ async function downloadDesktop(e: MouseEvent) {
     max-height: 8.5rem;
     border-inline-end: none;
     border-bottom: 1px solid var(--border);
-    padding: 0 0 0.5rem;
+    padding: 0.75rem;
   }
   .thread-pane {
+    padding: 0.75rem;
     flex: 1;
     min-height: 0;
     height: auto;

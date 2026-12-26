@@ -183,6 +183,8 @@ function duration(s: number) {
       <button type="button" class="secondary" @click="setupFor = null">{{ t('common.close') }}</button>
     </div>
 
+    <div class="cols">
+    <section class="panel-card">
     <h2>{{ t('voip.extensions') }}</h2>
     <table v-if="voip.extensions.length" class="users-table">
       <thead>
@@ -232,6 +234,8 @@ function duration(s: number) {
     <p v-if="addError" class="error">{{ addError }}</p>
     <p class="hint small">{{ t('voip.numberRules') }}</p>
 
+    </section>
+    <section class="panel-card">
     <h2>
       {{ t('voip.outside') }}
       <span v-if="voip.settings" class="pill" :class="{
@@ -271,10 +275,16 @@ function duration(s: number) {
         <span v-if="trunkError" class="error">{{ trunkError }}</span>
       </div>
     </form>
+    </section>
+    </div>
 
+    <div class="cols more-phone">
+    <section class="panel-card">
     <h2>{{ t('voip.menu') }}</h2>
     <PhoneMenu />
 
+    </section>
+    <section class="panel-card">
     <h2>{{ t('voip.whatToDial') }}</h2>
     <table class="users-table dial-table">
       <tbody>
@@ -318,6 +328,8 @@ function duration(s: number) {
       </tbody>
     </table>
     <p v-else-if="!voip.loading" class="hint">{{ t('phone.noCalls') }}</p>
+    </section>
+    </div>
   </div>
 </template>
 
@@ -423,7 +435,6 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  max-width: 28rem;
 }
 .trunk-form label {
   display: flex;
@@ -455,4 +466,5 @@ h2 {
   font-size: 0.8rem;
   padding: 0.25rem 0.6rem;
 }
+#main-content .more-phone { margin-top: 1.25rem; }
 </style>

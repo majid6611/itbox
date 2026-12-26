@@ -235,10 +235,26 @@ textarea::placeholder {
 
 /* One page header everywhere: title and a line about it, over a rule. */
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.5rem; margin-bottom: 1.5rem; }
+.page-head > div { flex: 1 1 20rem; min-width: 0; }
 .page-head h1 { margin: 0; font-size: clamp(1.5rem, 2.5vw, 1.9rem); letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .page-head p { margin: 0.25rem 0 0; color: var(--text-dim); font-size: 0.92rem; }
 main.portal button, main.portal input, main.portal select { min-height: 38px; }
 main.portal input[type='checkbox'], main.portal input[type='radio'] { min-height: auto; }
+
+/* Headings, two-column pages and tables look the same everywhere. The id
+ * outranks the older per-page rules these replace. */
+#main-content > div > h1:first-child { margin: 0 0 0.25rem; font-size: clamp(1.5rem, 2.5vw, 1.9rem); letter-spacing: -0.03em; }
+#main-content > div > h1:first-child + p { margin: 0 0 1.5rem; max-width: 70rem; color: var(--text-dim); font-size: 0.92rem; }
+#main-content > div > h1:first-child:not(:has(+ p)) { margin-bottom: 1.5rem; }
+/* Sections sit side by side when there is room, one under another when not. */
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: 1.25rem; align-items: start; }
+#main-content .cols > * { margin: 0; min-width: 0; }
+#main-content .cols > * > h2:first-child { margin-top: 0; }
+.panel-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-card); padding: 1.25rem 1.4rem; }
+#main-content table th { background: var(--bg); color: var(--text-dim); font-size: 0.78rem; font-weight: 600; text-transform: none; letter-spacing: 0; }
+/* Row buttons stay quiet until wanted: a table is for reading. */
+#main-content td.row-actions button.secondary { background: transparent; border-color: transparent; box-shadow: none; color: var(--text-dim); min-height: 30px; padding: 0.25rem 0.6rem; font-size: 0.82rem; }
+#main-content td.row-actions button.secondary:hover:not(:disabled) { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
 
 /* Shared, lightweight refinements for the administration workspace. */
 main.admin { min-width: 0; }

@@ -191,9 +191,10 @@ async function remove() {
         <template v-else>{{ t('contacts.empty') }}</template>
       </div>
 
+      <div class="card contact-list">
       <div v-for="g in groups" :key="g.letter" class="group">
         <div class="letter">{{ g.letter }}</div>
-        <div class="card list">
+        <div class="list">
           <div v-for="c in g.items" :key="c.book + c.id" class="row" tabindex="0" role="button" @click="openEdit(c)" @keydown.enter="openEdit(c)">
             <div class="who">
               <strong dir="auto">{{ c.name }}</strong>
@@ -206,6 +207,7 @@ async function remove() {
             <span class="badge" :class="c.book">{{ c.book === 'company' ? t('contacts.company') : t('contacts.onlyMe') }}</span>
           </div>
         </div>
+      </div>
       </div>
 
       <div v-if="showForm" class="modal-backdrop" @click.self="showForm = false">
@@ -351,19 +353,10 @@ h1 {
   color: var(--text-dim);
   font-size: 0.92rem;
 }
-.group {
-  margin-bottom: 0.9rem;
-}
-.letter {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--text-dim);
-  margin-block: 0 0.3rem; margin-inline: 0.3rem 0;
-}
-.list {
-  padding: 0;
-  overflow: hidden;
-}
+.contact-list { overflow: hidden; }
+.letter { margin: 0; padding: 0.35rem 1rem; font-size: 0.8rem; font-weight: 700; color: var(--text-dim); background: var(--bg); border-block-end: 1px solid var(--border); }
+.group + .group .letter { border-block-start: 1px solid var(--border); }
+.list { padding: 0; }
 .row {
   display: grid;
   grid-template-columns: minmax(10rem, 1.2fr) minmax(0, 2fr) auto;
@@ -378,7 +371,7 @@ h1 {
 }
 .row:hover,
 .row:focus-visible {
-  background: var(--surface);
+  background: var(--surface-hover);
 }
 .who {
   display: flex;

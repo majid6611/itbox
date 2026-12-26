@@ -20,8 +20,6 @@ const route = useRoute()
 const router = useRouter()
 
 const menuOpen = ref(false)
-const PAGE_TITLES: Record<string, string> = { dashboard: 'nav.overview', modules: 'nav.moduleStore', users: 'nav.users', logs: 'nav.activityLogs', settings: 'nav.settings', about: 'nav.about', vpn: 'nav.vpn', backup: 'nav.backup', voip: 'nav.phoneSystem', 'compute-mesh': 'nav.computeMesh', 'wiki-permissions': 'nav.wikiPermissions', 'calendar-settings': 'nav.calendar', assets: 'nav.equipment', devices: 'nav.devices', 'file-share': 'nav.fileSharing' }
-const pageTitle = computed(() => t(PAGE_TITLES[String(route.name)] ?? 'nav.workspace'))
 watch(() => route.path, () => { menuOpen.value = false })
 
 const inPortal = computed(() => route.path.startsWith('/portal'))
@@ -139,7 +137,6 @@ async function handleLogout() {
       </div>
     </header>
     <main id="main-content" :class="{ admin: !inPortal && auth.email, portal: inPortal && portal.username }">
-      <div v-if="!inPortal && auth.email" class="workspace-bar"><span>{{ t('nav.workspace') }} <span class="breadcrumb-divider">/</span> <strong>{{ pageTitle }}</strong></span><span class="workspace-role">{{ t('nav.administrator') }}</span></div>
       <p v-if="logoutFailed" role="alert" class="error">{{ t('nav.logoutFailed') }}</p>
       <div v-if="sessionRetry" role="alert">
         {{ t('nav.sessionFailed') }}
@@ -267,12 +264,8 @@ async function handleLogout() {
 [dir='rtl'] .topbar.side nav a { --edge: -3px; }
 
 main { max-width: 72rem; margin: 0 auto; padding: 2rem 1.75rem; }
-main.admin { max-width: none; padding: 0 2.5rem 3rem; }
+main.admin { max-width: none; padding: 2rem 2.5rem 3rem; }
 main.portal { max-width: none; padding: 2rem 2.5rem 2.5rem; }
-.workspace-bar { height: 64px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); margin-bottom: 2rem; font-size: 0.8rem; color: var(--text-dim); }
-.workspace-bar strong { color: var(--text); font-weight: 600; }
-.breadcrumb-divider { margin: 0 0.8rem; color: var(--text-faint); }
-.workspace-role { border: 1px solid var(--border); border-radius: 6px; padding: 0.25rem 0.6rem; background: var(--surface); font-size: 0.72rem; }
 .menu-toggle { display: none; }
 .skip-link { position: fixed; top: -100px; inset-inline-start: 1rem; z-index: 100; padding: 0.7rem 1rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; }
 .skip-link:focus { top: 1rem; }
@@ -280,7 +273,7 @@ main.portal { max-width: none; padding: 2rem 2.5rem 2.5rem; }
 @media (max-width: 1000px) {
   .side-layout { padding-inline-start: 208px; }
   .topbar.side { width: 208px; }
-  main.admin { padding: 0 1.5rem 2rem; }
+  main.admin { padding: 1.5rem 1.5rem 2rem; }
   main.portal { padding: 1.5rem; }
 }
 /* Phones: brand and account on one row. The employee menu scrolls sideways
@@ -315,9 +308,7 @@ main.portal { max-width: none; padding: 2rem 2.5rem 2.5rem; }
   .topbar.admin.expanded nav { display: flex; flex-basis: 100%; }
   .topbar.admin.expanded .account { display: flex; flex-basis: 100%; margin: 0; }
   main { padding: 1rem 0.9rem; }
-  main.admin { padding: 0 1rem 2rem; }
+  main.admin { padding: 1rem 1rem 2rem; }
   main.portal { padding: 1rem 0.9rem 2rem; }
-  .workspace-bar { height: 50px; margin-bottom: 1rem; }
-  .workspace-role { display: none; }
 }
 </style>

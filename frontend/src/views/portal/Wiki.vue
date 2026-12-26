@@ -570,14 +570,17 @@ watch(
 <style scoped>
 .wiki-layout {
   display: flex;
-  gap: 2rem;
-  align-items: flex-start;
+  min-height: calc(100vh - 4.5rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
 }
 .sidebar {
   width: 16rem;
   flex-shrink: 0;
   border-inline-end: 1px solid var(--border);
-  padding-inline-end: 1.25rem;
+  padding: 1.1rem;
 }
 .search-box {
   width: 100%;
@@ -610,6 +613,7 @@ watch(
 .content {
   flex: 1;
   min-width: 0;
+  padding: 1.25rem 1.5rem;
 }
 .empty-state {
   color: var(--text-dim);

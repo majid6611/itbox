@@ -53,6 +53,7 @@ async function submit() {
       ><span v-if="portal.group"> · {{ portal.group }}</span>
     </p>
 
+    <div class="cols">
     <LanguagePicker class="change" :current="portal.language" :save="portal.setLanguage" />
 
     <form class="card change" @submit.prevent="submit">
@@ -78,6 +79,7 @@ async function submit() {
         <button type="submit" :disabled="busy">{{ busy ? t('common.saving') : t('password.change') }}</button>
       </div>
     </form>
+    </div>
   </div>
 </template>
 
@@ -90,11 +92,9 @@ h1 {
   margin-bottom: 1.5rem;
 }
 .language {
-  max-width: 26rem;
   margin-bottom: 1rem;
 }
 .change {
-  max-width: 26rem;
   padding: 1.25rem 1.5rem;
   display: flex;
   flex-direction: column;
