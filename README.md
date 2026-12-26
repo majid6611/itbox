@@ -2,7 +2,7 @@
 
 Self-hosted, web-based, dockerized IT platform for small companies. Services
 (VPN, LDAP, fileshare, S3, wiki, chat, video calls, call transcripts,
-office phone system, calendar, remote power management) are installed as independent modules
+office phone system, calendar, task boards, remote power management) are installed as independent modules
 from a built-in Module Store, so a company only runs what it needs.
 
 ## Installation
@@ -162,6 +162,7 @@ Modules currently in the catalog:
 | `wiki` | implemented — feature module, employee wiki with revision history and per-page permissions |
 | `chat` | implemented — feature module, live group/DM chat with file sharing and presence |
 | `video-jitsi` | implemented — feature module, self-hosted video calls (Jitsi Meet), linkable from chat |
+| `tasks` | implemented — task boards for small teams: columns, cards with an assignee and due date, drag and drop (needs `ldap-openldap`; see [Tasks](#tasks)) |
 | `meeting-transcripts` | implemented — turns a video call into text with who said it, on this server (needs `video-jitsi`; English only; see [Meeting transcripts](#meeting-transcripts)) |
 | `compute-mesh` | implemented — remote power control (Intel AMT: on/off/cycle) via a self-hosted MeshCentral engine behind our own UI |
 | `calendar-radicale` | implemented — feature module, shared company calendar + a personal one per employee, via a self-hosted Radicale (CalDAV) engine; also subscribable from native calendar apps |
@@ -740,6 +741,22 @@ Home shows what needs the person first — unread chats and today's calendar eve
 Besides direct messages, channels and private groups, chat supports: **@mentions** (typing `@` offers people; a mention counts as unread and notifies you even in a muted conversation), **mute** per conversation, conversations **sorted by latest activity**, **reactions** (👍 ❤️ 😂 🎉 😮 🙏), **images shown inline** (paste or drop one to send it), and **safe sending** — a message that can't be sent stays in the thread as "Not sent" with Retry/Discard, and a bar shows while the live connection is reconnecting. Mentions are not stored: the unread count looks for `@name` as its own word in unread messages.
 
 The chat sidebar ends with a **Download for Windows / macOS / Linux** link for the desktop app (phones get "Get the desktop app"). A click asks GitHub for the newest `desktop-v…` release and downloads the installer matching the visitor's computer; if GitHub can't be reached (for example an office with no internet) it opens the releases page instead.
+
+## Tasks
+
+Any employee can make a board from **Tasks** and becomes its admin. Board
+admins choose the members and add, rename, reorder and remove columns. Members
+create cards, drag them, assign them and set due dates. Cards can be archived
+and restored; only a board admin can delete one for good.
+
+A board is visible to its members only. The administrator sees which boards
+exist and who runs them, and can give one a new admin or delete it, but cannot
+read the cards.
+
+Tested with 500 cards and 10 people; the service is limited to 64 MB
+([results](docs/superpowers/plans/2026-12-26-tasks-module-results.md)). Not yet
+tried on a real phone. There are no comments, attachments, labels or
+notifications, and due dates do not show in the calendar.
 
 ## Meeting transcripts
 
