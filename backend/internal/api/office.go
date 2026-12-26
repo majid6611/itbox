@@ -6,6 +6,7 @@ package api
 // are the same as on the Files page.
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -189,6 +190,11 @@ func (o *officeService) serveFile(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, rc)
 }
 
+func finishResponse(resp *http.Response) {
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	resp.Body.Close()
+}
+
 type officeCallback struct {
 	Key    string   `json:"key"`
 	Status int      `json:"status"`
@@ -333,6 +339,66 @@ func (o *officeService) download(ctx context.Context, raw string) (*os.File, err
 		return nil, err
 	}
 	return f, nil
+}
+
+// The free edition of ONLYOFFICE runs without a database: what people have
+// typed exists only in its memory until it is saved. Asking it to save every
+// open document is what limits a crash, reboot or power cut to the last minute.
+const officeAutosaveEvery = time.Minute
+
+func (o *officeService) autosave(ctx context.Context) {
+	secret, err := o.secret(ctx, true)
+	if err != nil {
+		return // not installed, or switched off
+	}
+	keys, err := o.store.Keys(ctx)
+	if err != nil {
+		log.Printf("office autosave: %v", err)
+		return
+	}
+	for _, key := range keys {
+		if err := o.forceSave(ctx, secret, key); err != nil {
+			log.Printf("office autosave: %v", err)
+			return // the editor isn't answering; try again next time
+		}
+	}
+}
+
+// forceSave asks for a save callback. The editor answers with an error code
+// when there is nothing new or it no longer has the document: both are fine.
+func (o *officeService) forceSave(ctx context.Context, secret []byte, key string) error {
+	command := map[string]any{"c": "forcesave", "key": key}
+	token, err := office.Sign(secret, command)
+	if err != nil {
+		return err
+	}
+	command["token"] = token
+	body, err := json.Marshal(command)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	target := url.URL{Scheme: "http", Host: o.editorAddr, Path: "/command", RawQuery: url.Values{"shardkey": {key}}.Encode()}
+	req, err := http.NewRequestWithContext(ctx, "POST", target.String(), bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	finishResponse(resp)
+	return nil
+}
+
+func (s *Server) startOfficeAutosave(ctx context.Context) {
+	go func() {
+		for waitForRetry(ctx, officeAutosaveEvery) {
+			s.office().autosave(ctx)
+		}
+	}()
 }
 
 // ---- wiring ----

@@ -169,6 +169,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	s.startHealthWatch(ctx)
 	s.startSampler(ctx)
 	s.startTrashPurge(ctx)
+	s.startOfficeAutosave(ctx)
 	s.rolloutTrashRule(ctx)
 	s.startReporter(ctx)
 	s.startAccessWatch(ctx)

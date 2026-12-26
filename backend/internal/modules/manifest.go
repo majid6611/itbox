@@ -64,6 +64,8 @@ type Manifest struct {
 	// useless without them (the office editor without a file share).
 	Requires []string `yaml:"requires,omitempty" json:"requires,omitempty"`
 
+	BeforeStop *BeforeStop `yaml:"before_stop,omitempty" json:"-"`
+
 	// NeedsDiskMB is roughly the disk the module's images and data take once
 	// installed, for the free-space check before installing (default 1024).
 	// Leave it out unless the images are unusually big.

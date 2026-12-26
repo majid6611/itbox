@@ -17,6 +17,10 @@ config_schema:
     type: secret
     default: ""
     hidden: true
+# Writes every open document to the share before the container is stopped.
+before_stop:
+  service: onlyoffice
+  command: [documentserver-prepare4shutdown.sh]
 path_routes:
   - path: /office-editor
     service: onlyoffice

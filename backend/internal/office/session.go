@@ -74,6 +74,15 @@ func (s *Store) Get(ctx context.Context, key string) (Session, error) {
 	return scan(s.db.QueryRow(ctx, `SELECT `+columns+` FROM office_sessions WHERE key = $1`, key))
 }
 
+// Keys lists the documents that are open.
+func (s *Store) Keys(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT key FROM office_sessions`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 func (s *Store) Close(ctx context.Context, key string) error {
 	s.saves.Delete(key)
 	_, err := s.db.Exec(ctx, `DELETE FROM office_sessions WHERE key = $1`, key)

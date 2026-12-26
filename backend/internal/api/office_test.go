@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -233,5 +234,35 @@ func TestOfficeNewDocument(t *testing.T) {
 	}
 	if _, err := f.svc.create(t.Context(), "alice", "bob", "docx", "Notes"); status(err) != 404 {
 		t.Errorf("another folder: %v", err)
+	}
+}
+
+// The free editor keeps unsaved typing only in memory, so the platform asks it
+// to write every open document regularly.
+func TestOfficeAutosaveAsksForEveryOpenDocument(t *testing.T) {
+	f := newOfficeFixture(t)
+	_, _, one := f.open("alice", "alice/a.docx")
+	_, _, two := f.open("alice", "sales/plan.docx")
+	asked := map[string]string{}
+	editor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			C, Key, Token string
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		var signed struct{ C, Key string }
+		if err := office.Verify(officeKey, body.Token, &signed); err != nil || signed.C != body.C || signed.Key != body.Key {
+			t.Errorf("unsigned command: %v", err)
+		}
+		asked[body.Key] = body.C + " " + r.URL.Path + " " + r.URL.Query().Get("shardkey")
+		io.WriteString(w, `{"error":4}`)
+	}))
+	defer editor.Close()
+	f.svc.editorAddr = strings.TrimPrefix(editor.URL, "http://")
+	f.svc.autosave(t.Context())
+	want := map[string]string{one: "forcesave /command " + one, two: "forcesave /command " + two}
+	if !reflect.DeepEqual(asked, want) {
+		t.Errorf("asked = %v, want %v", asked, want)
 	}
 }

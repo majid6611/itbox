@@ -570,6 +570,7 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 	status := "stopped"
 	if start {
 		status = "running"
+		m.beforeStop(ctx, moduleID) // an update or reinstall replaces the running container
 		if err := m.docker.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
 			return fmt.Errorf("compose up: %w", err)
 		}
@@ -621,6 +622,7 @@ func (m *Manager) Disable(_ context.Context, moduleID string) error {
 
 	ctx, cancel := longOp()
 	defer cancel()
+	m.beforeStop(ctx, moduleID)
 
 	if err := m.proxy.RemoveRoutes(ctx, moduleID); err != nil {
 		return fmt.Errorf("unroute module: %w", err)
@@ -692,6 +694,7 @@ func (m *Manager) Uninstall(_ context.Context, moduleID string) error {
 
 	ctx, cancel := longOp()
 	defer cancel()
+	m.beforeStop(ctx, moduleID)
 
 	if err := m.proxy.RemoveRoutes(ctx, moduleID); err != nil {
 		return fmt.Errorf("unroute module: %w", err)

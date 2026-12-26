@@ -24,7 +24,8 @@ services:
       # address. Every request is signed with JWT_SECRET.
       ALLOW_PRIVATE_IP_ADDRESS: "true"
     volumes:
-      # Edits not yet written to the share live here, so a restart keeps them.
+      # The editor's cache. Unsaved typing is NOT here: the free edition keeps
+      # it in memory, so the platform asks for a save every minute.
       - office_lib:/var/lib/onlyoffice
       - office_data:/var/www/onlyoffice/Data
     networks:
