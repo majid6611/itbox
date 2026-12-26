@@ -6,6 +6,11 @@ and gives it to the chat group the call was started from.
 
 **Branch:** `meeting-transcripts`. English only. Nothing leaves the server.
 
+**Status (2026-12-26):** built, merged into `main` and pushed. Checked in a
+fresh install with computer-generated voices. Not yet checked: a call between
+two computers, accuracy on real voices, long meetings, a full platform restore
+with these modules. No independent code review.
+
 ## Proven before planning (throwaway test on stable-11031)
 - Jicofo `jicofo.transcription.url-template` + prosody metadata
   `asyncTranscription=true` + Jitsi's "Closed captions" button makes the bridge

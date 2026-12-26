@@ -1,8 +1,8 @@
 # IT Platform
 
 Self-hosted, web-based, dockerized IT platform for small companies. Services
-(VPN, LDAP, fileshare, S3, wiki, chat, video calls, office phone system,
-calendar, remote power management) are installed as independent modules
+(VPN, LDAP, fileshare, S3, wiki, chat, video calls, call transcripts,
+office phone system, calendar, remote power management) are installed as independent modules
 from a built-in Module Store, so a company only runs what it needs.
 
 ## Installation
@@ -162,6 +162,7 @@ Modules currently in the catalog:
 | `wiki` | implemented — feature module, employee wiki with revision history and per-page permissions |
 | `chat` | implemented — feature module, live group/DM chat with file sharing and presence |
 | `video-jitsi` | implemented — feature module, self-hosted video calls (Jitsi Meet), linkable from chat |
+| `meeting-transcripts` | implemented — turns a video call into text with who said it, on this server (needs `video-jitsi`; English only; see [Meeting transcripts](#meeting-transcripts)) |
 | `compute-mesh` | implemented — remote power control (Intel AMT: on/off/cycle) via a self-hosted MeshCentral engine behind our own UI |
 | `calendar-radicale` | implemented — feature module, shared company calendar + a personal one per employee, via a self-hosted Radicale (CalDAV) engine; also subscribable from native calendar apps |
 | `contacts-radicale` | implemented — feature module, shared company address book + a personal one per employee, via a self-hosted Radicale (CardDAV) engine; searchable on the Contacts page and also addable to phone and desktop contacts apps. Edits made in the portal keep everything else a phone put on a card |
@@ -366,6 +367,12 @@ What the platform does on its own, and what it tells people:
   automatic backups off — older than a week. The default destination is the
   Backup Storage module *on the same server*; add an AWS destination to
   survive losing the machine.
+- **Older file versions:** when a file share backup finds a file changed, the
+  copy it is about to replace is kept for 30 days. In Backup, **Versions** →
+  **Restore a copy** puts it next to the current file, with the date in its
+  name, so nothing is overwritten. Admin only. There is one version per backup
+  run, not per save: with daily backups, work done since the last run has no
+  earlier copy.
 - **Admin password:** the admin can change it (`POST /api/auth/password`).
   While an admin still has a placeholder password (`change-me` and a few
   others) the Dashboard shows a red "Admin password" check.
@@ -733,6 +740,36 @@ Home shows what needs the person first — unread chats and today's calendar eve
 Besides direct messages, channels and private groups, chat supports: **@mentions** (typing `@` offers people; a mention counts as unread and notifies you even in a muted conversation), **mute** per conversation, conversations **sorted by latest activity**, **reactions** (👍 ❤️ 😂 🎉 😮 🙏), **images shown inline** (paste or drop one to send it), and **safe sending** — a message that can't be sent stays in the thread as "Not sent" with Retry/Discard, and a bar shows while the live connection is reconnecting. Mentions are not stored: the unread count looks for `@name` as its own word in unread messages.
 
 The chat sidebar ends with a **Download for Windows / macOS / Linux** link for the desktop app (phones get "Get the desktop app"). A click asks GitHub for the newest `desktop-v…` release and downloads the installer matching the visitor's computer; if GitHub can't be reached (for example an office with no internet) it opens the releases page instead.
+
+## Meeting transcripts
+
+Install **Meeting Transcripts** from the Module Store (it needs Video
+Conferencing, which is updated to add the button).
+
+1. In a call, the moderator chooses **More actions → Closed captions → Start
+   closed captions**, then **Start recording**. Everyone in the call sees that
+   it is being transcribed. No captions appear during the call.
+2. After the call the server turns the audio into text. On a 4-core laptop this
+   took about as long as the speech itself; waiting calls are done one at a
+   time.
+3. A call started from a chat conversation is posted back there, and that
+   conversation's members can read it under **Transcripts**. Any other call is
+   readable by the admin only. The admin can delete any transcript but cannot
+   read the text of a group's call.
+
+The audio is deleted once the text is made. If transcribing fails three times,
+the audio is deleted after a week. Audio and text never leave the server, and
+the speech model is inside the image, so only installing needs the internet.
+
+Allow about 2.5 GB of disk and up to 2.75 GB of memory while a call is being
+transcribed. Removing the module takes the button out of calls.
+
+Limits: English only. Tried so far with computer-generated voices; a call
+between two separate computers, accuracy on real voices and long meetings have
+not been checked yet.
+
+Video calls no longer ask an outside (Google) STUN server for the server's
+address; callers are given `HOST_IP`.
 
 ## Licence
 
