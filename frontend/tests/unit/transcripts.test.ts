@@ -36,7 +36,7 @@ it('says when the text is not ready yet', async () => {
 it('lists the calls, and explains a missing one', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValueOnce({ transcripts: [meeting] })
   const list = await open({})
-  expect(get).toHaveBeenCalledWith('/portal/transcripts')
+  expect(get).toHaveBeenCalledWith('/portal/transcripts/list')
   expect(list.text()).toContain('payroll')
   expect(list.findComponent(RouterLinkStub).props('to')).toBe('/portal/transcripts/3')
 
@@ -49,7 +49,7 @@ it('lets the admin delete, and keeps a group call unreadable to them', async () 
   const del = vi.spyOn(api, 'delete').mockResolvedValue(undefined)
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   const w = await open({ admin: true })
-  expect(get).toHaveBeenCalledWith('/transcripts')
+  expect(get).toHaveBeenCalledWith('/transcripts/list')
   expect(w.findComponent(RouterLinkStub).exists()).toBe(false)
   await w.findAll('button').find((b) => b.text() === 'Delete')!.trigger('click')
   await flushPromises()

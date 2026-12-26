@@ -39,11 +39,13 @@ const columns = `SELECT t.id, t.started_at, t.ended_at, t.status,
 	ARRAY(SELECT DISTINCT name FROM transcript_speakers s WHERE s.meeting_id = t.meeting_id ORDER BY name)
 	FROM transcripts t`
 
+// The lists sit at .../list because the platform only forwards what is below a
+// module's path, not the path itself.
 func (a *App) APIHandler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/portal/transcripts", a.employee(a.portalList))
+	mux.HandleFunc("GET /api/portal/transcripts/list", a.employee(a.portalList))
 	mux.HandleFunc("GET /api/portal/transcripts/{id}", a.employee(a.portalGet))
-	mux.HandleFunc("GET /api/transcripts", a.admin(a.adminList))
+	mux.HandleFunc("GET /api/transcripts/list", a.admin(a.adminList))
 	mux.HandleFunc("GET /api/transcripts/{id}", a.admin(a.adminGet))
 	mux.HandleFunc("DELETE /api/transcripts/{id}", a.admin(a.adminDelete))
 	return mux

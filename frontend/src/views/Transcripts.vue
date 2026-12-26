@@ -27,7 +27,7 @@ async function load() {
   list.value = one.value = null
   try {
     if (props.id) one.value = await api.get<Transcript>(`${base()}/${encodeURIComponent(props.id)}`)
-    else list.value = (await api.get<{ transcripts: Transcript[] }>(base())).transcripts
+    else list.value = (await api.get<{ transcripts: Transcript[] }>(`${base()}/list`)).transcripts
   } catch (e) {
     problem.value = e instanceof ApiError && e.status === 404 ? t('transcripts.missing') : t('transcripts.loadFailed')
   }

@@ -42,8 +42,8 @@ and gives it to the chat group the call was started from.
 - Tables: `transcript_meetings`, `transcript_speakers`, `transcript_lines`.
 - Chat post: row in `chat_messages` with content `/portal/transcripts/<id>`,
   then `pg_notify('chat_new_message', id)`.
-- Portal API `/api/portal/transcripts`, `/api/portal/transcripts/{id}`;
-  admin API `/api/transcripts`, `/api/transcripts/{id}` (GET, DELETE).
+- Portal API `/api/portal/transcripts/list`, `/api/portal/transcripts/{id}`;
+  admin API `/api/transcripts/list`, `/api/transcripts/{id}` (GET, DELETE).
 
 ## Tasks (each test-first, committed on its own)
 1. video-jitsi: drop Google STUN; add-on hook; call wiring.

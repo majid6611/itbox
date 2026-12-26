@@ -207,7 +207,7 @@ func TestChannelCall(t *testing.T) {
 		t.Fatal("audio kept after the text was made")
 	}
 
-	code, list := f.get("/api/portal/transcripts", emp("ann"))
+	code, list := f.get("/api/portal/transcripts/list", emp("ann"))
 	items, _ := list["transcripts"].([]any)
 	if code != 200 || len(items) != 1 {
 		t.Fatalf("list: %d %v", code, list)
@@ -229,7 +229,7 @@ func TestChannelCall(t *testing.T) {
 	}
 
 	// Outsiders: not listed, and indistinguishable from "no such transcript".
-	if code, list := f.get("/api/portal/transcripts", emp("cat")); code != 200 || len(list["transcripts"].([]any)) != 0 {
+	if code, list := f.get("/api/portal/transcripts/list", emp("cat")); code != 200 || len(list["transcripts"].([]any)) != 0 {
 		t.Fatalf("outsider list: %d %v", code, list)
 	}
 	if code, _ := f.get(path, emp("cat")); code != 404 {
@@ -274,7 +274,7 @@ func TestPrivateGroupAndDirectCalls(t *testing.T) {
 		f.work()
 	}
 	for user, want := range map[string]int{"ann": 1, "ben": 1, "cat": 2} {
-		_, list := f.get("/api/portal/transcripts", emp(user))
+		_, list := f.get("/api/portal/transcripts/list", emp(user))
 		if got := len(list["transcripts"].([]any)); got != want {
 			t.Errorf("%s sees %d, want %d", user, got, want)
 		}
@@ -288,15 +288,15 @@ func TestCallOutsideChat(t *testing.T) {
 	f.speaker("m1", "standup", "aaaa", "Ann")
 	f.bridge("m1", "aaaa")
 	f.work()
-	_, list := f.get("/api/transcripts", boss)
+	_, list := f.get("/api/transcripts/list", boss)
 	id := int(list["transcripts"].([]any)[0].(map[string]any)["id"].(float64))
 	if code, got := f.get(fmt.Sprintf("/api/transcripts/%d", id), boss); code != 200 || len(got["lines"].([]any)) != 1 {
 		t.Fatalf("admin: %d %v", code, got)
 	}
-	if _, list := f.get("/api/portal/transcripts", emp("ann")); len(list["transcripts"].([]any)) != 0 {
+	if _, list := f.get("/api/portal/transcripts/list", emp("ann")); len(list["transcripts"].([]any)) != 0 {
 		t.Fatal("an employee can see it")
 	}
-	if code, _ := f.get("/api/transcripts", emp("ann")); code != 401 {
+	if code, _ := f.get("/api/transcripts/list", emp("ann")); code != 401 {
 		t.Fatalf("employee on the admin list: %d", code)
 	}
 }
