@@ -42,6 +42,14 @@ export const useBackupStore = defineStore('backup', {
     async restorePath(path: string) {
       await api.post('/backup/restore-path', { path })
     },
+    async versions(path: string) {
+      return api.get<{ versions: { version: string; size: number; mod_time: string }[] }>(
+        `/backup/versions?path=${encodeURIComponent(path)}`,
+      )
+    },
+    async restoreVersion(path: string, version: string) {
+      return api.post<{ restored_as: string }>('/backup/restore-version', { path, version })
+    },
     async restoreNow() {
       await api.post('/backup/restore')
       await this.fetchAll()

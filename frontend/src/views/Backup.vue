@@ -52,6 +52,7 @@ async function openFolder(path: string) {
   retryPath.value = path
   browsing.value = true
   restored.value = ''
+  versionsOf.value = ''
   try {
     const res = await backup.browse(path)
     browsePath.value = res.path
@@ -62,6 +63,29 @@ async function openFolder(path: string) {
   } finally {
     browsing.value = false
   }
+}
+// The copies the backup holds of one file.
+const versionsOf = ref('')
+const versions = ref<{ version: string; size: number; mod_time: string }[]>([])
+async function toggleVersions(name: string) {
+  const path = childPath(name)
+  restored.value = ''
+  if (versionsOf.value === path) {
+    versionsOf.value = ''
+    return
+  }
+  await attempt(async () => {
+    versions.value = (await backup.versions(path)).versions
+    versionsOf.value = path
+  })
+}
+async function restoreCopy(version: string) {
+  const path = versionsOf.value
+  restored.value = ''
+  await attempt(async () => {
+    const res = await backup.restoreVersion(path, version)
+    restored.value = t('backup.restoredAs', { name: res.restored_as.split('/').pop()! })
+  })
 }
 function childPath(name: string) {
   return browsePath.value ? `${browsePath.value}/${name}` : name
@@ -278,7 +302,16 @@ function when(iso: string) {
             <li v-for="e in entries" :key="e.name">
               <button v-if="e.is_dir" class="link-btn" :disabled="busy || browsing" @click="openFolder(childPath(e.name))">📁 <bdi>{{ e.name }}</bdi></button>
               <span v-else>📄 <bdi>{{ e.name }}</bdi> <span class="hint-inline">{{ formatSize(e.size) }}</span></span>
-              <button class="secondary small" :disabled="busy" @click="restoreOne(e.name)">{{ t('files.restore') }}</button>
+              <span class="row-actions">
+                <button v-if="!e.is_dir" class="secondary small" :disabled="busy" :aria-expanded="versionsOf === childPath(e.name)" @click="toggleVersions(e.name)">{{ t('backup.versions') }}</button>
+                <button class="secondary small" :disabled="busy" @click="restoreOne(e.name)">{{ t('files.restore') }}</button>
+              </span>
+              <ul v-if="!e.is_dir && versionsOf === childPath(e.name)" class="versions">
+                <li v-for="v in versions" :key="v.version">
+                  <span>{{ when(v.mod_time) }} <span class="hint-inline">{{ formatSize(v.size) }}</span> <span v-if="!v.version" class="pill pill-neutral">{{ t('backup.latest') }}</span></span>
+                  <button class="secondary small" :disabled="busy" @click="restoreCopy(v.version)">{{ t('backup.restoreCopy') }}</button>
+                </li>
+              </ul>
             </li>
           </ul>
         </template>
@@ -352,11 +385,26 @@ h2 {
 }
 .browse-list li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  gap: 0.5rem 1rem;
   padding: 0.4rem 0;
   border-bottom: 1px solid var(--border);
+}
+.row-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+.versions {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 0;
+  padding-inline-start: 1.5rem;
+}
+.browse-list .versions li:last-child {
+  border-bottom: 0;
 }
 .status-row {
   display: flex;

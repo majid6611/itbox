@@ -171,6 +171,17 @@ func (c *Client) RestartContainer(ctx context.Context, containerName string) err
 // it resolve internal container addresses like Garage's, needed for a
 // local destination but harmless for a real AWS one too.
 func (c *Client) RunRcloneCopy(ctx context.Context, volume string, volumeWritable bool, network string, env map[string]string, src, dst string, extra ...string) (string, error) {
+	return c.runRcloneOnVolume(ctx, "copy", volume, volumeWritable, network, env, src, dst, extra...)
+}
+
+// RunRcloneCopyFile copies one file from the remote into the volume under
+// another name. A file that is already there under that name is left alone.
+func (c *Client) RunRcloneCopyFile(ctx context.Context, volume, network string, env map[string]string, src, dst string) error {
+	_, err := c.runRcloneOnVolume(ctx, "copyto", volume, true, network, env, src, dst, "--ignore-existing")
+	return err
+}
+
+func (c *Client) runRcloneOnVolume(ctx context.Context, verb, volume string, volumeWritable bool, network string, env map[string]string, src, dst string, extra ...string) (string, error) {
 	mode := ":ro"
 	if volumeWritable {
 		mode = ""
@@ -179,7 +190,7 @@ func (c *Client) RunRcloneCopy(ctx context.Context, volume string, volumeWritabl
 	for k, v := range env {
 		args = append(args, "-e", k+"="+v)
 	}
-	args = append(args, "rclone/rclone:latest", "copy", src, dst, "--log-level", "ERROR")
+	args = append(args, "rclone/rclone:latest", verb, src, dst, "--log-level", "ERROR")
 	args = append(args, extra...)
 
 	cmd := exec.CommandContext(ctx, "docker", args...)
@@ -187,7 +198,7 @@ func (c *Client) RunRcloneCopy(ctx context.Context, volume string, volumeWritabl
 	var output diagnosticTail
 	cmd.Stdout, cmd.Stderr = &output, &output
 	if err := cmd.Run(); err != nil {
-		return output.String(), fmt.Errorf("rclone copy: %w: %s", err, output.String())
+		return output.String(), fmt.Errorf("rclone %s: %w: %s", verb, err, output.String())
 	}
 	return output.String(), nil
 }

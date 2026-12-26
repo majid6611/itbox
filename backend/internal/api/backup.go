@@ -242,7 +242,7 @@ func (s *Server) runBackup(ctx context.Context) error {
 		fail("check file storage", err)
 	} else if ok && st.Status != "not_installed" {
 		volume := s.Modules.VolumeName("fileshare-webdav", "webdav_data")
-		if _, err := s.Docker.RunRcloneCopy(ctx, volume, false, webdavBackupNetwork, env, "/data", root+"/webdav"); err != nil {
+		if err := s.backupFiles(ctx, volume, webdavBackupNetwork, env, root, time.Now()); err != nil {
 			fail("files", err)
 		}
 	}
@@ -733,6 +733,8 @@ func registerBackup(api huma.API, s *Server) {
 		out.Body.Success = true
 		return out, nil
 	})
+
+	s.registerBackupVersions(api)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-backup-runs",

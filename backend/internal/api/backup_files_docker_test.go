@@ -13,19 +13,21 @@ import (
 	"it-platform/backend/internal/docker"
 )
 
-func TestDockerFileRecovery(t *testing.T) {
+type backupFixture struct {
+	s     *Server
+	env   map[string]string
+	name  string // also the network and the volume standing in for the file share
+	run   func(args ...string)
+	files func(script string)
+}
+
+// newBackupFixture starts throwaway S3 storage on its own network.
+func newBackupFixture(t *testing.T, ctx context.Context) backupFixture {
+	t.Helper()
 	if os.Getenv("TEST_DOCKER") == "" {
 		t.Skip("TEST_DOCKER not set")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-	defer cancel()
 	name := "restore-" + strings.ToLower(rand.Text())
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
 	run := func(args ...string) {
 		t.Helper()
 		if out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput(); err != nil {
@@ -57,7 +59,20 @@ func TestDockerFileRecovery(t *testing.T) {
 		t.Helper()
 		run("run", "--rm", "--network", "none", "-v", name+":/data", "busybox", "sh", "-ec", "cd /data; "+script)
 	}
-	s := &Server{Docker: docker.NewClient()}
+	return backupFixture{s: &Server{Docker: docker.NewClient()}, env: env, name: name, run: run, files: files}
+}
+
+func TestDockerFileRecovery(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	f := newBackupFixture(t, ctx)
+	s, env, name, run, files := f.s, f.env, f.name, f.run, f.files
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	const root = "backup:fixture/webdav"
 	files(`mkdir -p staff/sub; echo original >"staff/report draft"; echo nested > staff/sub/file; echo old > keep; echo top > rootfile; touch -t 202001010000 keep`)
 	backup := func() {
