@@ -657,6 +657,18 @@ drive** is the second tab, with the Windows/Mac/Linux/phone guide.
 
 ## Upgrades and data safety
 
+**Installs made before the wider internal network** (fewer than 20 addresses:
+backups lose the database once about 13 modules are installed, and no further
+module can be installed). After pulling the new code, run this once:
+
+```
+./scripts/widen-network.sh
+```
+
+The platform and its modules are down for a few minutes while it rebuilds the
+network and containers. Data is in volumes and is not touched. Close open
+documents first. A plain `docker compose up -d` changes nothing until then.
+
 A version change must never delete customer data. Four rules enforce it:
 
 - **Snapshot first.** Before applying any pending database migration (and

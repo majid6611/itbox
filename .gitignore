@@ -17,3 +17,4 @@ frontend/playwright-report/
 # Local-only files
 LAUNCH_PLAN.md
 .claude/
+.widen-network.state

@@ -168,6 +168,8 @@ if command -v ss >/dev/null 2>&1; then
   fi
 fi
 
+"$REPO_ROOT/scripts/widen-network.sh"
+
 echo "Starting the platform (this pulls/builds images the first time, which"
 echo "can take a few minutes)..."
 docker compose up -d
