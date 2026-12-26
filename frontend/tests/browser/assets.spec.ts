@@ -15,7 +15,7 @@ test('equipment list: flags warranties, adds and removes an item', async ({ page
     if (path === '/theme') return reply({ theme: 'slate' })
     if (path === '/auth/me') return reply({ email: 'admin@example.test' })
     if (path === '/modules') return reply({ catalog: [], statuses: [{ module_id: 'assets', status: 'running' }], links: {}, updates: {}, fit: {} })
-    if (path === '/users') return reply({ available: true, users: [{ username: 'alice', name: 'Alice A', email: 'a@x.test', group: 'sales', disabled: false }] })
+    if (path === '/users') return reply({ available: true, users: [{ username: 'alice', name: 'Alice A', email: 'a@x.test', groups: ['sales'], disabled: false }] })
     if (path === '/assets/items' && req.method() === 'GET') return reply({ assets })
     if (path === '/assets/items' && req.method() === 'POST') {
       const body = req.postDataJSON(); sent.push(body)

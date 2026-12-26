@@ -15,7 +15,7 @@ test('contacts: search, add and delete a contact', async ({ page }) => {
     const path = new URL(req.url()).pathname.slice(4)
     const reply = (json: unknown) => route.fulfill({ status: 200, json })
     if (path === '/theme') return reply({ theme: 'slate' })
-    if (path === '/portal/me') return reply({ username: 'alice', group: 'sales' })
+    if (path === '/portal/me') return reply({ username: 'alice', groups: ['sales'] })
     if (path === '/portal/modules') return reply({ modules: {}, contacts_available: true, contacts_carddav_base_url: 'http://contacts.example.test', fileshare_hostname: '' })
     if (path === '/portal/chat/unread') return reply({ counts: {} })
     if (path === '/portal/contacts' && req.method() === 'GET') return reply({ available: true, contacts })

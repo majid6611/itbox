@@ -126,7 +126,7 @@ test('employee home recovers from a failed module list on mobile', async ({ page
   await expect(page.getByRole('alert')).toBeVisible()
   state.portalDown = false
   await page.getByRole('button', { name: 'Retry now' }).click()
-  await page.getByRole('main').getByRole('link', { name: /Files/ }).click()
+  await page.getByRole('navigation').getByRole('link', { name: /Files/ }).click()
   await expect(page.getByRole('heading', { name: 'Files', exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'Connect as a drive' }).click()
   await expect(page.getByText(/files.example.test/).first()).toBeVisible()
@@ -178,7 +178,7 @@ test('VPN outage leaves employee files accessible', async ({ page }) => {
   state.vpnDown = true
   await page.goto('/portal')
   await expect(page.getByRole('alert')).toContainText(/VPN/)
-  await expect(page.getByRole('main').getByRole('link', { name: /Files/ })).toBeVisible()
+  await expect(page.getByRole('navigation').getByRole('link', { name: /Files/ })).toBeVisible()
   state.vpnDown = false
   await page.getByRole('button', { name: 'Retry VPN check' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
@@ -221,7 +221,7 @@ test('overview keeps sign-ins available when service counts cannot load', async 
   const { state, errors } = await workspace(page)
   state.modulesDown = true
   await page.route('**/api/users', route => route.fulfill({ json: {
-    available: true, users: [{ username: 'alice', name: 'Alice Example', signed_in: true }],
+    available: true, users: [{ username: 'alice', name: 'Alice Example', groups: ['sales'], signed_in: true }],
   } }))
   await page.goto('/')
   await expect(page.getByRole('alert')).toContainText('Couldn’t load services')
@@ -264,7 +264,7 @@ test('directory outage offers retry and removal requires confirmation', async ({
   let deletes = 0
   await page.route('**/api/groups', route => route.fulfill({ json: { available: true, groups: [] } }))
   await page.route('**/api/users', route => route.fulfill({
-    status: down ? 503 : 200, json: { available: true, users: deletes ? [] : [{ username: 'alice' }] },
+    status: down ? 503 : 200, json: { available: true, users: deletes ? [] : [{ username: 'alice', groups: ['sales'] }] },
   }))
   await page.route('**/api/users/alice', route => {
     if (route.request().method() === 'DELETE') deletes++

@@ -10,7 +10,7 @@ async function company(page: Page, opts: { wikiDown?: boolean; modules?: Record<
     const path = url.pathname.slice(4)
     const reply = (json: unknown, status = 200) => route.fulfill({ status, json })
     if (path === '/theme') return reply({ theme: 'slate' })
-    if (path === '/portal/me') return reply({ username: 'alice', group: 'sales' })
+    if (path === '/portal/me') return reply({ username: 'alice', groups: ['sales'] })
     if (path === '/portal/modules') return reply({ modules: opts.modules ?? { wiki: true, chat: true }, calendar_available: true, fileshare_hostname: 'files.example.test' })
     if (path === '/portal/vpn') return reply({ available: false })
     if (path === '/portal/chat/unread') return reply({ counts: { 'dm:bob': 2, 'group:sales': 5, 'dm:eve': 0 } })
@@ -40,7 +40,8 @@ test('home shows what needs you and what is new', async ({ page }) => {
   await expect(today.locator('li').first()).toContainText('Standup')
   await expect(page.getByRole('link', { name: /Onboarding/ })).toBeVisible()
   await expect(page.getByText('Budget.xlsx')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Shortcuts' })).toBeVisible()
+  // The side menu lists everything, so tiles appear only on an otherwise empty page.
+  await expect(page.getByRole('heading', { name: 'Shortcuts' })).toHaveCount(0)
 })
 
 test('one module being down does not hide the others', async ({ page }) => {
