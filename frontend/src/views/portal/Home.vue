@@ -77,6 +77,7 @@ function openFile(f: FileItem) {
 }
 const showNeeds = computed(() => portalModules.modules.chat || portalModules.calendarAvailable)
 const showNew = computed(() => portalModules.modules.wiki || !!portalModules.fileshareHostname)
+const showTiles = computed(() => portalModules.checked && !showNeeds.value && !showNew.value && cards.value.length > 0)
 
 // One card per thing this company has switched on — nothing else. A new
 // employee sees exactly what they can use, instead of landing on a page
@@ -124,15 +125,19 @@ const cards = computed(() => {
 
 <template>
   <div>
-    <h1>{{ t('home.welcome', { name: portal.username ?? '' }) }}</h1>
-    <p class="subtitle">{{ t('home.subtitle') }}</p>
+    <header class="page-head">
+      <div>
+        <h1>{{ t('home.welcome', { name: portal.username ?? '' }) }}</h1>
+        <p>{{ t('home.subtitle') }}</p>
+      </div>
+    </header>
 
     <div v-if="portalModules.failed && !portalModules.checked" role="alert">
       {{ t('home.servicesFailed') }}
       <button type="button" @click="portalModules.fetchAll()">{{ t('common.retryNow') }}</button>
     </div>
     <p v-else-if="!portalModules.checked" class="hint">{{ t('common.loading') }}</p>
-    <template v-else>
+    <div v-else class="columns">
       <section v-if="showNeeds" class="sec">
         <h2>{{ t('home.needsYou') }}</h2>
         <div class="panels">
@@ -191,10 +196,12 @@ const cards = computed(() => {
           </div>
         </div>
       </section>
-    </template>
+    </div>
 
-    <h2 v-if="cards.length" class="sec-title">{{ t('home.shortcuts') }}</h2>
-    <div v-if="cards.length" class="cards">
+    <!-- The side menu already lists everything; tiles only fill a Home page
+         that would otherwise be empty. -->
+    <h2 v-if="showTiles" class="sec-title">{{ t('home.shortcuts') }}</h2>
+    <div v-if="showTiles" class="cards">
       <router-link v-for="c in cards" :key="c.title" :to="c.to" class="card tile">
         <Icon :name="c.icon" :size="22" />
         <div>
@@ -230,10 +237,10 @@ const cards = computed(() => {
 </template>
 
 <style scoped>
-.sec { max-width: 52rem; margin-bottom: 1.5rem; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.5rem; align-items: start; }
 .sec h2, .sec-title { font-size: 1.05rem; margin: 0 0 .6rem; }
-.sec-title { max-width: 52rem; margin-top: 1.5rem; }
-.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
+.sec-title { margin-top: 1.5rem; }
+.panels { display: grid; gap: 1rem; }
 .panel { padding: 1rem 1.25rem; }
 .panel h3 { margin: 0 0 .5rem; font-size: .95rem; color: var(--text-dim); font-weight: 600; }
 .rows { list-style: none; margin: 0; padding: 0; }
@@ -242,18 +249,10 @@ const cards = computed(() => {
 .rows a:hover { color: var(--accent); }
 .rows small, .when { color: var(--text-dim); font-size: .8rem; white-space: nowrap; }
 .panel .hint { margin: 0; }
-h1 {
-  margin-bottom: 0.35rem;
-}
-.subtitle {
-  color: var(--text-dim);
-  margin-bottom: 1.5rem;
-}
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
   gap: 1rem;
-  max-width: 52rem;
 }
 .tile {
   display: flex;
@@ -280,7 +279,6 @@ h1 {
   font-size: 0.75rem;
 }
 .vpn {
-  max-width: 52rem;
   margin-top: 1.25rem;
   padding: 1.1rem 1.25rem;
 }
@@ -294,7 +292,6 @@ h1 {
 .account-hint {
   margin-top: 2rem;
 }
-h1 { overflow-wrap: anywhere; }
 .cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
 .tile {
   min-height: 6.75rem;

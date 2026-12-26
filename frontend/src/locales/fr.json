@@ -252,7 +252,10 @@
     "kindXlsx": "Classeur",
     "kindPptx": "Présentation",
     "backToFiles": "Retour aux fichiers",
-    "editorFailed": "Impossible d'ouvrir ce document dans l'éditeur. Il est peut-être endommagé, ou l'éditeur démarre encore."
+    "editorFailed": "Impossible d'ouvrir ce document dans l'éditeur. Il est peut-être endommagé, ou l'éditeur démarre encore.",
+    "colName": "Nom",
+    "colSize": "Taille",
+    "colModified": "Modifié"
   },
   "phone": {
     "saveFailed": "Enregistrement impossible.",

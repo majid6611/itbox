@@ -82,18 +82,21 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div class="app-shell" :class="{ 'admin-layout': !inPortal && auth.email }">
+  <div class="app-shell" :class="{ 'side-layout': inPortal ? portal.username : auth.email }">
     <a class="skip-link" href="#main-content">{{ t('nav.skip') }}</a>
-    <header v-if="inPortal && portal.username" class="topbar">
-      <router-link :to="{ name: 'portal-home' }" class="brand brand-link" :title="t('nav.home')">
+    <header v-if="inPortal && portal.username" class="topbar side portal">
+      <router-link :to="{ name: 'portal-home' }" class="brand brand-link">
         <Icon name="mark" :size="20" />
         <span>{{ themeStore.name }}</span>
       </router-link>
       <nav>
-        <router-link v-if="portalModules.modules.wiki" :to="{ name: 'portal-wiki', params: { pathMatch: [] } }">
-          <Icon name="wiki" :size="16" /> {{ t('nav.wiki') }}
+        <router-link :to="{ name: 'portal-home' }" exact-active-class="here" active-class="">
+          <Icon name="dashboard" :size="16" /> {{ t('nav.home') }}
         </router-link>
-        <router-link v-if="portalModules.modules.chat" :to="{ name: 'portal-chat' }" class="nav-link-with-badge">
+        <router-link v-if="portalModules.fileshareHostname" :to="{ name: 'portal-files' }">
+          <Icon name="folder" :size="16" /> {{ t('nav.files') }}
+        </router-link>
+        <router-link v-if="portalModules.modules.chat" :to="{ name: 'portal-chat' }">
           <Icon name="chat" :size="16" /> {{ t('nav.chat') }}
           <span v-if="chat.hasUnread" class="nav-badge" :aria-label="t('nav.unread')"></span>
         </router-link>
@@ -103,8 +106,8 @@ async function handleLogout() {
         <router-link v-if="portalModules.contactsAvailable" :to="{ name: 'portal-contacts' }">
           <Icon name="contacts" :size="16" /> {{ t('nav.contacts') }}
         </router-link>
-        <router-link v-if="portalModules.fileshareHostname" :to="{ name: 'portal-files' }">
-          <Icon name="folder" :size="16" /> {{ t('nav.files') }}
+        <router-link v-if="portalModules.modules.wiki" :to="{ name: 'portal-wiki', params: { pathMatch: [] } }">
+          <Icon name="wiki" :size="16" /> {{ t('nav.wiki') }}
         </router-link>
         <router-link v-if="portalModules.modules.voip" :to="{ name: 'portal-phone' }">
           <Icon name="phone" :size="16" /> {{ t('nav.phone') }}
@@ -115,7 +118,7 @@ async function handleLogout() {
         <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> {{ t('nav.logOut') }}</button>
       </div>
     </header>
-    <header v-else-if="!inPortal && auth.email" class="topbar admin" :class="{ expanded: menuOpen }">
+    <header v-else-if="!inPortal && auth.email" class="topbar side admin" :class="{ expanded: menuOpen }">
       <div class="brand">
         <Icon name="mark" :size="20" />
         <span>{{ themeStore.name }}<small>{{ t('nav.adminWorkspace') }}</small></span>
@@ -135,7 +138,7 @@ async function handleLogout() {
         <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> {{ t('nav.logOut') }}</button>
       </div>
     </header>
-    <main id="main-content" :class="{ admin: !inPortal && auth.email }">
+    <main id="main-content" :class="{ admin: !inPortal && auth.email, portal: inPortal && portal.username }">
       <div v-if="!inPortal && auth.email" class="workspace-bar"><span>{{ t('nav.workspace') }} <span class="breadcrumb-divider">/</span> <strong>{{ pageTitle }}</strong></span><span class="workspace-role">{{ t('nav.administrator') }}</span></div>
       <p v-if="logoutFailed" role="alert" class="error">{{ t('nav.logoutFailed') }}</p>
       <div v-if="sessionRetry" role="alert">
@@ -150,222 +153,171 @@ async function handleLogout() {
 </template>
 
 <style scoped>
-.topbar {
+/* One side menu for both areas: dark for the admin, light for employees, so
+ * it is obvious which one you are in. On phones it folds into a top bar. */
+.side-layout { padding-inline-start: 236px; }
+.topbar.side {
+  position: fixed;
+  inset-block: 0;
+  inset-inline: 0 auto;
+  z-index: 30;
+  width: 236px;
   display: flex;
-  align-items: center;
-  gap: 2.5rem;
-  padding: 0.75rem 1.75rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2rem;
+  padding: 1.5rem 0.85rem 1rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
   font-family: var(--font-ui);
   font-size: 0.9rem;
-}
-.topbar:not(.admin) {
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
+  padding: 0 0.5rem;
   font-weight: 700;
   font-size: 0.95rem;
   color: var(--text);
-}
-.topbar.admin .brand {
-  color: var(--admin-nav-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 .brand .icon {
-  color: var(--accent);
+  flex: none;
+  box-sizing: content-box;
+  padding: 0.5rem;
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-radius: 9px;
 }
-.topbar nav {
+.brand small { display: block; margin-top: 0.3rem; font-size: 0.7rem; color: var(--admin-nav-text-dim); font-weight: 500; }
+.topbar nav { display: flex; flex-direction: column; gap: 0.2rem; }
+.topbar nav a {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  flex: 1;
-}
-.topbar nav a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-.topbar:not(.admin) nav a {
-  color: var(--text-dim);
+  gap: 0.75rem;
+  min-height: 42px;
+  padding: 0.55rem 0.8rem;
+  border-radius: 8px;
   font-weight: 500;
-  padding: 0.4rem 0.7rem;
-  border-radius: 7px;
-}
-.topbar:not(.admin) nav a:hover {
-  background: var(--surface-hover);
-}
-.topbar:not(.admin) nav a.router-link-active {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.nav-link-with-badge {
-  position: relative;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 .nav-badge {
-  position: absolute;
-  top: -3px;
-  inset-inline-end: -8px;
+  margin-inline-start: auto;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--danger-text);
-  border: 2px solid var(--surface);
-}
-
-/* The admin portal's own chrome, not the app's light/dark theme — a
- * deliberately darker header so "you're in the control panel" is legible
- * at a glance, distinct from the calmer employee portal above. */
-.topbar.admin {
-  background: var(--admin-nav-bg);
-  border-bottom: 1px solid var(--admin-nav-border);
-  color: var(--admin-nav-text);
-}
-.topbar.admin nav a {
-  color: var(--admin-nav-text-dim);
-  font-weight: 500;
-  padding: 0.35rem 0.7rem;
-  border-radius: 7px;
-}
-.topbar.admin nav a:hover {
-  color: var(--admin-nav-text);
-}
-.topbar.admin nav a.router-link-active {
-  background: var(--admin-nav-active-bg);
-  color: var(--admin-nav-text);
-}
-.topbar.admin .brand-link {
-  color: inherit;
-  text-decoration: none;
-}
-.account-link {
-  color: inherit;
-  text-decoration: none;
-}
-.account-link:hover {
-  text-decoration: underline;
 }
 .account {
-  color: var(--admin-nav-text-dim);
-  font-size: 0.85rem;
-}
-.topbar.admin .account .secondary {
-  background: transparent;
-  color: var(--admin-nav-text-dim);
-  border-color: var(--admin-nav-active-bg);
-}
-.topbar.admin .account .secondary:hover {
-  background: var(--admin-nav-active-bg);
-  color: var(--admin-nav-text);
-}
-
-.account {
+  margin-top: auto;
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+  padding: 1rem 0.5rem 0;
+  font-size: 0.82rem;
 }
+.account > span, .account-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.account-link { font-weight: 600; text-decoration: none; }
+.account-link:hover { text-decoration: underline; }
 .account button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
   font-size: 0.82rem;
   padding: 0.4rem 0.75rem;
 }
-main {
-  padding: 2rem 1.75rem;
-  max-width: 72rem;
-  margin: 0 auto;
-}
 
-/* Phones: the bar becomes two rows (brand + account, then the nav, which
- * scrolls sideways if it must) instead of one row wider than the screen. */
-@media (max-width: 700px) {
-  .topbar {
-    flex-wrap: wrap;
-    gap: 0.5rem 0.75rem;
-    padding: 0.6rem 0.9rem;
-  }
-  .topbar .account {
-    margin-inline-start: auto;
-    gap: 0.5rem;
-  }
-  .topbar nav {
-    order: 3;
-    flex-basis: 100%;
-    overflow-x: auto;
-    white-space: nowrap;
-  }
-  main {
-    padding: 1rem 0.9rem;
-  }
+.topbar.portal { background: var(--surface); border-inline-end: 1px solid var(--border); }
+.topbar.portal nav a { color: var(--text-dim); }
+.topbar.portal nav a:hover { background: var(--surface-hover); color: var(--text); }
+.topbar.portal nav a.here,
+.topbar.portal nav a.router-link-active:not([href='/portal']) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset var(--edge) 0 var(--accent);
 }
-</style>
+.topbar.portal .account { border-top: 1px solid var(--border); color: var(--text-dim); }
 
-<style scoped>
-.skip-link { position: fixed; top: -100px; inset-inline-start: 1rem; z-index: 100; padding: .7rem 1rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; }
-.skip-link:focus { top: 1rem; }
-.admin-layout { padding-inline-start: 236px; }
-.topbar.admin { position: fixed; inset-block: 0; inset-inline: 0 auto; width: 236px; flex-direction: column; align-items: stretch; padding: 2rem 1rem 1rem; gap: 2.5rem; z-index: 30; border-inline-end: 1px solid var(--admin-nav-border); }
-.topbar.admin .brand { padding: 0 .75rem; gap: .75rem; }
-.brand small { display: block; margin-top: .3rem; font-size: .58rem; letter-spacing: .14em; color: var(--admin-nav-text-dim); font-weight: 500; }
-.topbar.admin nav { flex-direction: column; align-items: stretch; gap: .4rem; }
-.nav-label { font-size: .62rem; letter-spacing: .14em; color: var(--admin-nav-text-dim); padding: 0 .85rem .65rem; }
-.topbar.admin nav a { padding: .75rem .85rem; gap: .75rem; border-radius: 9px; }
-.topbar.admin nav a.router-link-active { box-shadow: inset 3px 0 var(--accent); }
-.topbar.admin .account { border-top: 1px solid var(--admin-nav-border); padding: 1rem .5rem 0; flex-direction: column; align-items: stretch; gap: .8rem; }
-.topbar.admin .account > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; }
-.topbar.admin .account button { justify-content: center; }
-main.admin { max-width: 1440px; padding: 0 2.5rem 3rem; }
-.workspace-bar { height: 76px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); margin-bottom: 2rem; font-size: .8rem; color: var(--text-dim); }
-.workspace-bar strong { color: var(--text); font-weight: 600; }
-.breadcrumb-divider { margin: 0 .8rem; color: var(--text-faint); }
-.workspace-role { border: 1px solid var(--border); border-radius: 6px; padding: .25rem .6rem; background: var(--surface); font-size: .72rem; }
-.menu-toggle { display: none; }
-@media (max-width: 1000px) { main.admin { padding: 0 1.5rem 2rem; } .admin-layout { padding-inline-start: 208px; } .topbar.admin { width: 208px; } }
-@media (max-width: 700px) {
- .admin-layout { padding-inline-start: 0; }
- .topbar.admin { position: sticky; top: 0; width: 100%; flex-direction: row; align-items: center; padding: .9rem; gap: .7rem; }
- .topbar.admin .brand { padding: 0; } .brand small { display: none; }
- .menu-toggle { display: block; margin-inline-start: auto; }
- .topbar.admin nav, .topbar.admin .account { display: none; }
- .topbar.admin.expanded nav { display: flex; flex-basis: 100%; white-space: normal; }
- .topbar.admin.expanded .account { display: flex; flex-basis: 100%; margin: 0; }
- main.admin { padding: 0 1rem 2rem; } .workspace-bar { height: 58px; margin-bottom: 1.5rem; } .workspace-role { display: none; }
-}
 .topbar.admin {
   background: linear-gradient(155deg, var(--admin-nav-active-bg), var(--admin-nav-bg) 37%);
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-.topbar.admin .brand .icon {
-  box-sizing: content-box;
-  padding: .5rem;
+  border-inline-end: 1px solid var(--admin-nav-border);
   color: var(--admin-nav-text);
-  background: var(--accent);
-  border-radius: 9px;
 }
-.topbar.admin nav a {
-  min-height: 44px;
-  transition: background-color .15s ease, color .15s ease;
+.topbar.admin .brand { color: var(--admin-nav-text); }
+.topbar.admin .brand .icon { color: var(--admin-nav-text); }
+.nav-label { font-size: 0.75rem; color: var(--admin-nav-text-dim); padding: 0 0.8rem 0.5rem; }
+.topbar.admin nav a { color: var(--admin-nav-text-dim); }
+.topbar.admin nav a:hover { color: var(--admin-nav-text); }
+.topbar.admin nav a.router-link-active {
+  background: var(--admin-nav-active-bg);
+  color: var(--admin-nav-text);
+  box-shadow: inset var(--edge) 0 var(--accent);
 }
-.topbar.admin nav a.router-link-active .icon { color: var(--admin-nav-text); }
 .topbar.admin :focus-visible { outline-color: var(--admin-nav-text); }
-.topbar.admin .account { margin-top: auto; }
-.topbar:not(.admin) {
-  padding-inline: max(1rem, calc((100% - 72rem) / 2 + 1.75rem));
+.topbar.admin .account { border-top: 1px solid var(--admin-nav-border); color: var(--admin-nav-text-dim); }
+.topbar.admin .account .secondary { background: transparent; color: var(--admin-nav-text-dim); border-color: var(--admin-nav-active-bg); }
+.topbar.admin .account .secondary:hover { background: var(--admin-nav-active-bg); color: var(--admin-nav-text); }
+/* The marker sits on the edge the text starts from. */
+.topbar.side nav a { --edge: 3px; }
+[dir='rtl'] .topbar.side nav a { --edge: -3px; }
+
+main { max-width: 72rem; margin: 0 auto; padding: 2rem 1.75rem; }
+main.admin { max-width: 1440px; padding: 0 2.5rem 3rem; }
+main.portal { max-width: 1440px; padding: 2rem 2.5rem 2.5rem; }
+.workspace-bar { height: 64px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); margin-bottom: 2rem; font-size: 0.8rem; color: var(--text-dim); }
+.workspace-bar strong { color: var(--text); font-weight: 600; }
+.breadcrumb-divider { margin: 0 0.8rem; color: var(--text-faint); }
+.workspace-role { border: 1px solid var(--border); border-radius: 6px; padding: 0.25rem 0.6rem; background: var(--surface); font-size: 0.72rem; }
+.menu-toggle { display: none; }
+.skip-link { position: fixed; top: -100px; inset-inline-start: 1rem; z-index: 100; padding: 0.7rem 1rem; background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; }
+.skip-link:focus { top: 1rem; }
+
+@media (max-width: 1000px) {
+  .side-layout { padding-inline-start: 208px; }
+  .topbar.side { width: 208px; }
+  main.admin { padding: 0 1.5rem 2rem; }
+  main.portal { padding: 1.5rem; }
 }
-.topbar:not(.admin) .account { color: var(--text-dim); }
-.topbar:not(.admin) .account-link { overflow-wrap: anywhere; }
-.workspace-bar { height: 64px; }
-@media (max-width: 900px) {
-  .topbar:not(.admin) { flex-wrap: wrap; gap: .65rem 1rem; }
-  .topbar:not(.admin) nav { order: 3; flex-basis: 100%; overflow-x: auto; }
-  .topbar:not(.admin) .account { margin-inline-start: auto; }
-}
+/* Phones: brand and account on one row. The employee menu scrolls sideways
+ * under it; the admin one opens with a button. */
 @media (max-width: 700px) {
+  .side-layout { padding-inline-start: 0; }
+  .topbar.side {
+    position: sticky;
+    inset-block: 0 auto;
+    inset-inline: 0;
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.7rem;
+    padding: 0.6rem 0.9rem;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { padding: 0; }
+  .brand small { display: none; }
+  .account { margin-top: 0; margin-inline-start: auto; flex-direction: row; align-items: center; padding: 0; }
+  .topbar.side .account { border-top: 0; }
+  .topbar.portal nav { order: 3; flex-basis: 100%; flex-direction: row; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .topbar.portal nav a { flex: none; }
+  .topbar.portal nav a.here,
+  .topbar.portal nav a.router-link-active:not([href='/portal']) { box-shadow: none; }
+  .nav-badge { margin-inline-start: -0.4rem; }
+  .menu-toggle { display: block; margin-inline-start: auto; }
+  .topbar.admin nav, .topbar.admin .account { display: none; }
   .topbar.admin.expanded { max-height: 100dvh; }
-  .topbar.admin.expanded nav { overflow: visible; }
+  .topbar.admin.expanded nav { display: flex; flex-basis: 100%; }
+  .topbar.admin.expanded .account { display: flex; flex-basis: 100%; margin: 0; }
+  main { padding: 1rem 0.9rem; }
+  main.admin { padding: 0 1rem 2rem; }
+  main.portal { padding: 1rem 0.9rem 2rem; }
   .workspace-bar { height: 50px; margin-bottom: 1rem; }
+  .workspace-role { display: none; }
 }
 </style>

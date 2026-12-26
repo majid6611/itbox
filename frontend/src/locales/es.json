@@ -252,7 +252,10 @@
     "kindXlsx": "Hoja de cálculo",
     "kindPptx": "Presentación",
     "backToFiles": "Volver a Archivos",
-    "editorFailed": "No se pudo abrir este documento en el editor. Puede estar dañado, o el editor aún se está iniciando."
+    "editorFailed": "No se pudo abrir este documento en el editor. Puede estar dañado, o el editor aún se está iniciando.",
+    "colName": "Nombre",
+    "colSize": "Tamaño",
+    "colModified": "Modificado"
   },
   "phone": {
     "saveFailed": "No se pudo guardar.",

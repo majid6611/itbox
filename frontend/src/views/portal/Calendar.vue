@@ -405,7 +405,7 @@ const calendarOptions = computed(() => ({
   // early with a guess and hoping this prop updates it later.
   initialView: openDay ? VIEW_NAME.day : VIEW_NAME[calendar.settings?.default_view ?? 'month'],
   headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
-  height: wide.value ? 'max(36rem, calc(100vh - 13rem))' : 'auto',
+  height: wide.value ? 'max(36rem, calc(100vh - 9rem))' : 'auto',
   selectable: true,
   editable: true,
   slotMinTime: (calendar.settings?.start_time ?? '07:00') + ':00',
@@ -758,5 +758,10 @@ button.danger {
 /* Not scoped: the class goes on App.vue's <main>. */
 main.calendar-wide {
   max-width: none;
+}
+/* On a phone the month title and the view buttons don't fit on one line. */
+@media (max-width: 700px) {
+  .fc .fc-header-toolbar { flex-wrap: wrap; gap: .5rem; }
+  .fc .fc-toolbar-title { font-size: 1.2rem; }
 }
 </style>

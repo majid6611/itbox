@@ -252,7 +252,10 @@
     "kindXlsx": "Spreadsheet",
     "kindPptx": "Presentation",
     "backToFiles": "Back to Files",
-    "editorFailed": "This document couldn't be opened in the editor. It may be damaged, or the editor may still be starting."
+    "editorFailed": "This document couldn't be opened in the editor. It may be damaged, or the editor may still be starting.",
+    "colName": "Name",
+    "colSize": "Size",
+    "colModified": "Modified"
   },
   "phone": {
     "saveFailed": "Could not save.",

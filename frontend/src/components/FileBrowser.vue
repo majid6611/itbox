@@ -188,10 +188,6 @@ async function restored(path: string) {
     @drop.prevent="onDrop"
   >
     <div class="toolbar">
-      <label class="search">
-        <Icon name="search" :size="16" />
-        <input v-model="query" type="search" :placeholder="t('files.searchByName')" :aria-label="t('files.searchByName')" @input="onSearchInput" />
-      </label>
       <template v-if="!atTop && !searching">
         <button type="button" :disabled="files.uploading" @click="picker?.click()">{{ t('files.uploadFiles') }}</button>
         <button type="button" class="secondary" :disabled="files.uploading" @click="folderPicker?.click()">{{ t('files.uploadFolder') }}</button>
@@ -200,6 +196,10 @@ async function restored(path: string) {
         <input ref="picker" type="file" multiple hidden :aria-label="t('files.chooseFiles')" @change="onPick" />
         <input ref="folderPicker" type="file" webkitdirectory hidden :aria-label="t('files.chooseFolder')" @change="onPick" />
       </template>
+      <label class="search">
+        <Icon name="search" :size="16" />
+        <input v-model="query" type="search" :placeholder="t('files.searchByName')" :aria-label="t('files.searchByName')" @input="onSearchInput" />
+      </label>
       <button type="button" class="secondary" @click="openTrash">{{ t('files.trash') }}</button>
     </div>
 
@@ -249,7 +249,14 @@ async function restored(path: string) {
     </p>
     <p v-if="searching && files.partial" class="hint">{{ t('files.partial') }}</p>
 
-    <ul v-if="rows.length" class="rows">
+    <div v-if="rows.length" class="list">
+    <div class="head" aria-hidden="true">
+      <span class="name">{{ t('files.colName') }}</span>
+      <span class="size">{{ t('files.colSize') }}</span>
+      <span class="when">{{ t('files.colModified') }}</span>
+      <span class="actions"></span>
+    </div>
+    <ul class="rows">
       <li v-for="item in rows" :key="pathOf(item)">
         <Icon :name="item.dir ? 'folder' : 'file'" :size="20" class="kind" />
         <form v-if="renaming === pathOf(item)" class="inline grow" @submit.prevent="doRename(item)">
@@ -274,6 +281,7 @@ async function restored(path: string) {
         </template>
       </li>
     </ul>
+    </div>
     <p v-if="dragging" class="drop">{{ atTop ? t('files.topHint') : t('files.dropHere') }}</p>
   </div>
 </template>
@@ -293,8 +301,9 @@ async function restored(path: string) {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  flex: 1 1 14rem;
+  flex: 0 1 20rem;
   min-width: 12rem;
+  margin-inline-start: auto;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
   background: var(--surface);
@@ -350,13 +359,31 @@ async function restored(path: string) {
   flex: 1;
   min-width: 0;
 }
+.list {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
 .rows {
   list-style: none;
   padding: 0;
   margin: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
+}
+.head {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  padding-inline-start: calc(1rem + 20px + 0.75rem);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.rows li:hover {
+  background: var(--surface-hover);
 }
 .rows li {
   display: flex;
@@ -383,23 +410,45 @@ async function restored(path: string) {
   font-weight: 600;
 }
 .size {
-  width: 5rem;
+  width: 6rem;
   text-align: end;
 }
 .when {
-  width: 7.5rem;
+  width: 9rem;
 }
 .actions {
+  width: 17rem;
+  justify-content: flex-end;
   display: flex;
   gap: 0.35rem;
   flex: none;
+}
+/* Row actions stay quiet until wanted: a list is for reading names. */
+.rows .actions .button,
+.rows .actions button {
+  min-height: 30px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.82rem;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  color: var(--text-dim);
+}
+.rows .actions .button:hover,
+.rows .actions button:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.rows li {
+  min-height: 3rem;
 }
 .button {
   display: inline-flex;
   align-items: center;
   text-decoration: none;
 }
-.dragging .rows,
+.dragging .list,
 .dragging .empty {
   outline: 2px dashed var(--accent);
   outline-offset: 4px;
@@ -411,11 +460,16 @@ async function restored(path: string) {
 }
 @media (max-width: 640px) {
   .when,
-  .size {
+  .size,
+  .head {
     display: none;
   }
   .rows li {
     flex-wrap: wrap;
+  }
+  .search {
+    flex-basis: 100%;
+    margin-inline-start: 0;
   }
   .actions {
     width: 100%;

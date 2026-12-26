@@ -13,8 +13,12 @@ const tab = ref<'files' | 'drive'>('files')
 
 <template>
   <div>
-    <h1>{{ t('nav.files') }}</h1>
-    <p class="subtitle">{{ t('files.subtitle') }}</p>
+    <header class="page-head">
+      <div>
+        <h1>{{ t('nav.files') }}</h1>
+        <p>{{ t('files.subtitle') }}</p>
+      </div>
+    </header>
     <p v-if="!modules.checked && !modules.failed" class="hint">{{ t('common.loading') }}</p>
     <p v-else-if="!modules.checked" class="hint">
       {{ t('files.unreachable') }}
@@ -33,14 +37,6 @@ const tab = ref<'files' | 'drive'>('files')
 </template>
 
 <style scoped>
-h1 {
-  margin-bottom: 0.35rem;
-}
-.subtitle {
-  color: var(--text-dim);
-  font-size: 0.92rem;
-  margin: 0 0 1.25rem;
-}
 .hint {
   color: var(--text-dim);
 }

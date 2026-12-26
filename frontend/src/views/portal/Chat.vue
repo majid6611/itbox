@@ -795,7 +795,7 @@ async function downloadDesktop(e: MouseEvent) {
   display: flex;
   gap: 2rem;
   align-items: flex-start;
-  height: calc(100vh - 8rem);
+  height: calc(100vh - 4.5rem);
 }
 .sidebar {
   width: 16rem;
