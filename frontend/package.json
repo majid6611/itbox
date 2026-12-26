@@ -34,12 +34,14 @@
     "@tiptap/starter-kit": "^2.11.5",
     "@tiptap/vue-3": "^2.11.5",
     "pinia": "^2.2.6",
+    "sortablejs": "^1.15.7",
     "vue": "^3.5.13",
     "vue-i18n": "^11.6.0",
     "vue-router": "^4.4.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "@types/sortablejs": "^1.15.9",
     "@vitejs/plugin-vue": "^5.2.1",
     "@vue/test-utils": "^2.6.0",
     "jsdom": "^25.0.1",

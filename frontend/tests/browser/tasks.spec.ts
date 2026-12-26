@@ -235,3 +235,101 @@ test('another person’s change appears without reloading', async ({ page }) => 
   state.version++
   await expect(column(page, 'Done').getByText('Paint the wall')).toBeVisible({ timeout: 12000 })
 })
+
+const names = (page: Page, col: string) => column(page, col).locator('.cards .name')
+const card = (page: Page, title: string) => page.locator('.cards li').filter({ hasText: title })
+
+// Drag with the mouse, ending just inside the top of the target (or the bottom).
+async function drag(page: Page, from: ReturnType<Page['locator']>, to: ReturnType<Page['locator']>, edge: 'top' | 'bottom' | 'start' | 'end' = 'top') {
+  await page.waitForTimeout(200) // let the last drop settle
+  const a = (await from.boundingBox())!
+  const b = (await to.boundingBox())!
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(a.x + a.width / 2 + 8, a.y + a.height / 2 + 8, { steps: 3 })
+  const x = edge === 'start' ? b.x + 8 : edge === 'end' ? b.x + b.width - 8 : b.x + b.width / 2
+  const y = edge === 'top' ? b.y + 4 : edge === 'bottom' ? b.y + b.height - 4 : b.y + b.height / 2
+  await page.mouse.move(x, y, { steps: 12 })
+  await page.mouse.move(x, y + 1)
+  await page.mouse.up()
+}
+
+test('drag: within a column and into another, kept after a reload', async ({ page }) => {
+  const state = await tasksApi(page)
+  await page.goto('/portal/tasks/1')
+  await drag(page, card(page, 'Call the internet company'), card(page, 'Order desks'))
+  await expect(names(page, 'To do')).toHaveText(['Call the internet company', 'Order desks'])
+  expect(state.sent.at(-1)).toMatchObject({ path: '/portal/tasks/cards/2/move', body: { column_id: 10, before: 1 } })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await drag(page, card(page, 'Order desks'), card(page, 'Sign lease'))
+  await expect(names(page, 'Doing')).toHaveText(['Order desks', 'Sign lease'])
+  expect(state.sent.at(-1)).toMatchObject({ body: { column_id: 11, before: 3 } })
+
+  await drag(page, card(page, 'Sign lease'), column(page, 'Done').locator('.cards'))
+  await expect(names(page, 'Done')).toHaveText(['Sign lease'])
+  expect(state.sent.at(-1)).toMatchObject({ body: { column_id: 12, before: null } })
+
+  await page.reload()
+  await expect(names(page, 'To do')).toHaveText(['Call the internet company'])
+  await expect(names(page, 'Doing')).toHaveText(['Order desks'])
+  await expect(names(page, 'Done')).toHaveText(['Sign lease'])
+})
+
+test('drag: an admin reorders columns, a member cannot', async ({ page }) => {
+  const state = await tasksApi(page)
+  await page.goto('/portal/tasks/1')
+  await drag(page, column(page, 'Done').locator('h2'), column(page, 'To do'), 'start')
+  await expect(page.locator('section.column h2')).toHaveText(['Done', 'To do', 'Doing'])
+  expect(state.sent.at(-1)).toMatchObject({ path: '/portal/tasks/boards/1/columns/12/move', body: { before: 10 } })
+  await page.reload()
+  await expect(page.locator('section.column h2')).toHaveText(['Done', 'To do', 'Doing'])
+
+  await page.context().unrouteAll()
+  const other = await tasksApi(page, { admin: false })
+  await page.reload()
+  await drag(page, column(page, 'Done').locator('h2'), column(page, 'To do'), 'start')
+  await expect(page.locator('section.column h2')).toHaveText(['To do', 'Doing', 'Done'])
+  expect(other.sent).toHaveLength(0)
+})
+
+test('drag: right to left', async ({ page }) => {
+  const state = await tasksApi(page, { language: 'fa' })
+  await page.goto('/portal/tasks/1')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await drag(page, card(page, 'Order desks'), card(page, 'Sign lease'))
+  await expect(names(page, 'Doing')).toHaveText(['Order desks', 'Sign lease'])
+  expect(state.sent.at(-1)).toMatchObject({ body: { column_id: 11, before: 3 } })
+  await drag(page, column(page, 'Done').locator('h2'), column(page, 'To do'), 'end')
+  await expect(page.locator('section.column h2')).toHaveText(['Done', 'To do', 'Doing'])
+  // And back again, the other way.
+  await drag(page, column(page, 'Done').locator('h2'), column(page, 'Doing'), 'start')
+  await expect(page.locator('section.column h2')).toHaveText(['To do', 'Doing', 'Done'])
+})
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 760 } })
+  test('press and hold drags a card; a swipe does not', async ({ page }) => {
+    const state = await tasksApi(page)
+    await page.goto('/portal/tasks/1')
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type: string, x: number, y: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    async function swipe(hold: number) {
+      const a = (await card(page, 'Call the internet company').boundingBox())!
+      const b = (await card(page, 'Order desks').boundingBox())!
+      const x = a.x + a.width / 2
+      await touch('touchStart', x, a.y + a.height / 2)
+      await page.waitForTimeout(hold)
+      for (let i = 1; i <= 8; i++) await touch('touchMove', x, a.y + a.height / 2 + ((b.y + 4 - a.y - a.height / 2) * i) / 8)
+      await touch('touchEnd', 0, 0)
+    }
+    await expect(card(page, 'Order desks')).toBeVisible()
+    await swipe(0)
+    await page.waitForTimeout(300)
+    expect(state.sent).toHaveLength(0)
+    await swipe(400)
+    await expect(names(page, 'To do')).toHaveText(['Call the internet company', 'Order desks'])
+    expect(state.sent.at(-1)).toMatchObject({ body: { column_id: 10, before: 1 } })
+  })
+})

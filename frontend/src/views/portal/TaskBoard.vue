@@ -5,8 +5,9 @@ import ArchivedCards from '../../components/tasks/ArchivedCards.vue'
 import BoardSettings from '../../components/tasks/BoardSettings.vue'
 import CardDialog from '../../components/tasks/CardDialog.vue'
 import Dialog from '../../components/tasks/Dialog.vue'
+import { vSortable, type Drop, type SortableValue } from '../../components/tasks/sortable'
 import { api } from '../../api/client'
-import { formatDay, t } from '../../i18n'
+import { formatDay, language, LANGUAGES, t } from '../../i18n'
 import { usePortalStore } from '../../stores/portal'
 import { TASKS, today, useBoard, type Column, type Face } from '../../tasks'
 
@@ -15,7 +16,7 @@ const router = useRouter()
 const portal = usePortalStore()
 const id = computed(() => Number(route.params.id))
 const back = () => void router.push('/portal/tasks')
-const { board, problem, load, act } = useBoard(id, back)
+const { board, problem, dragging, load, act } = useBoard(id, back)
 
 const mine = ref(false)
 const cardsOf = (c: Column) => (mine.value ? c.cards.filter((k) => k.assignee === portal.username) : c.cards)
@@ -23,6 +24,52 @@ const late = (k: Face) => !!k.due && k.due < today()
 const base = () => `${TASKS}/boards/${id.value}`
 
 const open = ref<number | null>(null)
+// Letting go of a dragged card must not also count as clicking it.
+let dropped = false
+function openCard(card: number) {
+  if (!dropped) open.value = card
+}
+function setDragging(on: boolean) {
+  dragging.value = on
+  if (!on) {
+    dropped = true
+    setTimeout(() => (dropped = false), 50)
+  }
+}
+
+// Both show the move at once, then take the server's word for it.
+function moveCard({ item, to, before }: Drop) {
+  const from = board.value!.columns.find((c) => c.cards.some((k) => k.id === item))
+  const target = board.value!.columns.find((c) => c.id === to)
+  if (!from || !target) return
+  const [card] = from.cards.splice(from.cards.findIndex((k) => k.id === item), 1)
+  const at = target.cards.findIndex((k) => k.id === before)
+  target.cards.splice(at < 0 ? target.cards.length : at, 0, card)
+  void act(() => api.post(`${TASKS}/cards/${item}/move`, { column_id: to, before }))
+}
+function moveColumn({ item, before }: Drop) {
+  const cols = board.value!.columns
+  const [column] = cols.splice(cols.findIndex((c) => c.id === item), 1)
+  const at = cols.findIndex((c) => c.id === before)
+  cols.splice(at < 0 ? cols.length : at, 0, column)
+  void act(() => api.post(`${base()}/columns/${item}/move`, { before }))
+}
+const cardDrag: SortableValue = { options: { group: 'cards', draggable: 'li' }, dragging: setDragging, drop: moveCard }
+// Sortable reads a sideways list as if it ran left to right: in Persian it
+// takes every pointer position for "past the last column". Off-screen stops at
+// both ends (see .stop) give it ends that the pointer is never past.
+const rtl = computed(() => LANGUAGES.find((l) => l.code === language())?.dir === 'rtl')
+const columnDrag = computed<SortableValue>(() => ({
+  options: {
+    draggable: 'section.column, i.stop',
+    handle: 'section.column > header',
+    filter: 'button, input',
+    preventOnFilter: false,
+    disabled: !board.value?.admin,
+  },
+  dragging: setDragging,
+  drop: moveColumn,
+}))
 const showing = ref<'' | 'members' | 'archived'>('')
 
 // Writing a new card or column, or renaming a column: one box at a time.
@@ -84,8 +131,9 @@ function remove() {
         <button type="button" class="secondary small" @click="showing = 'archived'">{{ t('tasks.archived') }}</button>
       </header>
 
-      <div class="columns">
-        <section v-for="(column, at) in board.columns" :key="column.id" class="column" :data-id="column.id">
+      <div v-sortable="columnDrag" class="columns">
+        <i v-if="rtl" class="stop" aria-hidden="true"></i>
+        <section v-for="(column, at) in board.columns" :key="column.id" class="column" :class="{ movable: board.admin }" :data-id="column.id">
           <header>
             <form v-if="writing?.kind === 'rename' && writing.column === column.id" class="writer" @submit.prevent="submit" @keydown.esc="writing = null">
               <input v-model="text" type="text" dir="auto" maxlength="60" :aria-label="t('tasks.columnName')" />
@@ -103,9 +151,9 @@ function remove() {
             </div>
           </header>
 
-          <ul class="cards" :data-id="column.id">
+          <ul v-sortable="cardDrag" class="cards" :data-id="column.id">
             <li v-for="k in cardsOf(column)" :key="k.id" :data-id="k.id">
-              <button type="button" class="task" @click="open = k.id">
+              <button type="button" class="task" @click="openCard(k.id)">
                 <span class="name" dir="auto">{{ k.title }}</span>
                 <span v-if="k.assignee || k.due || k.has_description" class="meta">
                   <bdi v-if="k.assignee" class="who">{{ k.assignee }}</bdi>
@@ -121,6 +169,8 @@ function remove() {
           </form>
           <button v-else type="button" class="plain add" @click="write('card', column.id)">{{ t('tasks.addCard') }}</button>
         </section>
+
+        <i v-if="rtl" class="stop" aria-hidden="true"></i>
 
         <div v-if="board.admin" class="new-column">
           <form v-if="writing?.kind === 'column'" class="writer" @submit.prevent="submit" @keydown.esc="writing = null">
@@ -193,7 +243,10 @@ h2 {
   margin: 0;
   font-size: 0.95rem;
   overflow-wrap: anywhere;
-  cursor: default;
+}
+.movable > header {
+  cursor: grab;
+  user-select: none;
 }
 .count {
   margin-inline-end: auto;
@@ -224,6 +277,8 @@ h2 {
   font-weight: 500;
   border: 1px solid var(--border);
   padding: 0.55rem 0.7rem;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .task:hover:not(:disabled) {
   background: var(--surface);
@@ -292,6 +347,17 @@ h2 {
   display: grid;
   gap: 0.25rem;
   margin-bottom: 1rem;
+}
+.stop {
+  position: fixed;
+  top: 200vh;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+/* Where a dragged card or column will land. */
+.sortable-ghost {
+  opacity: 0.35;
 }
 @media (max-width: 40rem) {
   .column {
