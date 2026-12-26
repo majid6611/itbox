@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
 	"slices"
 	"strconv"
@@ -87,6 +88,14 @@ func (a *App) employee(h func(*http.Request, string) (any, error)) http.HandlerF
 		if err != nil {
 			answer(w, r, nil, err)
 			return
+		}
+		// A form on another page of this site can send a request with this
+		// person's cookie, but not one marked as JSON.
+		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
+			if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind != "application/json" {
+				answer(w, r, nil, refuse(http.StatusUnsupportedMediaType, "That request could not be read."))
+				return
+			}
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		out, err := h(r, user)

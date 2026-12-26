@@ -1344,13 +1344,14 @@
     "gone": "Ese tablero ya no está disponible para ti.",
     "loadFailed": "No se pudo cargar. Inténtalo de nuevo.",
     "failed": "No ha funcionado. Inténtalo de nuevo.",
-    "conflict": "Otra persona cambió esta tarea. Se muestra su versión; vuelve a hacer tu cambio.",
+    "conflict": "Otra persona cambió esta tarea. Se conservan tus cambios que no coinciden con los suyos; revisa y guarda de nuevo.",
     "adminTitle": "Tableros de tareas",
     "adminIntro": "Todos los tableros y quién los administra. Las tareas solo las ven los miembros.",
     "adminEmpty": "Aún no hay tableros.",
     "admins": "Administradores",
     "memberCount": "Miembros",
     "cardCount": "Tareas",
-    "appoint": "Hacer administrador"
+    "appoint": "Hacer administrador",
+    "yourText": "Lo que escribiste"
   }
 }

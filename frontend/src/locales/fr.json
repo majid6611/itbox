@@ -1344,13 +1344,14 @@
     "gone": "Ce tableau ne vous est plus accessible.",
     "loadFailed": "Chargement impossible. Réessayez.",
     "failed": "Cela n’a pas fonctionné. Réessayez.",
-    "conflict": "Quelqu’un d’autre a modifié cette tâche. Voici sa version ; refaites votre modification.",
+    "conflict": "Quelqu’un d’autre a modifié cette tâche. Vos changements qui ne se chevauchent pas sont conservés ; vérifiez et enregistrez à nouveau.",
     "adminTitle": "Tableaux de tâches",
     "adminIntro": "Tous les tableaux et leurs administrateurs. Les tâches ne sont visibles que par les membres.",
     "adminEmpty": "Aucun tableau pour l’instant.",
     "admins": "Administrateurs",
     "memberCount": "Membres",
     "cardCount": "Tâches",
-    "appoint": "Nommer administrateur"
+    "appoint": "Nommer administrateur",
+    "yourText": "Ce que vous aviez saisi"
   }
 }

@@ -31,8 +31,11 @@ export function useBoard(id: Ref<number>, gone: () => void) {
   const dragging = ref(false)
   let asked = 0
   let timer: ReturnType<typeof setTimeout> | undefined
+  // A change still on its way when the page is left must not start it again.
+  let left = false
 
   async function load(fresh = false) {
+    if (left) return
     clearTimeout(timer)
     const mine = ++asked
     const since = !fresh && board.value ? `?since=${board.value.version}` : ''
@@ -82,6 +85,7 @@ export function useBoard(id: Ref<number>, gone: () => void) {
     { immediate: true },
   )
   onBeforeUnmount(() => {
+    left = true
     asked++
     clearTimeout(timer)
     document.removeEventListener('visibilitychange', shown)

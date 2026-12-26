@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -219,5 +220,21 @@ func TestUnchangedBoardSendsNothing(t *testing.T) {
 	f.card("ann", b, cols[0], "a")
 	if got := f.must("ben", "GET", since, ""); !slices.Contains([]any{float64(v + 1)}, got["version"]) {
 		t.Fatal(got["version"])
+	}
+}
+
+// A form on another page of the same site can post text, but not JSON.
+func TestOnlyJSONIsAccepted(t *testing.T) {
+	f := newFixture(t)
+	req, _ := http.NewRequest("POST", f.api.URL+base+"/boards", strings.NewReader(`{"name":"forged"}`))
+	req.Header.Set("Cookie", "itp_employee_session=ann")
+	req.Header.Set("Content-Type", "text/plain")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatal(res.StatusCode)
 	}
 }

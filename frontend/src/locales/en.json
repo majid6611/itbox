@@ -1344,13 +1344,14 @@
     "gone": "That board is no longer available to you.",
     "loadFailed": "Could not load. Try again.",
     "failed": "That did not work. Try again.",
-    "conflict": "Someone else changed this task. Their version is shown; make your change again.",
+    "conflict": "Someone else changed this task. Changes of yours that don't clash are still here; check and save again.",
     "adminTitle": "Task boards",
     "adminIntro": "Every board and who runs it. Tasks themselves are visible to members only.",
     "adminEmpty": "No boards yet.",
     "admins": "Admins",
     "memberCount": "Members",
     "cardCount": "Tasks",
-    "appoint": "Make admin"
+    "appoint": "Make admin",
+    "yourText": "What you typed"
   }
 }

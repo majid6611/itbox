@@ -462,6 +462,10 @@ func registerUsers(api huma.API, s *Server) {
 		if err != nil {
 			return nil, huma.Error400BadRequest("create user failed", err)
 		}
+		// Anything left on task boards under this name belonged to someone else.
+		if err := s.leaveTaskBoards(ctx, strings.ToLower(in.Body.Username)); err != nil {
+			log.Printf("clear task boards for new user %s: %v", in.Body.Username, err)
+		}
 		for _, name := range in.Body.Groups {
 			if err := client.AddUserToGroup(in.Body.Username, name); err != nil {
 				return nil, internalError("user created but failed to add to group", err)
@@ -654,6 +658,11 @@ func registerUsers(api huma.API, s *Server) {
 				}
 			}
 		}
+		// Before the account goes: if this fails the deletion can be tried
+		// again, and a later user of this name can't inherit the boards.
+		if err := s.leaveTaskBoards(ctx, in.Username); err != nil {
+			return nil, internalError("remove user from task boards", err)
+		}
 		if err := client.DeleteUser(in.Username); err != nil {
 			return nil, huma.Error400BadRequest("delete user failed", err)
 		}
@@ -672,9 +681,6 @@ func registerUsers(api huma.API, s *Server) {
 		}
 		if _, err := s.DB.Exec(ctx, `DELETE FROM disabled_users WHERE lower(username) = $1`, in.Username); err != nil {
 			log.Printf("clear disabled flag for deleted user %s: %v", in.Username, err)
-		}
-		if err := s.leaveTaskBoards(ctx, in.Username); err != nil {
-			log.Printf("remove %s from task boards: %v", in.Username, err)
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true

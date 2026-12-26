@@ -26,6 +26,13 @@ const base = () => `${TASKS}/boards/${props.board.id}`
 const person = (u: string) => `${base()}/members/${encodeURIComponent(u)}`
 const setRole = (u: string, admin: boolean) => emit('act', () => api.put(person(u), { admin }))
 
+function changeRole(e: Event, u: string) {
+  const box = e.target as HTMLInputElement
+  const want = box.checked
+  // The tick shows what the server has; it changes when the board comes back.
+  box.checked = !want
+  setRole(u, want)
+}
 function add() {
   if (!adding.value) return
   setRole(adding.value, false)
@@ -56,7 +63,7 @@ async function deleteBoard() {
       <li v-for="m in board.members" :key="m.username">
         <span class="who"><bdi>{{ m.username }}</bdi> <span v-if="m.disabled" class="dim">({{ t('tasks.disabled') }})</span></span>
         <template v-if="board.admin">
-          <label><input type="checkbox" :checked="m.admin" @change="setRole(m.username, !m.admin)" /> {{ t('tasks.makeAdmin') }}</label>
+          <label><input type="checkbox" :checked="m.admin" @change="changeRole($event, m.username)" /> {{ t('tasks.makeAdmin') }}</label>
           <button type="button" class="secondary small" :aria-label="`${t('tasks.remove')} ${m.username}`" @click="remove(m.username)">{{ t('tasks.remove') }}</button>
         </template>
         <span v-else-if="m.admin" class="dim">{{ t('tasks.makeAdmin') }}</span>

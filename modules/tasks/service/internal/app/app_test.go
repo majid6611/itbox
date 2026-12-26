@@ -109,6 +109,7 @@ func (f *fixture) raw(user, method, path, body string) (int, []byte) {
 	} else {
 		req.Header.Set("Cookie", "itp_employee_session="+user)
 	}
+	req.Header.Set("Content-Type", "application/json")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		f.t.Fatal(err)
