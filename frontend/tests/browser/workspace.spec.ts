@@ -17,7 +17,7 @@ async function workspace(page: Page) {
     switch (path) {
       case '/theme': return reply({ theme: 'slate' })
       case '/auth/me': return state.admin ? reply({ email: 'admin@example.test' }) : denied()
-      case '/portal/me': return state.employee ? reply({ username: 'alice', group: 'sales' }) : denied()
+      case '/portal/me': return state.employee ? reply({ username: 'alice', groups: ['sales'] }) : denied()
       case '/auth/login':
       case '/portal/login':
         state.logins++

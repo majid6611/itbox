@@ -92,9 +92,9 @@ func registerGroups(api huma.API, s *Server) {
 		if err := s.ensureWebdavFolders(ctx, in.Body.Name); err != nil {
 			log.Printf("create webdav folder for group %s: %v", in.Body.Name, err)
 		}
-		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
+		if usernames, groupsOf, groupNames, err := webdavGroupContext(client); err != nil {
 			log.Printf("gather webdav group context: %v", err)
-		} else if err := s.rebuildWebdavRules(ctx, usernames, groupOf, groupNames); err != nil {
+		} else if err := s.rebuildWebdavRules(ctx, usernames, groupsOf, groupNames); err != nil {
 			log.Printf("rebuild webdav rules after creating group %s: %v", in.Body.Name, err)
 		}
 		out := &ModuleActionOutput{}
@@ -121,9 +121,9 @@ func registerGroups(api huma.API, s *Server) {
 		if err := client.DeleteGroup(in.Name); err != nil {
 			return nil, huma.Error400BadRequest("delete group failed", err)
 		}
-		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
+		if usernames, groupsOf, groupNames, err := webdavGroupContext(client); err != nil {
 			log.Printf("gather webdav group context: %v", err)
-		} else if err := s.rebuildWebdavRules(ctx, usernames, groupOf, groupNames); err != nil {
+		} else if err := s.rebuildWebdavRules(ctx, usernames, groupsOf, groupNames); err != nil {
 			log.Printf("rebuild webdav rules after deleting group %s: %v", in.Name, err)
 		}
 		out := &ModuleActionOutput{}

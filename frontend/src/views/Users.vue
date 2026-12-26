@@ -4,13 +4,15 @@ import { timeAgo } from '../utils/time'
 // Where employees log in — shown so the admin knows what to give them.
 const portalAddress = `${window.location.origin}/portal/login`
 
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, computed } from 'vue'
 import { useUsersStore } from '../stores/users'
 import { useGroupsStore } from '../stores/groups'
+import GroupPicker from '../components/GroupPicker.vue'
 
 const users = useUsersStore()
 const groups = useGroupsStore()
-const form = reactive({ username: '', email: '', name: '', password: '', group: '' })
+const groupNames = computed(() => groups.groups.map((g) => g.name))
+const form = reactive({ username: '', email: '', name: '', password: '', groups: [] as string[] })
 const newGroupName = ref('')
 const busy = reactive<Record<string, boolean>>({})
 const editing = reactive<Record<string, { email: string; name: string }>>({})
@@ -49,7 +51,7 @@ async function submitCreate() {
     form.email = ''
     form.name = ''
     form.password = ''
-    form.group = ''
+    form.groups = []
   } finally {
     busy.create = false
   }
@@ -73,10 +75,10 @@ async function saveEdit(username: string) {
   }
 }
 
-async function changeGroup(username: string, group: string) {
+async function setGroups(username: string, names: string[]) {
   busy[username] = true
   try {
-    await users.changeGroup(username, group)
+    await users.setGroups(username, names)
     await groups.fetchAll() // the Groups table lists members too
   } finally {
     busy[username] = false
@@ -190,13 +192,10 @@ async function removeGroup(name: string, memberCount: number) {
           {{ t('common.email') }}
           <input v-model="form.email" type="email" required />
         </label>
-        <label>
-          {{ t('dashboard.group') }}
-          <select v-model="form.group" required>
-            <option value="" disabled>{{ t('users.selectGroup') }}</option>
-            <option v-for="g in groups.groups" :key="g.name" :value="g.name">{{ g.name }}</option>
-          </select>
-        </label>
+        <fieldset class="group-field">
+          <legend>{{ t('users.groups') }}</legend>
+          <GroupPicker v-model="form.groups" :groups="groupNames" />
+        </fieldset>
         <label>
           {{ t('common.password') }}
           <div class="secret-field">
@@ -205,7 +204,7 @@ async function removeGroup(name: string, memberCount: number) {
           </div>
           <span class="hint">{{ t('users.passwordHint') }}</span>
         </label>
-        <button type="submit" :disabled="busy.create || groups.groups.length === 0">
+        <button type="submit" :disabled="busy.create || form.groups.length === 0">
           {{ busy.create ? t('common.creating') : t('users.createUser') }}
         </button>
       </form>
@@ -216,7 +215,7 @@ async function removeGroup(name: string, memberCount: number) {
             <th>{{ t('common.username') }}</th>
             <th>{{ t('common.name') }}</th>
             <th>{{ t('common.email') }}</th>
-            <th>{{ t('dashboard.group') }}</th>
+            <th>{{ t('users.groups') }}</th>
             <th>{{ t('users.status') }}</th>
             <th>{{ t('dashboard.lastSignIn') }}</th>
             <th></th>
@@ -228,7 +227,7 @@ async function removeGroup(name: string, memberCount: number) {
             <template v-if="editing[u.username]">
               <td><input v-model="editing[u.username].name" type="text" /></td>
               <td><input v-model="editing[u.username].email" type="email" /></td>
-              <td>{{ u.group || '—' }}</td>
+              <td>{{ u.groups.join(', ') || '—' }}</td>
               <td></td>
               <td></td>
               <td class="row-actions">
@@ -240,9 +239,10 @@ async function removeGroup(name: string, memberCount: number) {
               <td>{{ u.name }}</td>
               <td>{{ u.email }}</td>
               <td>
-                <select :value="u.group" :disabled="busy[u.username]" @change="changeGroup(u.username, ($event.target as HTMLSelectElement).value)">
-                  <option v-for="g in groups.groups" :key="g.name" :value="g.name">{{ g.name }}</option>
-                </select>
+                <details class="row-groups">
+                  <summary>{{ u.groups.join(', ') || '—' }}</summary>
+                  <GroupPicker :model-value="u.groups" :groups="groupNames" :disabled="busy[u.username]" keep-one @update:model-value="setGroups(u.username, $event)" />
+                </details>
               </td>
               <td>
                 <span class="pill" :class="u.disabled ? 'pill-neutral' : 'pill-good'">{{ u.disabled ? t('users.disabled') : t('users.active') }}</span>
@@ -410,6 +410,10 @@ h2 {
 .create-form input { min-width: 0; width: 100%; }
 .create-form.group-form { display: flex; }
 .group-form label { flex: 0 1 22rem; }
+.group-field { border: 0; margin: 0; padding: 0; min-width: 0; }
+.group-field legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; font-weight: 600; }
+.row-groups summary { cursor: pointer; }
+.row-groups[open] summary { margin-bottom: 0.4rem; }
 .secret-field { flex-wrap: wrap; }
 .users-table {
   background: var(--surface);

@@ -1,5 +1,5 @@
 // Package directory reads LDAP directly for what chat needs: which group
-// an employee belongs to (their group is their channel), a group's member
+// an employee belongs to (each group is a channel), a group's member
 // list (who a channel message is actually routed to), and the full list of
 // employees (the DM picker). Gets the ldap-openldap module's connection
 // details by reading
@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -60,7 +61,7 @@ func connect(ctx context.Context, db *pgxpool.Pool) (conn *ldap.Conn, baseDN str
 // then the group's members); one cached snapshot answers all of those.
 type snapshot struct {
 	users   []string
-	groups  []string            // group names in directory order, so GroupFor is deterministic
+	groups  []string            // group names in directory order, so GroupsFor is deterministic
 	members map[string][]string // group name -> member usernames
 }
 
@@ -134,21 +135,20 @@ func fetch(ctx context.Context, db *pgxpool.Pool) (*snapshot, error) {
 	return snap, nil
 }
 
-// GroupFor returns the LDAP group the given username belongs to, or "" if
-// none (not an error — degrades to "matches nothing" rather than failing).
-func GroupFor(ctx context.Context, db *pgxpool.Pool, username string) (string, error) {
+// GroupsFor returns the LDAP groups the given username belongs to, none if
+// there are none (not an error — degrades to "matches nothing").
+func GroupsFor(ctx context.Context, db *pgxpool.Pool, username string) ([]string, error) {
 	snap, err := load(ctx, db)
 	if err != nil || snap == nil {
-		return "", err
+		return nil, err
 	}
+	var mine []string
 	for _, name := range snap.groups {
-		for _, m := range snap.members[name] {
-			if m == username {
-				return name, nil
-			}
+		if slices.Contains(snap.members[name], username) {
+			mine = append(mine, name)
 		}
 	}
-	return "", nil
+	return mine, nil
 }
 
 // ListUsers returns every employee's username — the DM target picker.

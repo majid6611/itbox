@@ -2,6 +2,7 @@ package webdavfs
 
 import (
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -14,12 +15,9 @@ const TrashFolder = ".trash"
 var ErrNotAllowed = errors.New("not allowed")
 
 // Roots lists the top-level folders a person may use, in display order: their
-// own, their group's (if any) and the shared one.
-func Roots(self, group string) []string {
-	roots := []string{self}
-	if group != "" {
-		roots = append(roots, group)
-	}
+// own, one for each of their groups (A–Z) and the shared one.
+func Roots(self string, groups []string) []string {
+	roots := append([]string{self}, slices.Sorted(slices.Values(groups))...)
 	return append(roots, sharedFolder)
 }
 
@@ -32,7 +30,7 @@ func Roots(self, group string) []string {
 // comes from refusing anything that could climb or hide (".." / "." / empty
 // segments, backslashes, NUL) and from the client percent-encoding each
 // segment on its way to WebDAV.
-func Resolve(p, self, group string) (string, error) {
+func Resolve(p, self string, groups []string) (string, error) {
 	if strings.ContainsAny(p, "\\\x00") {
 		return "", ErrNotAllowed
 	}
@@ -47,7 +45,7 @@ func Resolve(p, self, group string) (string, error) {
 			return "", ErrNotAllowed
 		}
 	}
-	for _, r := range Roots(self, group) {
+	for _, r := range Roots(self, groups) {
 		if segs[0] == r {
 			return "/" + p, nil
 		}

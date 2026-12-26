@@ -33,7 +33,7 @@ func setup(t *testing.T) *fixture {
 	t.Cleanup(dav.Close)
 	dav.Dir("/alice")
 	dav.PutAt("/alice/a.docx", []byte("v1"), time.Now().Add(-time.Hour))
-	b := filebrowser.New(webdavfs.NewClient(dav.URL, "admin", "pw"), "alice", "", filebrowser.NewIndex())
+	b := filebrowser.New(webdavfs.NewClient(dav.URL, "admin", "pw"), "alice", nil, filebrowser.NewIndex())
 	return &fixture{t: t, ctx: ctx, store: NewStore(pool), b: b, dav: dav}
 }
 

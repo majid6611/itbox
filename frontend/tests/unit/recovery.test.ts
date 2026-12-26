@@ -31,13 +31,13 @@ it('allows one login at a time and re-enables submit after failure', async () =>
 
 it('only treats a definitive session response as checked', async () => {
   const portal = usePortalStore()
-  portal.group = 'sales'
+  portal.groups = ['sales']
   vi.spyOn(api, 'get').mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new ApiError(401, ''))
   await expect(portal.fetchMe()).rejects.toThrow('offline')
   expect(portal.checked).toBe(false)
   await portal.fetchMe()
   expect(portal.checked).toBe(true)
-  expect(portal.group).toBe('')
+  expect(portal.groups).toEqual([])
 })
 
 it('manual portal retry cancels automatic retry and accepts an empty list', async () => {

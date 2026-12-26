@@ -50,11 +50,11 @@ func registerReadState(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, err := s.employeeGroup(ctx, username)
+		groups, err := s.employeeGroups(ctx, username)
 		if err != nil {
 			return nil, internalError("look up group", err)
 		}
-		sum, err := s.unreadSummary(ctx, username, group)
+		sum, err := s.unreadSummary(ctx, username, groups)
 		if err != nil {
 			return nil, internalError("count unread", err)
 		}
@@ -125,9 +125,9 @@ func mentionPattern(username string) string {
 }
 
 // unreadSummary gathers, for one person, the unread count and unread-mention
-// count per thread, and the newest message id per thread. group is their
-// LDAP group channel ("" when they have none).
-func (s *Server) unreadSummary(ctx context.Context, username, group string) (*unreadSummary, error) {
+// count per thread, and the newest message id per thread. groups are their
+// LDAP group channels.
+func (s *Server) unreadSummary(ctx context.Context, username string, groups []string) (*unreadSummary, error) {
 	sum := &unreadSummary{Counts: map[string]int{}, Mentions: map[string]int{}, Latest: map[string]int64{}}
 	pattern := mentionPattern(username)
 	// Each unread query is run twice: as is, and narrowed to messages that
@@ -150,14 +150,14 @@ func (s *Server) unreadSummary(ctx context.Context, username, group string) (*un
 		WHERE m.sender_username <> $1 AND m.deleted_at IS NULL
 		  AND m.id > COALESCE(r.last_read_id, ` + baselineSQL + `)%s
 		GROUP BY 1`, nil}}
-	if group != "" {
+	if len(groups) > 0 {
 		unread = append(unread, q{`
 			SELECT 'group:' || m.group_name, count(*)
 			FROM chat_messages m
 			LEFT JOIN chat_read_state r ON r.username = $1 AND r.target_key = 'group:' || m.group_name
-			WHERE m.group_name = $2 AND m.sender_username <> $1 AND m.deleted_at IS NULL
+			WHERE m.group_name = ANY($2) AND m.sender_username <> $1 AND m.deleted_at IS NULL
 			  AND m.id > COALESCE(r.last_read_id, ` + baselineSQL + `)%s
-			GROUP BY 1`, []any{group}})
+			GROUP BY 1`, []any{groups}})
 	}
 	for _, u := range unread {
 		args := append([]any{username}, u.args...)
@@ -177,8 +177,8 @@ func (s *Server) unreadSummary(ctx context.Context, username, group string) (*un
 		SELECT 'custom:' || m.custom_group_id, max(m.id)
 		FROM chat_messages m JOIN chat_group_members gm ON gm.group_id = m.custom_group_id AND gm.username = $1
 		GROUP BY 1`, nil}}
-	if group != "" {
-		latest = append(latest, q{`SELECT 'group:' || group_name, max(id) FROM chat_messages WHERE group_name = $2 AND $1 <> '' GROUP BY 1`, []any{group}})
+	if len(groups) > 0 {
+		latest = append(latest, q{`SELECT 'group:' || group_name, max(id) FROM chat_messages WHERE group_name = ANY($2) AND $1 <> '' GROUP BY 1`, []any{groups}})
 	}
 	for _, l := range latest {
 		rows, err := s.DB.Query(ctx, l.sql, append([]any{username}, l.args...)...)

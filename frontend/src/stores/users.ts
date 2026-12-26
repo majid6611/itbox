@@ -20,7 +20,7 @@ export const useUsersStore = defineStore('users', {
       }
     },
     // Returns the password actually set, so the UI can show it once.
-    async create(input: { username: string; email: string; name: string; password: string; group: string }) {
+    async create(input: { username: string; email: string; name: string; password: string; groups: string[] }) {
       const res = await api.post<CreateUserResponse>('/users', input)
       await this.fetchAll()
       return res.password
@@ -29,8 +29,8 @@ export const useUsersStore = defineStore('users', {
       await api.patch(`/users/${username}`, input)
       await this.fetchAll()
     },
-    async changeGroup(username: string, group: string) {
-      await api.post(`/users/${username}/group`, { group })
+    async setGroups(username: string, groups: string[]) {
+      await api.post(`/users/${username}/groups`, { groups })
       await this.fetchAll()
     },
     // Returns the new password (generated server-side if none was given).

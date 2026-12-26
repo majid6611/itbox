@@ -2,7 +2,7 @@
 // Share module's WebDAV server: list, download, upload, make folders, rename,
 // search and (see trash.go) delete. Every method starts by running the path
 // through webdavfs.Resolve, so a person can only ever reach their own folder,
-// their group's folder and "shared" — a refused path never reaches WebDAV.
+// their groups' folders and "shared" — a refused path never reaches WebDAV.
 package filebrowser
 
 import (
@@ -22,7 +22,7 @@ import (
 // ErrBadName means a file or folder name (or search text) can't be used.
 var ErrBadName = errors.New("bad name")
 
-// Item is one row in the web view. Label is only set for the three top-level
+// Item is one row in the web view. Label is only set for the top-level
 // folders; Name is the real folder/file name (or, in search results, the full
 // path from the top, in the same form List and Open accept).
 type Item struct {
@@ -35,16 +35,16 @@ type Item struct {
 
 // Browser works for one signed-in person.
 type Browser struct {
-	c     *webdavfs.Client
-	self  string
-	group string
-	own   bool // limited to their own folder
-	idx   *Index
-	now   func() time.Time
+	c      *webdavfs.Client
+	self   string
+	groups []string
+	own    bool // limited to their own folder
+	idx    *Index
+	now    func() time.Time
 }
 
-func New(c *webdavfs.Client, self, group string, idx *Index) *Browser {
-	return &Browser{c: c, self: self, group: group, idx: idx, now: time.Now}
+func New(c *webdavfs.Client, self string, groups []string, idx *Index) *Browser {
+	return &Browser{c: c, self: self, groups: groups, idx: idx, now: time.Now}
 }
 
 // ValidName says whether text can be a file or folder name.
@@ -66,7 +66,7 @@ func (b *Browser) touch(p string) { b.idx.drop(top(p)) }
 
 // folder resolves a path that must be inside one of the three folders (not the virtual root).
 func (b *Browser) folder(p string) (string, error) {
-	clean, err := webdavfs.Resolve(p, b.self, b.group)
+	clean, err := webdavfs.Resolve(p, b.self, b.groups)
 	if err != nil {
 		return "", err
 	}
@@ -90,15 +90,15 @@ func (b *Browser) label(root string) string {
 }
 
 // List shows one folder: folders first, then files, each A–Z ignoring case.
-// "" is the virtual root with the person's three folders.
+// "" is the virtual root with the person's folders.
 func (b *Browser) List(ctx context.Context, p string) ([]Item, error) {
-	clean, err := webdavfs.Resolve(p, b.self, b.group)
+	clean, err := webdavfs.Resolve(p, b.self, b.groups)
 	if err != nil {
 		return nil, err
 	}
 	if clean == "" {
 		var out []Item
-		for _, r := range webdavfs.Roots(b.self, b.group) {
+		for _, r := range webdavfs.Roots(b.self, b.groups) {
 			out = append(out, Item{Name: r, Label: b.label(r), Dir: true})
 		}
 		return out, nil

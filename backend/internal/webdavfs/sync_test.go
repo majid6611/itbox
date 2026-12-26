@@ -2,13 +2,14 @@ package webdavfs
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
 func TestFolderRulesFollowMembership(t *testing.T) {
 	cfg := config{Users: []configUser{{Username: "alice"}, {Username: "local-admin", Permissions: "CRUD"}}}
 	for _, group := range []string{"sales", "hr", ""} {
-		applyRules(&cfg, []string{"alice", "bob"}, map[string]string{"alice": group}, []string{"sales", "hr"})
+		applyRules(&cfg, []string{"alice", "bob"}, map[string][]string{"alice": strings.Fields(group)}, []string{"sales", "hr"})
 		want := map[string]string{"/": "R", "/alice/": "CRUD", "/shared/": "CRUD", "/.trash/": "none", "/bob/": "none", "/sales/": "none", "/hr/": "none"}
 		if group != "" {
 			want["/"+group+"/"] = "CRUD"
@@ -50,7 +51,7 @@ func TestMissingTrashRule(t *testing.T) {
 		t.Error("checking must not change or restart anything")
 	}
 	cfg, _ := readConfig(context.Background(), f, "v")
-	applyRules(cfg, []string{"alice"}, map[string]string{}, nil)
+	applyRules(cfg, []string{"alice"}, map[string][]string{}, nil)
 	if err := writeConfig(context.Background(), f, "v", "c", cfg); err != nil {
 		t.Fatal(err)
 	}

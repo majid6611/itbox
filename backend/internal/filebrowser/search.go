@@ -100,7 +100,7 @@ func (b *Browser) Search(ctx context.Context, q string) (results []Item, partial
 	if q == "" {
 		return nil, false, ErrBadName
 	}
-	for _, root := range webdavfs.Roots(b.self, b.group) {
+	for _, root := range webdavfs.Roots(b.self, b.groups) {
 		w, err := b.idx.walk(ctx, b.c, root)
 		if err != nil {
 			return nil, false, err
@@ -124,7 +124,7 @@ func (b *Browser) Search(ctx context.Context, q string) (results []Item, partial
 // search results.
 func (b *Browser) Recent(ctx context.Context, n int) ([]Item, error) {
 	var files []Item
-	for _, root := range webdavfs.Roots(b.self, b.group) {
+	for _, root := range webdavfs.Roots(b.self, b.groups) {
 		w, err := b.idx.walk(ctx, b.c, root)
 		if err != nil {
 			return nil, err

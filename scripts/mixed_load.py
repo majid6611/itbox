@@ -67,7 +67,7 @@ def exercise(hosts, users, prefix, docker, sql, faults=False):
         marker = f"{name}-round-{step}"
         if kind == "portal":
             me, a = call(name, "api", "api/portal/me")
-            assert me["username"] == name and me["group"] == "sales"
+            assert me["username"] == name and me["groups"] == ["sales"]
             modules, b = call(name, "api", "api/portal/modules")
             assert all(modules["modules"][key] for key in ("chat", "wiki"))
         elif kind == "chat":

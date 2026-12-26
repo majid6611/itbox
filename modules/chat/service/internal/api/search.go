@@ -41,7 +41,7 @@ func registerSearch(api huma.API, s *Server) {
 		if n := utf8.RuneCountInString(q); n < minSearchChars || n > maxSearchChars {
 			return nil, huma.Error400BadRequest("search needs 2 to 100 characters")
 		}
-		group, err := s.employeeGroup(ctx, username)
+		groups, err := s.employeeGroups(ctx, username)
 		if err != nil {
 			return nil, internalError("look up group", err)
 		}
@@ -51,7 +51,7 @@ func registerSearch(api huma.API, s *Server) {
 		// "check - 14:24" finds "check - 14:24".
 		//
 		// The visibility rule is the same one history enforces, written as a
-		// filter: your own LDAP group's channel, private groups you're a
+		// filter: your own LDAP groups' channels, private groups you're a
 		// member of, and DMs you sent or received. Anything else never
 		// reaches the result set.
 		rows, err := s.DB.Query(ctx, `
@@ -60,11 +60,11 @@ func registerSearch(api huma.API, s *Server) {
 			WHERE deleted_at IS NULL
 			  AND to_tsvector('simple', regexp_replace(content, '[^[:alnum:]]+', ' ', 'g')) @@ plainto_tsquery('simple', regexp_replace($1, '[^[:alnum:]]+', ' ', 'g'))
 			  AND (
-			    (group_name IS NOT NULL AND group_name = $3)
+			    (group_name IS NOT NULL AND group_name = ANY($3))
 			    OR custom_group_id IN (SELECT group_id FROM chat_group_members WHERE username = $2)
 			    OR (recipient_username IS NOT NULL AND (sender_username = $2 OR recipient_username = $2))
 			  )
-			ORDER BY id DESC LIMIT `+strconv.Itoa(searchLimit), q, username, group)
+			ORDER BY id DESC LIMIT `+strconv.Itoa(searchLimit), q, username, groups)
 		if err != nil {
 			return nil, internalError("search messages", err)
 		}

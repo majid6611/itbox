@@ -145,7 +145,7 @@ func TestRestoreFallsBackWhenNoLongerAllowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Alice moves to another group: she may no longer write to /sales.
-	moved := New(webdavfs.NewClient(srv.URL, "admin", "pw"), "alice", "hr", idx)
+	moved := New(webdavfs.NewClient(srv.URL, "admin", "pw"), "alice", only("hr"), idx)
 	to, err := moved.Restore(ctx, trashOf(t, moved)[0].ID)
 	if err != nil || to != "alice/q.txt" {
 		t.Fatalf("restored to %q, %v", to, err)
@@ -159,7 +159,7 @@ func TestTrashShowsOnlyOwnItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := trashOf(t, alice)[0].ID
-	bob := New(webdavfs.NewClient(srv.URL, "admin", "pw"), "bob", "", idx)
+	bob := New(webdavfs.NewClient(srv.URL, "admin", "pw"), "bob", nil, idx)
 	if got, err := bob.Trash(ctx); err != nil || len(got) != 0 {
 		t.Errorf("bob sees %+v, %v", got, err)
 	}

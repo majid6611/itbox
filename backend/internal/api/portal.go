@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,28 +31,24 @@ func (s *Server) requireEmployeeAuth(ctx context.Context, sessionToken string) (
 	return username, nil
 }
 
-// employeeGroup looks up the current employee's single group — used by
-// /api/portal/me, and by any employee-facing feature-module (wiki, later
-// chat) that reads this same database directly rather than calling back
-// here. "" if they're not in a group somehow (shouldn't happen — groups
-// are required — but degrades to "matches nothing" rather than erroring).
-func (s *Server) employeeGroup(ctx context.Context, username string) (string, error) {
+// employeeGroups looks up the groups the current employee is in (A–Z).
+func (s *Server) employeeGroups(ctx context.Context, username string) ([]string, error) {
 	dirClient, available, err := s.directoryClient(ctx)
 	if err != nil || !available {
-		return "", err
+		return nil, err
 	}
 	groups, err := dirClient.ListGroups()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	var mine []string
 	for _, g := range groups {
-		for _, m := range g.Members {
-			if m == username {
-				return g.Name, nil
-			}
+		if slices.Contains(g.Members, username) {
+			mine = append(mine, g.Name)
 		}
 	}
-	return "", nil
+	slices.Sort(mine)
+	return mine, nil
 }
 
 // --- Employee portal auth ---
@@ -102,9 +99,9 @@ type PortalChangePasswordInput struct {
 
 type PortalMeOutput struct {
 	Body struct {
-		Username string `json:"username"`
-		Group    string `json:"group"`
-		Language string `json:"language" doc:"own choice; empty follows the company"`
+		Username string   `json:"username"`
+		Groups   []string `json:"groups"`
+		Language string   `json:"language" doc:"own choice; empty follows the company"`
 	}
 }
 
@@ -248,10 +245,10 @@ func registerPortal(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 		out := &PortalMeOutput{}
 		out.Body.Username = username
-		out.Body.Group = group
+		out.Body.Groups = append([]string{}, groups...)
 		out.Body.Language = s.personalLanguage(ctx, employeeLanguage, username)
 		return out, nil
 	})
@@ -302,9 +299,9 @@ func registerPortal(api huma.API, s *Server) {
 		revokeErr := s.Employee.RevokeOthers(ctx, username, in.SessionToken)
 		// Same follow-through as an admin reset: the file share and the
 		// calendar app login carry their own copy of the password.
-		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
+		if usernames, groupsOf, groupNames, err := webdavGroupContext(client); err != nil {
 			log.Printf("gather webdav group context: %v", err)
-		} else if err := s.syncWebdavLogin(ctx, username, used, usernames, groupOf, groupNames); err != nil {
+		} else if err := s.syncWebdavLogin(ctx, username, used, usernames, groupsOf, groupNames); err != nil {
 			log.Printf("sync webdav login for %s: %v", username, err)
 		}
 		if err := s.syncCalendarLogin(ctx, username, used); err != nil {

@@ -653,7 +653,6 @@
     "noIdentity": "The Identity module isn't installed yet, so there are no company user accounts to manage. Install it first from the:",
     "noGroups": "No groups yet — create one below before adding users (every user needs a group).",
     "fullName": "Full name",
-    "selectGroup": "Select a group",
     "passwordHint": "At least 8 characters, or leave blank",
     "createUser": "Create user",
     "status": "Status",

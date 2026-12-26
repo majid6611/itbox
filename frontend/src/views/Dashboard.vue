@@ -195,7 +195,7 @@ const attentionCount = computed(() => modules.catalog.filter((m) => needsAttenti
               <strong>{{ u.name || u.username }}</strong> <span class="uname" dir="ltr">{{ u.username }}</span>
               <span v-if="u.signed_in" class="pill pill-good">{{ t('dashboard.signedIn') }}</span>
             </td>
-            <td>{{ u.group || '—' }}</td>
+            <td>{{ u.groups.join(', ') || '—' }}</td>
             <td :title="u.last_login ? formatDateTime(u.last_login) + (u.last_login_ip ? ' ' + t('dashboard.fromIp', { ip: u.last_login_ip }) : '') : ''">
               {{ (u.last_login || !u.signed_in ? timeAgo(u.last_login) : t('dashboard.beforeTracking')) }}
             </td>

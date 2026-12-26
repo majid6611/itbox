@@ -94,7 +94,7 @@ func registerAttachments(api huma.API, s *Server) {
 			return nil, err
 		}
 		data := in.RawBody.Data()
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		pageID, _, ok, err := s.getPageByPath(ctx, data.Path)
 		if err != nil {
@@ -103,7 +103,7 @@ func registerAttachments(api huma.API, s *Server) {
 		if !ok {
 			return nil, huma.Error404NotFound("no such page")
 		}
-		canWrite, err := s.wikiPageAccess(ctx, pageID, group, false, true)
+		canWrite, err := s.wikiPageAccess(ctx, pageID, groups, false, true)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}
@@ -157,7 +157,7 @@ func registerAttachments(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		pageID, _, ok, err := s.getPageByPath(ctx, in.Path)
 		if err != nil {
@@ -166,7 +166,7 @@ func registerAttachments(api huma.API, s *Server) {
 		if !ok {
 			return nil, huma.Error404NotFound("no such page")
 		}
-		canRead, err := s.wikiPageAccess(ctx, pageID, group, false, false)
+		canRead, err := s.wikiPageAccess(ctx, pageID, groups, false, false)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}
@@ -200,7 +200,7 @@ func registerAttachments(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		var pageID int
 		var key string
@@ -208,7 +208,7 @@ func registerAttachments(api huma.API, s *Server) {
 		if err != nil {
 			return nil, huma.Error404NotFound("no such attachment")
 		}
-		canWrite, err := s.wikiPageAccess(ctx, pageID, group, false, true)
+		canWrite, err := s.wikiPageAccess(ctx, pageID, groups, false, true)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}
@@ -241,7 +241,7 @@ func registerAttachments(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		var pageID int
 		var filename string
@@ -250,7 +250,7 @@ func registerAttachments(api huma.API, s *Server) {
 		if err != nil {
 			return nil, huma.Error404NotFound("no such attachment")
 		}
-		canRead, err := s.wikiPageAccess(ctx, pageID, group, false, false)
+		canRead, err := s.wikiPageAccess(ctx, pageID, groups, false, false)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}

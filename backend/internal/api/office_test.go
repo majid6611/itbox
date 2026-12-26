@@ -30,9 +30,9 @@ type officeFixture struct {
 	t        *testing.T
 	svc      *officeService
 	dav      *fakedav.Server
-	groups   map[string]string
+	groups   map[string][]string
 	disabled map[string]bool
-	down     bool // File Share is restarting
+	down     bool     // File Share is restarting
 	asked    []string // paths the fake editor was asked to serve
 }
 
@@ -42,7 +42,7 @@ func newOfficeFixture(t *testing.T) *officeFixture {
 	if err := db.Migrate(ctx, pool, "", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	f := &officeFixture{t: t, dav: fakedav.New(), groups: map[string]string{"alice": "sales", "carol": "sales", "bob": "hr"}, disabled: map[string]bool{}}
+	f := &officeFixture{t: t, dav: fakedav.New(), groups: map[string][]string{"alice": {"sales"}, "carol": {"sales"}, "bob": {"hr"}}, disabled: map[string]bool{}}
 	t.Cleanup(f.dav.Close)
 	for _, d := range []string{"/alice", "/carol", "/bob", "/sales", "/hr", "/shared"} {
 		f.dav.Dir(d)
@@ -255,7 +255,7 @@ func TestOfficeEditorUnreachableAsksForARetry(t *testing.T) {
 // One person losing access must not take the shared document with them.
 func TestOfficeSharedSaveUsesSomeoneWhoStillHasAccess(t *testing.T) {
 	for name, change := range map[string]func(*officeFixture){
-		"moved":    func(f *officeFixture) { f.groups["alice"] = "hr" },
+		"moved":    func(f *officeFixture) { f.groups["alice"] = []string{"hr"} },
 		"disabled": func(f *officeFixture) { f.disabled["alice"] = true },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -313,7 +313,7 @@ func TestOfficeDropsPeopleWhoLostAccess(t *testing.T) {
 	if len(dropped) != 0 {
 		t.Fatalf("dropped people who have access: %v", dropped)
 	}
-	f.groups["alice"] = "hr"
+	f.groups["alice"] = []string{"hr"}
 	f.svc.autosave(t.Context())
 	if !reflect.DeepEqual(dropped, []string{"alice"}) {
 		t.Errorf("dropped = %v", dropped)
@@ -340,7 +340,7 @@ func TestOfficeConfigExpires(t *testing.T) {
 
 func TestOfficeSaveAfterGroupMoveOrDisable(t *testing.T) {
 	for name, change := range map[string]func(*officeFixture){
-		"moved":    func(f *officeFixture) { f.groups["alice"] = "hr" },
+		"moved":    func(f *officeFixture) { f.groups["alice"] = []string{"hr"} },
 		"disabled": func(f *officeFixture) { f.disabled["alice"] = true },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -350,7 +350,7 @@ func TestOfficeSaveAfterGroupMoveOrDisable(t *testing.T) {
 			if got := f.callback(callbackURL, officeKey, saved("alice", key, 2)); got != `{"error":0}` {
 				t.Fatalf("answer = %s", got)
 			}
-			f.groups["alice"] = "sales"
+			f.groups["alice"] = []string{"sales"}
 			if f.read("alice", "sales/plan.docx") != "v1" {
 				t.Error("wrote into the group folder")
 			}

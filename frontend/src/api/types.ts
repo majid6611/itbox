@@ -87,7 +87,7 @@ export interface CompanyUser {
   username: string
   email: string
   name: string
-  group: string
+  groups: string[]
   disabled: boolean
   last_login?: string
   last_login_ip?: string
@@ -232,7 +232,7 @@ export interface BackupRun {
 export interface PortalMe {
   language: string
   username: string
-  group: string
+  groups: string[]
 }
 
 export interface WikiPageSummary {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,9 +65,9 @@ func (s *Server) ensureWebdavFolders(ctx context.Context, names ...string) error
 }
 
 // webdavGroupContext gathers everything needed to (re)build WebDAV
-// per-user/group access rules: every LDAP username, which group each
-// belongs to, and every group name that exists.
-func webdavGroupContext(client *directory.Client) (usernames []string, groupOf map[string]string, groupNames []string, err error) {
+// per-user/group access rules: every LDAP username, the groups each belongs
+// to, and every group name that exists.
+func webdavGroupContext(client *directory.Client) (usernames []string, groupsOf map[string][]string, groupNames []string, err error) {
 	users, err := client.ListUsers()
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("list users: %w", err)
@@ -75,15 +76,15 @@ func webdavGroupContext(client *directory.Client) (usernames []string, groupOf m
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("list groups: %w", err)
 	}
-	groupOf = make(map[string]string, len(users))
+	groupsOf = make(map[string][]string, len(users))
 	groupNames = make([]string, 0, len(groups))
 	for _, g := range groups {
 		groupNames = append(groupNames, g.Name)
 		for _, m := range g.Members {
-			groupOf[m] = g.Name
+			groupsOf[m] = append(groupsOf[m], g.Name)
 		}
 	}
-	return usernamesOf(users), groupOf, groupNames, nil
+	return usernamesOf(users), groupsOf, groupNames, nil
 }
 
 // syncWebdavLogin gives a user a WebDAV login matching their current LDAP
@@ -91,7 +92,7 @@ func webdavGroupContext(client *directory.Client) (usernames []string, groupOf m
 // no-op if the WebDAV module isn't installed. Best-effort, same reasoning
 // as ensureWebdavFolders: the LDAP account is what actually matters, this
 // is a convenience on top of it.
-func (s *Server) syncWebdavLogin(ctx context.Context, username, password string, usernames []string, groupOf map[string]string, groupNames []string) error {
+func (s *Server) syncWebdavLogin(ctx context.Context, username, password string, usernames []string, groupsOf map[string][]string, groupNames []string) error {
 	status, ok, err := s.Modules.GetInstalled(ctx, "fileshare-webdav")
 	if err != nil {
 		return err
@@ -101,7 +102,7 @@ func (s *Server) syncWebdavLogin(ctx context.Context, username, password string,
 	}
 	volume := s.Modules.VolumeName("fileshare-webdav", "webdav_config")
 	container := s.Modules.ContainerName("fileshare-webdav", "webdav")
-	return webdavfs.SyncUser(ctx, s.Docker, volume, container, username, password, usernames, groupOf, groupNames)
+	return webdavfs.SyncUser(ctx, s.Docker, volume, container, username, password, usernames, groupsOf, groupNames)
 }
 
 // syncCalendarLogin gives a user a Radicale login matching their current
@@ -192,8 +193,8 @@ func (s *Server) backfillWebdavFolders(ctx context.Context) {
 
 // rebuildWebdavRules re-applies folder-access rules for everyone without
 // touching any passwords — for when group structure changes (a group is
-// created/deleted, or someone moves to a different group).
-func (s *Server) rebuildWebdavRules(ctx context.Context, usernames []string, groupOf map[string]string, groupNames []string) error {
+// created/deleted, or someone's groups change).
+func (s *Server) rebuildWebdavRules(ctx context.Context, usernames []string, groupsOf map[string][]string, groupNames []string) error {
 	status, ok, err := s.Modules.GetInstalled(ctx, "fileshare-webdav")
 	if err != nil {
 		return err
@@ -203,7 +204,7 @@ func (s *Server) rebuildWebdavRules(ctx context.Context, usernames []string, gro
 	}
 	volume := s.Modules.VolumeName("fileshare-webdav", "webdav_config")
 	container := s.Modules.ContainerName("fileshare-webdav", "webdav")
-	return webdavfs.RebuildRules(ctx, s.Docker, volume, container, usernames, groupOf, groupNames)
+	return webdavfs.RebuildRules(ctx, s.Docker, volume, container, usernames, groupsOf, groupNames)
 }
 
 func (s *Server) removeWebdavLogin(ctx context.Context, username string) error {
@@ -235,11 +236,9 @@ type UserOut struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 	Name     string `json:"name"`
-	// Group is "" if the user somehow isn't in any group (shouldn't
-	// happen going forward — group is required at creation — but existing
-	// directories predating this feature may have ungrouped users).
-	Group    string `json:"group"`
-	Disabled bool   `json:"disabled"`
+	// Groups is empty if the user somehow isn't in any group.
+	Groups   []string `json:"groups"`
+	Disabled bool     `json:"disabled"`
 	// LastLogin is the last portal sign-in (RFC 3339), empty if never.
 	LastLogin   string `json:"last_login,omitempty"`
 	LastLoginIP string `json:"last_login_ip,omitempty"`
@@ -269,14 +268,17 @@ func (s *Server) disabledUsernames(ctx context.Context) (map[string]bool, error)
 	return disabled, rows.Err()
 }
 
-// groupOf builds a username -> group name lookup from the full group
-// list, for annotating each user with which group they're in.
-func groupOf(groups []GroupOut) map[string]string {
-	m := make(map[string]string)
+// groupsOfMembers builds a username -> group names (A–Z) lookup from the full
+// group list, for showing which groups each user is in.
+func groupsOfMembers(groups []GroupOut) map[string][]string {
+	m := make(map[string][]string)
 	for _, g := range groups {
 		for _, member := range g.Members {
-			m[member] = g.Name
+			m[member] = append(m[member], g.Name)
 		}
+	}
+	for _, names := range m {
+		slices.Sort(names)
 	}
 	return m
 }
@@ -294,11 +296,11 @@ type ListUsersOutput struct {
 type CreateUserInput struct {
 	SessionToken string `cookie:"itp_session"`
 	Body         struct {
-		Username string `json:"username"`
-		Email    string `json:"email"`
-		Name     string `json:"name"`
-		Password string `json:"password"`
-		Group    string `json:"group"`
+		Username string   `json:"username"`
+		Email    string   `json:"email"`
+		Name     string   `json:"name"`
+		Password string   `json:"password"`
+		Groups   []string `json:"groups"`
 	}
 }
 
@@ -326,11 +328,11 @@ type UpdateUserInput struct {
 	}
 }
 
-type ChangeGroupInput struct {
+type SetGroupsInput struct {
 	SessionToken string `cookie:"itp_session"`
 	Username     string `path:"username"`
 	Body         struct {
-		Group string `json:"group"`
+		Groups []string `json:"groups"`
 	}
 }
 
@@ -381,7 +383,7 @@ func registerUsers(api huma.API, s *Server) {
 		for _, g := range groups {
 			groupOut = append(groupOut, GroupOut{Name: g.Name, Members: g.Members})
 		}
-		byUser := groupOf(groupOut)
+		byUser := groupsOfMembers(groupOut)
 		disabled, err := s.disabledUsernames(ctx)
 		if err != nil {
 			return nil, internalError("list disabled users", err)
@@ -414,7 +416,7 @@ func registerUsers(api huma.API, s *Server) {
 		for _, u := range users {
 			row := UserOut{
 				Username: u.Username, Email: u.Email, Name: u.Name,
-				Group: byUser[u.Username], Disabled: disabled[u.Username],
+				Groups: append([]string{}, byUser[u.Username]...), Disabled: disabled[u.Username],
 				SignedIn: signedIn[u.Username] && !disabled[u.Username],
 			}
 			if li, ok := logins[u.Username]; ok {
@@ -444,36 +446,33 @@ func registerUsers(api huma.API, s *Server) {
 		if !validUsername.MatchString(in.Body.Username) {
 			return nil, huma.Error400BadRequest("username must be 2–32 characters: lowercase letters, digits, dot, dash or underscore, starting with a letter")
 		}
-		if in.Body.Group == "" {
-			return nil, huma.Error400BadRequest("group is required")
+		if len(in.Body.Groups) == 0 {
+			return nil, huma.Error400BadRequest("pick at least one group")
 		}
 		groups, err := client.ListGroups()
 		if err != nil {
 			return nil, internalError("list groups", err)
 		}
-		groupExists := false
-		for _, g := range groups {
-			if g.Name == in.Body.Group {
-				groupExists = true
-				break
+		for _, name := range in.Body.Groups {
+			if !slices.ContainsFunc(groups, func(g directory.Group) bool { return g.Name == name }) {
+				return nil, huma.Error400BadRequest("unknown group " + name)
 			}
-		}
-		if !groupExists {
-			return nil, huma.Error400BadRequest("unknown group " + in.Body.Group)
 		}
 		used, err := client.CreateUser(in.Body.Username, in.Body.Email, in.Body.Name, in.Body.Password)
 		if err != nil {
 			return nil, huma.Error400BadRequest("create user failed", err)
 		}
-		if err := client.AddUserToGroup(in.Body.Username, in.Body.Group); err != nil {
-			return nil, internalError("user created but failed to add to group", err)
+		for _, name := range in.Body.Groups {
+			if err := client.AddUserToGroup(in.Body.Username, name); err != nil {
+				return nil, internalError("user created but failed to add to group", err)
+			}
 		}
 		if err := s.ensureWebdavFolders(ctx, "shared", in.Body.Username); err != nil {
 			log.Printf("create webdav folders for %s: %v", in.Body.Username, err)
 		}
-		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
+		if usernames, groupsOf, groupNames, err := webdavGroupContext(client); err != nil {
 			log.Printf("gather webdav group context: %v", err)
-		} else if err := s.syncWebdavLogin(ctx, in.Body.Username, used, usernames, groupOf, groupNames); err != nil {
+		} else if err := s.syncWebdavLogin(ctx, in.Body.Username, used, usernames, groupsOf, groupNames); err != nil {
 			log.Printf("sync webdav login for %s: %v", in.Body.Username, err)
 		}
 		if err := s.syncCalendarLogin(ctx, in.Body.Username, used); err != nil {
@@ -513,11 +512,11 @@ func registerUsers(api huma.API, s *Server) {
 	})
 
 	huma.Register(api, huma.Operation{
-		OperationID: "change-user-group",
+		OperationID: "set-user-groups",
 		Method:      "POST",
-		Path:        "/api/users/{username}/group",
-		Summary:     "Move a company user to a different group",
-	}, func(ctx context.Context, in *ChangeGroupInput) (*ModuleActionOutput, error) {
+		Path:        "/api/users/{username}/groups",
+		Summary:     "Set the groups a company user belongs to",
+	}, func(ctx context.Context, in *SetGroupsInput) (*ModuleActionOutput, error) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
@@ -528,8 +527,8 @@ func registerUsers(api huma.API, s *Server) {
 		if !available {
 			return nil, huma.Error400BadRequest("install the Identity module first")
 		}
-		if in.Body.Group == "" {
-			return nil, huma.Error400BadRequest("group is required")
+		if len(in.Body.Groups) == 0 {
+			return nil, huma.Error400BadRequest("pick at least one group")
 		}
 		groups, err := client.ListGroups()
 		if err != nil {
@@ -539,15 +538,15 @@ func registerUsers(api huma.API, s *Server) {
 		if !validUsername.MatchString(in.Username) {
 			return nil, huma.Error400BadRequest("invalid username")
 		}
-		if err := moveEmployee(client, groups, in.Username, in.Body.Group); err != nil {
+		if err := setGroups(client, groups, in.Username, in.Body.Groups); err != nil {
 			if errors.Is(err, errUnknownGroup) {
-				return nil, huma.Error400BadRequest("unknown group " + in.Body.Group)
+				return nil, huma.Error400BadRequest(err.Error())
 			}
-			return nil, internalError("could not move employee, check group membership", err)
+			return nil, internalError("could not change groups, check group membership", err)
 		}
-		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
+		if usernames, groupsOf, groupNames, err := webdavGroupContext(client); err != nil {
 			return nil, internalError("group changed but could not read file permissions", err)
-		} else if err := s.rebuildWebdavRules(ctx, usernames, groupOf, groupNames); err != nil {
+		} else if err := s.rebuildWebdavRules(ctx, usernames, groupsOf, groupNames); err != nil {
 			return nil, internalError("group changed but file permissions could not be updated", err)
 		}
 		out := &ModuleActionOutput{}
@@ -587,9 +586,9 @@ func registerUsers(api huma.API, s *Server) {
 			return nil, huma.Error400BadRequest("reset password failed", err)
 		}
 		revokeErr := s.Employee.RevokeAll(ctx, in.Username)
-		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
+		if usernames, groupsOf, groupNames, err := webdavGroupContext(client); err != nil {
 			log.Printf("gather webdav group context: %v", err)
-		} else if err := s.syncWebdavLogin(ctx, in.Username, used, usernames, groupOf, groupNames); err != nil {
+		} else if err := s.syncWebdavLogin(ctx, in.Username, used, usernames, groupsOf, groupNames); err != nil {
 			log.Printf("sync webdav login for %s: %v", in.Username, err)
 		}
 		if err := s.syncCalendarLogin(ctx, in.Username, used); err != nil {
@@ -757,9 +756,9 @@ func registerUsers(api huma.API, s *Server) {
 			return nil, huma.Error400BadRequest("enable user failed", err)
 		}
 		revokeErr := s.Employee.RevokeAll(ctx, in.Username)
-		if usernames, groupOf, groupNames, err := webdavGroupContext(client); err != nil {
+		if usernames, groupsOf, groupNames, err := webdavGroupContext(client); err != nil {
 			log.Printf("gather webdav group context: %v", err)
-		} else if err := s.syncWebdavLogin(ctx, in.Username, used, usernames, groupOf, groupNames); err != nil {
+		} else if err := s.syncWebdavLogin(ctx, in.Username, used, usernames, groupsOf, groupNames); err != nil {
 			log.Printf("sync webdav login for re-enabled user %s: %v", in.Username, err)
 		}
 		if err := s.syncCalendarLogin(ctx, in.Username, used); err != nil {
@@ -813,48 +812,58 @@ type membershipEditor interface {
 
 var errUnknownGroup = errors.New("unknown group")
 
-// Validate before editing. LDAP updates separate group entries individually,
-// so put any removed memberships back if the move fails.
-func moveEmployee(client membershipEditor, groups []directory.Group, username, target string) error {
-	found, alreadyMember := false, false
-	var old []string
+// setGroups makes username a member of exactly the target groups. Validate
+// before editing: LDAP updates separate group entries individually, so put
+// things back as they were if a step fails. Additions go first, so nobody is
+// left with no group halfway through.
+func setGroups(client membershipEditor, groups []directory.Group, username string, targets []string) error {
+	current := map[string]bool{}
+	known := map[string]bool{}
 	for _, g := range groups {
-		if g.Name == target {
-			found = true
+		known[g.Name] = true
+		if slices.Contains(g.Members, username) {
+			current[g.Name] = true
 		}
-		for _, member := range g.Members {
-			if member == username {
-				if g.Name == target {
-					alreadyMember = true
-				} else {
-					old = append(old, g.Name)
-				}
-				break
+	}
+	var add, remove []string
+	for _, name := range targets {
+		if !known[name] {
+			return fmt.Errorf("%w %s", errUnknownGroup, name)
+		}
+		if !current[name] && !slices.Contains(add, name) {
+			add = append(add, name)
+		}
+	}
+	for name := range current {
+		if !slices.Contains(targets, name) {
+			remove = append(remove, name)
+		}
+	}
+	var added, removed []string
+	rollback := func(cause error) error {
+		for _, g := range removed {
+			if err := client.AddUserToGroup(username, g); err != nil {
+				cause = errors.Join(cause, fmt.Errorf("restore membership in %s: %w", g, err))
 			}
 		}
-	}
-	if !found {
-		return errUnknownGroup
-	}
-	var removed []string
-	rollback := func(cause error) error {
-		for _, group := range removed {
-			if err := client.AddUserToGroup(username, group); err != nil {
-				cause = errors.Join(cause, fmt.Errorf("restore membership in %s: %w", group, err))
+		for _, g := range added {
+			if err := client.RemoveUserFromGroup(username, g); err != nil {
+				cause = errors.Join(cause, fmt.Errorf("undo membership in %s: %w", g, err))
 			}
 		}
 		return cause
 	}
-	for _, group := range old {
-		if err := client.RemoveUserFromGroup(username, group); err != nil {
+	for _, g := range add {
+		if err := client.AddUserToGroup(username, g); err != nil {
 			return rollback(err)
 		}
-		removed = append(removed, group)
+		added = append(added, g)
 	}
-	if !alreadyMember {
-		if err := client.AddUserToGroup(username, target); err != nil {
+	for _, g := range remove {
+		if err := client.RemoveUserFromGroup(username, g); err != nil {
 			return rollback(err)
 		}
+		removed = append(removed, g)
 	}
 	return nil
 }

@@ -10,7 +10,7 @@ import type { PortalMe } from '../api/types'
 export const usePortalStore = defineStore('portal', {
   state: () => ({
     username: null as string | null,
-    group: '',
+    groups: [] as string[],
     language: '',
     checked: false,
   }),
@@ -19,12 +19,12 @@ export const usePortalStore = defineStore('portal', {
       try {
         const res = await api.get<PortalMe>('/portal/me')
         this.username = res.username
-        this.group = res.group
+        this.groups = res.groups
         this.language = res.language ?? ''
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           this.username = null
-          this.group = ''
+          this.groups = []
         } else {
           throw e
         }
@@ -44,7 +44,7 @@ export const usePortalStore = defineStore('portal', {
     async logout() {
       await api.post('/portal/logout')
       this.username = null
-      this.group = ''
+      this.groups = []
     },
   },
 })

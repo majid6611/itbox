@@ -5,6 +5,7 @@ import (
 	"it-platform/wiki/internal/dbx"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -79,30 +80,30 @@ func (s *Server) requireAdminAuth(ctx context.Context, sessionToken string) (str
 	return email, nil
 }
 
-func (s *Server) employeeGroup(ctx context.Context, username string) (string, error) {
-	return directory.GroupFor(ctx, s.DB, username)
+func (s *Server) employeeGroups(ctx context.Context, username string) ([]string, error) {
+	return directory.GroupsFor(ctx, s.DB, username)
 }
 
 func (s *Server) wikiS3Client(ctx context.Context) (*s3client.Client, bool, error) {
 	return s3client.FromInstalledModules(ctx, s.DB)
 }
 
-// wikiPageAccess reports whether username (in userGroup) can access a
+// wikiPageAccess reports whether username (in userGroups) can access a
 // page — true for admins always, true for anyone if the page has no
-// permission rows at all (open by default), otherwise only if userGroup
+// permission rows at all (open by default), otherwise only if one of userGroups
 // has an explicit rule at or above the requested level.
-func (s *Server) wikiPageAccess(ctx context.Context, pageID int, userGroup string, isAdmin bool, needWrite bool) (bool, error) {
+func (s *Server) wikiPageAccess(ctx context.Context, pageID int, userGroups []string, isAdmin bool, needWrite bool) (bool, error) {
 	if isAdmin {
 		return true, nil
 	}
-	return pageAllowed(ctx, s.DB, pageID, userGroup, needWrite)
+	return pageAllowed(ctx, s.DB, pageID, userGroups, needWrite)
 }
 
 type permissionReader interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
-func pageAllowed(ctx context.Context, db permissionReader, pageID int, userGroup string, needWrite bool) (bool, error) {
+func pageAllowed(ctx context.Context, db permissionReader, pageID int, userGroups []string, needWrite bool) (bool, error) {
 	rows, err := db.Query(ctx, `SELECT group_name, access FROM wiki_permissions WHERE page_id = $1`, pageID)
 	if err != nil {
 		return false, err
@@ -120,18 +121,18 @@ func pageAllowed(ctx context.Context, db permissionReader, pageID int, userGroup
 	if err := rows.Err(); err != nil {
 		return false, err
 	}
-	return ruleAllows(rules, userGroup, needWrite), nil
+	return ruleAllows(rules, userGroups, needWrite), nil
 }
 
 // ruleAllows is the permission rule itself: a page with no rules is open to
 // everyone; otherwise only a group with a rule at or above the requested
 // level gets in (any rule grants read, only "write" grants write).
-func ruleAllows(rules []WikiPermissionRule, userGroup string, needWrite bool) bool {
+func ruleAllows(rules []WikiPermissionRule, userGroups []string, needWrite bool) bool {
 	if len(rules) == 0 {
 		return true
 	}
 	for _, r := range rules {
-		if r.Group != userGroup {
+		if !slices.Contains(userGroups, r.Group) {
 			continue
 		}
 		if !needWrite || r.Access == "write" {

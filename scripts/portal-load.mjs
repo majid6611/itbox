@@ -26,7 +26,7 @@ const admin = await request('auth/login', '', { email: 'boss@example.test', pass
 await request('groups', admin, { name: 'sales' })
 const users = Array.from({ length: Math.max(...tiers) }, (_, i) => 'staff' + (i + 1))
 for (const username of users) {
-  await request('users', admin, { username, password, group: 'sales', name: 'Employee ' + username, email: username + '@example.test' })
+  await request('users', admin, { username, password, groups: ['sales'], name: 'Employee ' + username, email: username + '@example.test' })
 }
 await request('auth/logout', admin, {})
 
@@ -44,7 +44,7 @@ for (const count of tiers) {
         times.push(performance.now() - start)
         if (path === 'portal/me') {
           assert.equal(data.username, username)
-          assert.equal(data.group, 'sales')
+          assert.deepEqual(data.groups, ['sales'])
         } else assert.ok(data.modules && typeof data.modules === 'object')
       }
     }))

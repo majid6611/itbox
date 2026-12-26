@@ -106,16 +106,20 @@ func (g *groupFixture) AddUserToGroup(user, group string) error {
 	return nil
 }
 
-func TestGroupMove(t *testing.T) {
+func TestSetGroups(t *testing.T) {
 	groups := []directory.Group{{Name: "sales", Members: []string{"alice"}}, {Name: "hr"}, {Name: "offline"}}
 	g := &groupFixture{memberships: map[string]bool{"sales": true}}
-	if err := moveEmployee(g, groups, "alice", "unknown"); !errors.Is(err, errUnknownGroup) || g.writes != 0 {
-		t.Fatal("unknown destination must leave memberships untouched")
+	if err := setGroups(g, groups, "alice", []string{"hr", "unknown"}); !errors.Is(err, errUnknownGroup) || g.writes != 0 {
+		t.Fatal("an unknown group must leave memberships untouched")
 	}
-	if err := moveEmployee(g, groups, "alice", "offline"); err == nil || !g.memberships["sales"] {
-		t.Fatal("old membership was not restored")
+	if err := setGroups(g, groups, "alice", []string{"hr", "offline"}); err == nil || !g.memberships["sales"] || g.memberships["hr"] {
+		t.Fatalf("a failed change must be undone: %v", g.memberships)
 	}
-	if err := moveEmployee(g, groups, "alice", "hr"); err != nil || g.memberships["sales"] || !g.memberships["hr"] {
-		t.Fatal("employee should only belong to the new group")
+	if err := setGroups(g, groups, "alice", []string{"sales", "hr"}); err != nil || !g.memberships["sales"] || !g.memberships["hr"] {
+		t.Fatalf("should belong to both: %v %v", err, g.memberships)
+	}
+	groups[1].Members = []string{"alice"}
+	if err := setGroups(g, groups, "alice", []string{"hr"}); err != nil || g.memberships["sales"] || !g.memberships["hr"] {
+		t.Fatalf("unticked group should go: %v %v", err, g.memberships)
 	}
 }

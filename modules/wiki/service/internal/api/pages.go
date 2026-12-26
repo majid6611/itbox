@@ -122,7 +122,7 @@ func registerWiki(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		rules, err := s.allRules(ctx)
 		if err != nil {
@@ -140,7 +140,7 @@ func registerWiki(api huma.API, s *Server) {
 			if err := rows.Scan(&p.ID, &p.Path, &p.Title); err != nil {
 				return nil, internalError("scan page", err)
 			}
-			if ruleAllows(rules[p.ID], group, false) {
+			if ruleAllows(rules[p.ID], groups, false) {
 				out.Body.Pages = append(out.Body.Pages, p)
 			}
 		}
@@ -157,7 +157,7 @@ func registerWiki(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		id, title, ok, err := s.getPageByPath(ctx, in.Path)
 		if err != nil {
@@ -166,14 +166,14 @@ func registerWiki(api huma.API, s *Server) {
 		if !ok {
 			return nil, huma.Error404NotFound("no such page")
 		}
-		canRead, err := s.wikiPageAccess(ctx, id, group, false, false)
+		canRead, err := s.wikiPageAccess(ctx, id, groups, false, false)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}
 		if !canRead {
 			return nil, huma.Error403Forbidden("you don't have access to this page")
 		}
-		canWrite, err := s.wikiPageAccess(ctx, id, group, false, true)
+		canWrite, err := s.wikiPageAccess(ctx, id, groups, false, true)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}
@@ -217,7 +217,7 @@ func registerWiki(api huma.API, s *Server) {
 		if len([]rune(title)) > 200 {
 			return nil, huma.Error400BadRequest("page title is too long (200 characters max)")
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 		content := sanitizeWikiContent(in.Body.Content)
 
 		// One transaction with the page row locked, so two saves of the same
@@ -256,7 +256,7 @@ func registerWiki(api huma.API, s *Server) {
 		default:
 			// Reuse the locked transaction. A second connection per save can
 			// exhaust the pool when several employees edit at once.
-			canWrite, err := pageAllowed(ctx, tx, id, group, true)
+			canWrite, err := pageAllowed(ctx, tx, id, groups, true)
 			if err != nil {
 				return nil, internalError("check access", err)
 			}
@@ -316,7 +316,7 @@ func registerWiki(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		id, _, ok, err := s.getPageByPath(ctx, in.Path)
 		if err != nil {
@@ -325,7 +325,7 @@ func registerWiki(api huma.API, s *Server) {
 		if !ok {
 			return nil, huma.Error404NotFound("no such page")
 		}
-		canRead, err := s.wikiPageAccess(ctx, id, group, false, false)
+		canRead, err := s.wikiPageAccess(ctx, id, groups, false, false)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}
@@ -361,7 +361,7 @@ func registerWiki(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		id, _, ok, err := s.getPageByPath(ctx, in.Path)
 		if err != nil {
@@ -370,7 +370,7 @@ func registerWiki(api huma.API, s *Server) {
 		if !ok {
 			return nil, huma.Error404NotFound("no such page")
 		}
-		canRead, err := s.wikiPageAccess(ctx, id, group, false, false)
+		canRead, err := s.wikiPageAccess(ctx, id, groups, false, false)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}
@@ -398,7 +398,7 @@ func registerWiki(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		id, _, ok, err := s.getPageByPath(ctx, in.Path)
 		if err != nil {
@@ -407,7 +407,7 @@ func registerWiki(api huma.API, s *Server) {
 		if !ok {
 			return nil, huma.Error404NotFound("no such page")
 		}
-		canWrite, err := s.wikiPageAccess(ctx, id, group, false, true)
+		canWrite, err := s.wikiPageAccess(ctx, id, groups, false, true)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}
@@ -455,7 +455,7 @@ func registerWiki(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 
 		id, _, ok, err := s.getPageByPath(ctx, in.Body.OldPath)
 		if err != nil {
@@ -464,7 +464,7 @@ func registerWiki(api huma.API, s *Server) {
 		if !ok {
 			return nil, huma.Error404NotFound("no such page")
 		}
-		canWrite, err := s.wikiPageAccess(ctx, id, group, false, true)
+		canWrite, err := s.wikiPageAccess(ctx, id, groups, false, true)
 		if err != nil {
 			return nil, internalError("check access", err)
 		}
@@ -502,7 +502,7 @@ func registerWiki(api huma.API, s *Server) {
 		if tsq == "" {
 			return out, nil
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 		rules, err := s.allRules(ctx)
 		if err != nil {
 			return nil, internalError("check access", err)
@@ -538,7 +538,7 @@ func registerWiki(api huma.API, s *Server) {
 				return nil, internalError("scan page", err)
 			}
 			p.Snippet = cleanSnippet(p.Snippet)
-			if ruleAllows(rules[p.ID], group, false) {
+			if ruleAllows(rules[p.ID], groups, false) {
 				out.Body.Pages = append(out.Body.Pages, p)
 				if len(out.Body.Pages) == 30 {
 					break
@@ -558,7 +558,7 @@ func registerWiki(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, _ := s.employeeGroup(ctx, username)
+		groups, _ := s.employeeGroups(ctx, username)
 		rules, err := s.allRules(ctx)
 		if err != nil {
 			return nil, internalError("check access", err)
@@ -582,7 +582,7 @@ func registerWiki(api huma.API, s *Server) {
 				return nil, internalError("scan page", err)
 			}
 			p.UpdatedAt = at.Format(time.RFC3339)
-			if ruleAllows(rules[p.ID], group, false) {
+			if ruleAllows(rules[p.ID], groups, false) {
 				out.Body.Pages = append(out.Body.Pages, p)
 				if len(out.Body.Pages) == 10 {
 					break

@@ -102,7 +102,7 @@ func TestUnreadSummaryCountsMentionsAndLatest(t *testing.T) {
 		(6,'bob','alice','only @alice-smith here')`); err != nil {
 		t.Fatal(err)
 	}
-	sum, err := s.unreadSummary(ctx, "alice", "")
+	sum, err := s.unreadSummary(ctx, "alice", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

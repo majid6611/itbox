@@ -41,22 +41,22 @@ func clientFromDB(ctx context.Context, db *pgxpool.Pool) (addr, bindDN, password
 	return "itp-ldap-openldap-openldap-1:389", fmt.Sprintf("uid=admin,%s", cfg.BaseDN), cfg.AdminPassword, cfg.BaseDN, true, nil
 }
 
-// GroupFor returns the LDAP group the given username belongs to, or "" if
+// GroupsFor returns the LDAP group the given username belongs to, or "" if
 // none (not an error — matches core's own employeeGroup, which degrades to
 // "matches nothing" rather than failing a page load over it).
-func GroupFor(ctx context.Context, db *pgxpool.Pool, username string) (string, error) {
+func GroupsFor(ctx context.Context, db *pgxpool.Pool, username string) ([]string, error) {
 	addr, bindDN, password, baseDN, available, err := clientFromDB(ctx, db)
 	if err != nil || !available {
-		return "", err
+		return nil, err
 	}
 
 	conn, err := ldap.DialURL("ldap://" + addr)
 	if err != nil {
-		return "", fmt.Errorf("dial ldap: %w", err)
+		return nil, fmt.Errorf("dial ldap: %w", err)
 	}
 	defer conn.Close()
 	if err := conn.Bind(bindDN, password); err != nil {
-		return "", fmt.Errorf("bind: %w", err)
+		return nil, fmt.Errorf("bind: %w", err)
 	}
 
 	req := ldap.NewSearchRequest(
@@ -65,16 +65,18 @@ func GroupFor(ctx context.Context, db *pgxpool.Pool, username string) (string, e
 	)
 	res, err := conn.Search(req)
 	if err != nil {
-		return "", fmt.Errorf("search groups: %w", err)
+		return nil, fmt.Errorf("search groups: %w", err)
 	}
 
 	userDN := fmt.Sprintf("uid=%s,ou=people,%s", ldap.EscapeDN(username), baseDN)
+	var mine []string
 	for _, entry := range res.Entries {
 		for _, member := range entry.GetAttributeValues("member") {
 			if member == userDN {
-				return entry.GetAttributeValue("cn"), nil
+				mine = append(mine, entry.GetAttributeValue("cn"))
+				break
 			}
 		}
 	}
-	return "", nil
+	return nil, nil
 }

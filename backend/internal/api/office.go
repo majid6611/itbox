@@ -477,7 +477,7 @@ func (o *officeService) autosave(ctx context.Context) {
 }
 
 // dropLost puts out of a document anyone who may no longer use its folder:
-// disabled, deleted or moved to another group while they had it open.
+// disabled, deleted or taken out of the group while they had it open.
 func (o *officeService) dropLost(ctx context.Context, secret []byte, sess office.Session) error {
 	var lost []string
 	for _, user := range sess.Users {
@@ -563,13 +563,13 @@ func (s *Server) officePerson(ctx context.Context, user string) (*filebrowser.Br
 	if err != nil {
 		return nil, false, err
 	}
-	// Without the directory we can't know their group, and "no group" would
+	// Without the directory we can't know their groups, and "no groups" would
 	// wrongly send a group file's save somewhere else.
 	dir, available, err := s.directoryClient(ctx)
 	if err != nil || !available {
 		return nil, false, errors.New("the user directory isn't available")
 	}
-	group, err := s.employeeGroup(ctx, user)
+	groups, err := s.employeeGroups(ctx, user)
 	if err != nil {
 		return nil, false, err
 	}
@@ -583,7 +583,7 @@ func (s *Server) officePerson(ctx context.Context, user string) (*filebrowser.Br
 	if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT FROM disabled_users WHERE lower(username) = lower($1))`, user).Scan(&disabled); err != nil {
 		return nil, false, err
 	}
-	return filebrowser.New(c, user, group, s.fileIndex()), listed && !disabled, nil
+	return filebrowser.New(c, user, groups, s.fileIndex()), listed && !disabled, nil
 }
 
 type OfficeConfigInput struct {

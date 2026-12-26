@@ -82,8 +82,8 @@ func (s *Server) fileshareClient(ctx context.Context) (*webdavfs.Client, error) 
 	return webdavfs.NewClient("http://"+addr, status.Config["admin_username"], status.Config["admin_password"]), nil
 }
 
-// fileBrowser checks the employee's session, looks up their group right now
-// (so a move to another group applies at once) and returns their browser.
+// fileBrowser checks the employee's session, looks up their groups right now
+// (so a change of groups applies at once) and returns their browser.
 func (s *Server) fileBrowser(ctx context.Context, sessionToken string) (*filebrowser.Browser, error) {
 	username, err := s.requireEmployeeAuth(ctx, sessionToken)
 	if err != nil {
@@ -93,11 +93,11 @@ func (s *Server) fileBrowser(ctx context.Context, sessionToken string) (*filebro
 	if err != nil {
 		return nil, err
 	}
-	group, err := s.employeeGroup(ctx, username)
+	groups, err := s.employeeGroups(ctx, username)
 	if err != nil {
 		return nil, internalError("look up group", err)
 	}
-	return filebrowser.New(c, username, group, s.fileIndex()), nil
+	return filebrowser.New(c, username, groups, s.fileIndex()), nil
 }
 
 type FileItemOut struct {
@@ -131,7 +131,7 @@ type TrashItemOut struct {
 
 type ListFilesInput struct {
 	SessionToken string `cookie:"itp_employee_session"`
-	Path         string `query:"path" doc:"folder to show; empty is the top (My files, the group folder, Shared)"`
+	Path         string `query:"path" doc:"folder to show; empty is the top (My files, group folders, Shared)"`
 }
 type ListFilesOutput struct {
 	Body struct {
@@ -471,12 +471,12 @@ func (s *Server) rolloutTrashRule(ctx context.Context) {
 				if err != nil || !available {
 					return
 				}
-				usernames, groupOf, groupNames, err := webdavGroupContext(dir)
+				usernames, groupsOf, groupNames, err := webdavGroupContext(dir)
 				if err != nil {
 					log.Printf("file share trash rule: %v", err)
 					return
 				}
-				if err := s.rebuildWebdavRules(ctx, usernames, groupOf, groupNames); err != nil {
+				if err := s.rebuildWebdavRules(ctx, usernames, groupsOf, groupNames); err != nil {
 					log.Printf("file share trash rule: %v", err)
 				}
 			})

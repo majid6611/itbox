@@ -231,7 +231,7 @@ def run(mixed_load, faults):
     sql("UPDATE installed_modules SET status='running' WHERE status='stopped'")
     services()
     api("portal/login", alice)
-    assert api("portal/me")["group"] == "sales"
+    assert api("portal/me")["groups"] == ["sales"]
     api("portal/wiki/page", dict(page, content="denied"), "wiki", expected=403)
     restored = api("portal/wiki/page?path=guide", service="wiki")
     assert restored["content"] == page["content"] and not restored["can_write"]

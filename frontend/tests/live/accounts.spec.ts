@@ -40,7 +40,7 @@ test('directory provisioning, session persistence and revocation', async ({ page
   await expect(welcome).toBeVisible()
   await portal.reload()
   await expect(welcome).toBeVisible()
-  expect(await (await context.request.get('/api/portal/me')).json()).toMatchObject({ username: 'alice', group: 'sales' })
+  expect(await (await context.request.get('/api/portal/me')).json()).toMatchObject({ username: 'alice', groups: ['sales'] })
 
   await page.getByRole('button', { name: 'Log out' }).click()
   await expect(page).toHaveURL(/\/login$/)

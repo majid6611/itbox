@@ -134,7 +134,7 @@ func (b *Browser) Restore(ctx context.Context, id string) (string, error) {
 		return "", err
 	}
 	target := "/" + b.self
-	if clean, err := webdavfs.Resolve(it.From, b.self, b.group); err == nil && clean != "" {
+	if clean, err := webdavfs.Resolve(it.From, b.self, b.groups); err == nil && clean != "" {
 		if e, err := b.c.Stat(ctx, clean); err == nil && e.Dir {
 			target = clean
 		}

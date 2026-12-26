@@ -5,6 +5,7 @@ import (
 	"it-platform/chat/internal/dbx"
 	"log"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -87,14 +88,10 @@ func (s *Server) chatS3Client(ctx context.Context) (*s3client.Client, bool, erro
 	return s3client.FromInstalledModules(ctx, s.DB)
 }
 
-func (s *Server) employeeGroup(ctx context.Context, username string) (string, error) {
-	return directory.GroupFor(ctx, s.DB, username)
+func (s *Server) employeeGroups(ctx context.Context, username string) ([]string, error) {
+	return directory.GroupsFor(ctx, s.DB, username)
 }
 
-// requireChannelMember rejects a group-channel request from anyone whose
-// own LDAP group doesn't match — a channel is that group's own space, the
-// same boundary a private custom group's membership check enforces, just
-// backed by LDAP membership instead of a chat_group_members row.
 // requireRecipientExists rejects a DM to someone who isn't a company user,
 // which would otherwise be saved and sit unseen forever.
 func (s *Server) requireRecipientExists(ctx context.Context, recipient string) error {
@@ -110,12 +107,21 @@ func (s *Server) requireRecipientExists(ctx context.Context, recipient string) e
 	return huma.Error400BadRequest("no such user")
 }
 
+// memberOf reports whether channel is one of the person's own groups.
+func memberOf(groups []string, channel string) bool {
+	return channel != "" && slices.Contains(groups, channel)
+}
+
+// requireChannelMember rejects a group-channel request from anyone who isn't
+// in that LDAP group — a channel is that group's own space, the same boundary
+// a private custom group's membership check enforces, just backed by LDAP
+// membership instead of a chat_group_members row.
 func (s *Server) requireChannelMember(ctx context.Context, username, group string) error {
-	myGroup, err := s.employeeGroup(ctx, username)
+	mine, err := s.employeeGroups(ctx, username)
 	if err != nil {
 		return internalError("check group membership", err)
 	}
-	if myGroup == "" || myGroup != group {
+	if !memberOf(mine, group) {
 		return huma.Error403Forbidden("you're not a member of this channel")
 	}
 	return nil

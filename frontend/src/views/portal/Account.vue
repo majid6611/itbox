@@ -50,7 +50,7 @@ async function submit() {
     <h1>{{ t('password.yourAccount') }}</h1>
     <p class="subtitle">
       {{ t('password.signedInAs') }} <strong>{{ portal.username }}</strong
-      ><span v-if="portal.group"> · {{ portal.group }}</span>
+      ><span v-if="portal.groups.length"> · {{ portal.groups.join(', ') }}</span>
     </p>
 
     <div class="cols">

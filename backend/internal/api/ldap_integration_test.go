@@ -54,7 +54,7 @@ func TestFixtureLDAP(t *testing.T) {
 	for _, group := range []string{"sales", "hr"} {
 		call("POST", "groups", `{"name":"`+group+`"}`, admin, 200)
 	}
-	call("POST", "users", `{"username":"alice","name":"Alice","email":"alice@fixture.test","group":"sales","password":"initial-fixture"}`, admin, 200)
+	call("POST", "users", `{"username":"alice","name":"Alice","email":"alice@fixture.test","groups":["sales"],"password":"initial-fixture"}`, admin, 200)
 	login := func(password string) string {
 		w := call("POST", "portal/login", `{"username":"Alice","password":"`+password+`"}`, "", 200)
 		return strings.SplitN(w.Header().Get("Set-Cookie"), ";", 2)[0]
@@ -66,10 +66,13 @@ func TestFixtureLDAP(t *testing.T) {
 		}
 	}
 	group("sales")
-	call("POST", "users/alice/group", `{"group":"absent"}`, admin, 400)
+	call("POST", "users/alice/groups", `{"groups":["sales","absent"]}`, admin, 400)
+	call("POST", "users/alice/groups", `{"groups":[]}`, admin, 400)
 	group("sales")
-	call("POST", "users/alice/group", `{"group":"hr"}`, admin, 200)
-	group("hr")
+	call("POST", "users/alice/groups", `{"groups":["sales","hr"]}`, admin, 200)
+	group(`"groups":["hr","sales"]`)
+	call("POST", "users/alice/groups", `{"groups":["hr"]}`, admin, 200)
+	group(`"groups":["hr"]`)
 	call("POST", "users/alice/reset-password", `{"password":"new-fixture"}`, admin, 200)
 	call("GET", "portal/me", "", first, 401)
 	second := login("new-fixture")

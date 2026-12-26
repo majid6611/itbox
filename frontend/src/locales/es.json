@@ -653,7 +653,6 @@
     "noIdentity": "El módulo Identidades aún no está instalado, así que no hay cuentas que gestionar. Instálelo primero desde la:",
     "noGroups": "Todavía no hay grupos; cree uno abajo antes de añadir usuarios (cada usuario necesita un grupo).",
     "fullName": "Nombre completo",
-    "selectGroup": "Elija un grupo",
     "passwordHint": "Al menos 8 caracteres, o vacío",
     "createUser": "Crear usuario",
     "status": "Estado",

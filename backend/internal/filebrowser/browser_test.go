@@ -16,6 +16,14 @@ import (
 
 var ctx = context.Background()
 
+// only is the group list of someone in one group, or in none.
+func only(group string) []string {
+	if group == "" {
+		return nil
+	}
+	return []string{group}
+}
+
 func setup(t *testing.T, self, group string) (*Browser, *fakedav.Server, *Index) {
 	t.Helper()
 	srv := fakedav.New()
@@ -24,7 +32,7 @@ func setup(t *testing.T, self, group string) (*Browser, *fakedav.Server, *Index)
 		srv.Dir(d)
 	}
 	idx := NewIndex()
-	return New(webdavfs.NewClient(srv.URL, "admin", "pw"), self, group, idx), srv, idx
+	return New(webdavfs.NewClient(srv.URL, "admin", "pw"), self, only(group), idx), srv, idx
 }
 
 func names(items []Item) string {

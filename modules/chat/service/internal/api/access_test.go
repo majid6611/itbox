@@ -64,4 +64,18 @@ func TestPrivateConversations(t *testing.T) {
 	if ok, err := s.isGroupMember(ctx, 1, "alice"); err != nil || ok {
 		t.Fatalf("membership after removal: %v, %v", ok, err)
 	}
+	// Unread counts cover every channel the person is in, and no other.
+	if _, err := pool.Exec(ctx, `INSERT INTO chat_messages(sender_username,group_name,content)
+		VALUES ('bob','partners','p'), ('bob','payroll','q'), ('bob','accounting','r')`); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := s.unreadSummary(ctx, "nadia", []string{"partners", "payroll"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]bool{"group:partners": true, "group:payroll": true, "group:accounting": false} {
+		if (sum.Latest[key] != 0) != want {
+			t.Errorf("latest[%s] = %d", key, sum.Latest[key])
+		}
+	}
 }

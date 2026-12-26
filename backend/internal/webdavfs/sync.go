@@ -3,6 +3,7 @@ package webdavfs
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
@@ -70,7 +71,7 @@ func writeConfig(ctx context.Context, docker VolumeRW, volume, containerName str
 	return nil
 }
 
-// rulesFor confines a user to their own folder, their group's folder, and
+// rulesFor confines a user to their own folder, their groups' folders, and
 // the shared folder — explicitly denying every other known user's and
 // group's folder ("fully private" rather than relying on a permissive
 // global default). Root gets an explicit read-only rule so connecting to
@@ -78,7 +79,7 @@ func writeConfig(ctx context.Context, docker VolumeRW, volume, containerName str
 // shared-drive feel for non-technical users) — everything under those
 // other names is still denied by the more specific rules below (more
 // specific path prefixes win — verified empirically, not assumed).
-func rulesFor(self string, allUsernames []string, myGroup string, allGroups []string) []configRule {
+func rulesFor(self string, allUsernames, myGroups, allGroups []string) []configRule {
 	rules := []configRule{
 		{Path: "/", Permissions: "R"},
 		{Path: "/" + self + "/", Permissions: "CRUD"},
@@ -87,8 +88,8 @@ func rulesFor(self string, allUsernames []string, myGroup string, allGroups []st
 		// own admin login reaches it, never a mounted drive.
 		{Path: "/" + TrashFolder + "/", Permissions: "none"},
 	}
-	if myGroup != "" {
-		rules = append(rules, configRule{Path: "/" + myGroup + "/", Permissions: "CRUD"})
+	for _, g := range myGroups {
+		rules = append(rules, configRule{Path: "/" + g + "/", Permissions: "CRUD"})
 	}
 	for _, u := range allUsernames {
 		if u == self {
@@ -97,7 +98,7 @@ func rulesFor(self string, allUsernames []string, myGroup string, allGroups []st
 		rules = append(rules, configRule{Path: "/" + u + "/", Permissions: "none"})
 	}
 	for _, g := range allGroups {
-		if g == myGroup {
+		if slices.Contains(myGroups, g) {
 			continue
 		}
 		rules = append(rules, configRule{Path: "/" + g + "/", Permissions: "none"})
@@ -105,7 +106,7 @@ func rulesFor(self string, allUsernames []string, myGroup string, allGroups []st
 	return rules
 }
 
-func applyRules(cfg *config, allLDAPUsernames []string, groupOf map[string]string, allGroups []string) {
+func applyRules(cfg *config, allLDAPUsernames []string, groupsOf map[string][]string, allGroups []string) {
 	ldapSet := make(map[string]bool, len(allLDAPUsernames))
 	for _, u := range allLDAPUsernames {
 		ldapSet[u] = true
@@ -115,17 +116,17 @@ func applyRules(cfg *config, allLDAPUsernames []string, groupOf map[string]strin
 			continue // e.g. the module's own admin account — not LDAP-managed, leave alone
 		}
 		cfg.Users[i].Permissions = "none"
-		cfg.Users[i].Rules = rulesFor(cfg.Users[i].Username, allLDAPUsernames, groupOf[cfg.Users[i].Username], allGroups)
+		cfg.Users[i].Rules = rulesFor(cfg.Users[i].Username, allLDAPUsernames, groupsOf[cfg.Users[i].Username], allGroups)
 	}
 }
 
 // SyncUser adds or updates one user's WebDAV login to match their current
 // LDAP password, then rebuilds folder-access rules for every LDAP-managed
-// user (allLDAPUsernames/groupOf/allGroups — the full current directory
+// user (allLDAPUsernames/groupsOf/allGroups — the full current directory
 // state, not just this one) so each person stays confined to their own
-// folder, their group's folder, and "shared". One read-modify-write and
+// folder, their groups' folders, and "shared". One read-modify-write and
 // one restart, regardless of how many users are affected.
-func SyncUser(ctx context.Context, docker VolumeRW, volume, containerName, username, password string, allLDAPUsernames []string, groupOf map[string]string, allGroups []string) error {
+func SyncUser(ctx context.Context, docker VolumeRW, volume, containerName, username, password string, allLDAPUsernames []string, groupsOf map[string][]string, allGroups []string) error {
 	cfg, err := readConfig(ctx, docker, volume)
 	if err != nil {
 		return err
@@ -143,7 +144,7 @@ func SyncUser(ctx context.Context, docker VolumeRW, volume, containerName, usern
 		cfg.Users = append(cfg.Users, configUser{Username: username, Password: hashPassword(password), Permissions: "none"})
 	}
 
-	applyRules(cfg, allLDAPUsernames, groupOf, allGroups)
+	applyRules(cfg, allLDAPUsernames, groupsOf, allGroups)
 
 	return writeConfig(ctx, docker, volume, containerName, cfg)
 }
@@ -152,12 +153,12 @@ func SyncUser(ctx context.Context, docker VolumeRW, volume, containerName, usern
 // without changing any passwords — for when group structure changes
 // (a group is created/deleted, or someone moves to a different group) but
 // no particular user's login is being touched.
-func RebuildRules(ctx context.Context, docker VolumeRW, volume, containerName string, allLDAPUsernames []string, groupOf map[string]string, allGroups []string) error {
+func RebuildRules(ctx context.Context, docker VolumeRW, volume, containerName string, allLDAPUsernames []string, groupsOf map[string][]string, allGroups []string) error {
 	cfg, err := readConfig(ctx, docker, volume)
 	if err != nil {
 		return err
 	}
-	applyRules(cfg, allLDAPUsernames, groupOf, allGroups)
+	applyRules(cfg, allLDAPUsernames, groupsOf, allGroups)
 	return writeConfig(ctx, docker, volume, containerName, cfg)
 }
 

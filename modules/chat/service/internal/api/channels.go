@@ -14,7 +14,7 @@ type ListChannelsInput struct {
 
 type ListChannelsOutput struct {
 	Body struct {
-		// A channel is just the employee's own LDAP group — no separate
+		// A channel is just one of the employee's LDAP groups — no separate
 		// "create a channel" step. Restricted to the group(s) the caller
 		// actually belongs to, same as list-my-chat-groups is restricted
 		// to private groups they're a member of; the read/write message
@@ -45,14 +45,12 @@ func registerChannels(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		group, err := s.employeeGroup(ctx, username)
+		groups, err := s.employeeGroups(ctx, username)
 		if err != nil {
 			return nil, internalError("look up group", err)
 		}
 		out := &ListChannelsOutput{}
-		if group != "" {
-			out.Body.Channels = []string{group}
-		}
+		out.Body.Channels = append([]string{}, groups...)
 		return out, nil
 	})
 
