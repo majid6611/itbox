@@ -1,6 +1,9 @@
 package modules
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestMissingRequirement(t *testing.T) {
 	installed := map[string]bool{}
@@ -32,5 +35,19 @@ func TestOfficeManifest(t *testing.T) {
 	}
 	if got := moduleMemory(m); got != 2<<30 {
 		t.Errorf("memory ceiling = %d", got)
+	}
+}
+
+// A slow-starting module must not have its update rolled back for being slow.
+func TestUpdateWaitsAsLongAsTheModuleNeeds(t *testing.T) {
+	if got := healthTimeout(&Manifest{}); got != updateHealthTimeout {
+		t.Errorf("default = %v", got)
+	}
+	m, err := LoadManifest("../../../modules/office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := healthTimeout(m); got != 10*time.Minute {
+		t.Errorf("office = %v", got)
 	}
 }

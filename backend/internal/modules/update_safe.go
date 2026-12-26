@@ -19,6 +19,10 @@ import (
 // and stay up before the update is judged failed and rolled back.
 const updateHealthTimeout = 90 * time.Second
 
+func healthTimeout(manifest *Manifest) time.Duration {
+	return max(updateHealthTimeout, time.Duration(manifest.StartSeconds)*time.Second)
+}
+
 // applyBundle puts a downloaded module version in place without risking
 // what the module already holds:
 //
@@ -115,7 +119,7 @@ func (m *Manager) applyBundle(ctx context.Context, moduleID, version string, bun
 	start := status.Status != "stopped"
 	err = m.doInstall(ctx, moduleID, manifest, status.Config, start)
 	if err == nil && start {
-		err = m.WaitHealthy(ctx, moduleID, updateHealthTimeout)
+		err = m.WaitHealthy(ctx, moduleID, healthTimeout(manifest))
 	}
 	if err == nil {
 		return nil
@@ -137,7 +141,7 @@ func (m *Manager) applyBundle(ctx context.Context, moduleID, version string, bun
 		return fmt.Errorf("update to %s failed (%v) and starting version %s again also failed: %w", manifest.Version, err, old.Version, rerr)
 	}
 	if start {
-		if rerr := m.WaitHealthy(ctx, moduleID, updateHealthTimeout); rerr != nil {
+		if rerr := m.WaitHealthy(ctx, moduleID, healthTimeout(old)); rerr != nil {
 			m.markError(moduleID, rerr)
 			return fmt.Errorf("update to %s failed (%v); restored version %s but it isn't healthy either: %w", manifest.Version, err, old.Version, rerr)
 		}

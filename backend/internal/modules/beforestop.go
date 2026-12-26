@@ -28,11 +28,13 @@ func runBeforeStop(ctx context.Context, manifest *Manifest, container func(servi
 	}
 }
 
-// beforeStop does the same for an installed module whose container is running.
-func (m *Manager) beforeStop(ctx context.Context, moduleID string) {
+// beforeStop does the same for an installed module whose container is running,
+// and says whether it did. The module must then be stopped.
+func (m *Manager) beforeStop(ctx context.Context, moduleID string) bool {
 	manifest, _ := m.registry.Get(moduleID)
 	if manifest == nil || manifest.BeforeStop == nil || !m.docker.ContainerRunning(ctx, m.ContainerName(moduleID, manifest.BeforeStop.Service)) {
-		return
+		return false
 	}
 	runBeforeStop(ctx, manifest, func(service string) string { return m.ContainerName(moduleID, service) }, m.docker.Exec)
+	return true
 }

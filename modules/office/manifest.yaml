@@ -9,6 +9,8 @@ category: collaboration
 version: "1.0.0"
 compose_file: docker-compose.yaml
 needs_disk_mb: 4096
+# The first start builds the editor's font list and takes a few minutes.
+start_seconds: 600
 requires:
   - fileshare-webdav
 config_schema:

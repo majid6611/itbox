@@ -15,7 +15,7 @@ const password = process.env.OFFICE_PASSWORD ?? ''
 const group = process.env.OFFICE_GROUP ?? 'sales'
 
 test.skip(!base, 'set OFFICE_URL to run the office editor test')
-test.describe.configure({ mode: 'serial', timeout: 240_000 })
+test.describe.configure({ mode: 'serial', timeout: 600_000 })
 
 let browser: Browser
 test.beforeAll(async () => {
@@ -82,6 +82,13 @@ async function save(page: Page) {
 const leave = async (page: Page) => {
   await page.getByRole('link', { name: 'Back to Files' }).click()
   await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible()
+}
+
+// After a (re)start the editor takes a few minutes before it answers.
+async function editorUp(page: Page) {
+  await expect
+    .poll(async () => (await page.request.get('/office-editor/healthcheck').catch(() => null))?.text(), { timeout: 420_000, intervals: [5000] })
+    .toBe('true')
 }
 
 const stamp = Date.now().toString(36)
@@ -205,7 +212,28 @@ test('disabling the module writes open documents to the share first', async () =
     await expect.poll(() => content(a, path), { timeout: 60_000 }).toContain('NeverPressedSave')
   } finally {
     expect((await admin.request.post('/api/modules/office/enable', { timeout: 180_000 })).ok()).toBeTruthy()
+    await editorUp(a)
   }
+  await admin.close()
+  await a.context().close()
+})
+
+// An update is a reinstall over the running module: the editor must come back.
+test('reinstalling the module leaves a working editor', async () => {
+  const email = process.env.OFFICE_ADMIN_EMAIL
+  test.skip(!email, 'set OFFICE_ADMIN_EMAIL and OFFICE_ADMIN_PASSWORD')
+  const a = await signIn(users[0])
+  const admin = await browser.newContext({ baseURL: base, ignoreHTTPSErrors: true })
+  expect((await admin.request.post('/api/auth/login', { data: { email, password: process.env.OFFICE_ADMIN_PASSWORD } })).ok()).toBeTruthy()
+  expect((await admin.request.post('/api/modules/office/install', { data: {} })).ok()).toBeTruthy()
+  // The install runs in the background: first the platform finishes, then the
+  // new container gets ready.
+  await expect
+    .poll(async () => (await (await admin.request.get('/api/modules')).json()).statuses.find((s: { module_id: string }) => s.module_id === 'office')?.status, { timeout: 300_000, intervals: [3000] })
+    .toBe('running')
+  await editorUp(a)
+  const made = await a.request.post('/api/portal/office/new', { data: { path: group, kind: 'docx', name: `Again ${stamp}` } })
+  await open(a, (await made.json()).path)
   await admin.close()
   await a.context().close()
 })

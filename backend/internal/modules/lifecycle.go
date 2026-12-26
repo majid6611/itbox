@@ -570,7 +570,13 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 	status := "stopped"
 	if start {
 		status = "running"
-		m.beforeStop(ctx, moduleID) // an update or reinstall replaces the running container
+		// An update or reinstall over a running module. Its hook leaves it
+		// shutting down, so take it down: "up" alone keeps an unchanged container.
+		if m.beforeStop(ctx, moduleID) {
+			if err := m.docker.ComposeDown(ctx, dataDir, m.projectName(moduleID)); err != nil {
+				return fmt.Errorf("compose down: %w", err)
+			}
+		}
 		if err := m.docker.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
 			return fmt.Errorf("compose up: %w", err)
 		}

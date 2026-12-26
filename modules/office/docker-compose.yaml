@@ -18,11 +18,26 @@ services:
     image: onlyoffice/documentserver:10.0.0@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3
     restart: unless-stopped
     mem_limit: 2g
+    # The image builds its font list in the background after starting and then
+    # restarts itself, dropping whoever had a document open. Build it first,
+    # once per container, and don't let it do it again (GENERATE_FONTS).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - "[ -s /var/www/onlyoffice/documentserver/sdkjs/common/AllFonts.js ] || documentserver-generate-allfonts.sh true; exec /app/ds/run-document-server.sh"
+    # Not offered to anyone until it answers.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1/healthcheck | grep -q true"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 10m
     environment:
       JWT_SECRET: ${jwt_secret}
       # It fetches and saves files through the backend, which has a private
       # address. Every request is signed with JWT_SECRET.
       ALLOW_PRIVATE_IP_ADDRESS: "true"
+      GENERATE_FONTS: "false"
     volumes:
       # The editor's cache. Unsaved typing is NOT here: the free edition keeps
       # it in memory, so the platform asks for a save every minute.

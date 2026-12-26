@@ -64,26 +64,36 @@ numbered copy. Nothing is overwritten or recreated in its place silently.
 **Languages.** The editor follows the person's language, or English where
 ONLYOFFICE lacks it.
 
-## Found in the test (ONLYOFFICE 10.0.0)
+## Found while building (ONLYOFFICE 10.0.0)
 
-- Two people co-editing and saving worked; the test files kept tables, images,
-  formulas, charts, dropdowns and conditional colouring.
-- About 600 MB of memory with two users on small files; 3.1 GB on disk.
-- Persian shows disconnected letters in Calibri, Cambria and Tahoma. Arial and
-  DejaVu Sans are fine. New files use Arial; existing files are left as they are.
-- The editor service restarted once about two minutes after first start and
-  an open editor lost its connection.
+- **Unsaved typing is only in the editor's memory.** The free edition has no
+  database, so a restart lost it. The platform now asks for a save of every
+  open document once a minute, and before it stops the module. A crash, reboot
+  or power cut can still lose about the last minute.
+- The editor rebuilt its font list after starting and then restarted itself.
+  The list is now built before it starts: about 2 minutes on a new install or
+  update (on a developer laptop), 14 seconds after a reboot.
+- About 280-600 MB of memory with a few users; 3.1 GB on disk. Ceiling 2 GB.
+- No limit on people editing: the server reports none. 22 editors at once could
+  not be tried, the test laptop's browser ran out of memory first.
+- Persian shows disconnected letters in Calibri, Cambria and Tahoma. New files
+  use Arial; existing files are left as they are.
+- An empty (0 byte) document opens as a blank one, as Windows creates them.
 
-## To check before calling it done
+## Licence
 
-- Real company files, large spreadsheets, more than 20 people editing.
-- The licence terms added in ONLYOFFICE 9.4 (attribution, logo) allow us to
-  ship it as part of this product.
-- Memory under real use, and the minimum server size we tell customers.
-- The editor works through the platform's own address, over both HTTP on the
-  LAN and HTTPS.
-- Updating or restarting the module while files are open loses no changes.
-- The first-start restart does not leave people disconnected.
+AGPLv3 with added terms (`LICENSE.txt` in the image). We ship the image
+unchanged. We must keep its notices and attribution; we get no right to its
+name or logo, and the server reports rebranding as not allowed. So the
+ONLYOFFICE logo stays, and the editor must not be presented as our own. If we
+ever modify it, we must mark it as modified and publish the source. This is a
+reading of the text, not legal advice.
+
+## Still to check
+
+- Real company files and large spreadsheets.
+- Memory with many people at once, on the smallest server we sell, and from
+  that the minimum size we tell customers.
 
 ## Left to the builder
 

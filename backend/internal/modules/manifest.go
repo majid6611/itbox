@@ -64,6 +64,10 @@ type Manifest struct {
 	// useless without them (the office editor without a file share).
 	Requires []string `yaml:"requires,omitempty" json:"requires,omitempty"`
 
+	// StartSeconds is how long an update may wait for the module to become
+	// healthy, for one that needs longer than the usual limit.
+	StartSeconds int `yaml:"start_seconds,omitempty" json:"-"`
+
 	BeforeStop *BeforeStop `yaml:"before_stop,omitempty" json:"-"`
 
 	// NeedsDiskMB is roughly the disk the module's images and data take once
