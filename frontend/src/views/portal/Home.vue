@@ -116,6 +116,9 @@ const cards = computed(() => {
   if (portalModules.fileshareHostname) {
     list.push({ to: { name: 'portal-files' }, icon: 'folder', title: t('nav.files'), text: t('home.filesText') })
   }
+  if (portalModules.modules.tasks) {
+    list.push({ to: { name: 'portal-tasks' }, icon: 'tasks', title: t('nav.tasks'), text: t('home.tasksText') })
+  }
   if (portalModules.modules['meeting-transcripts']) {
     list.push({ to: { name: 'portal-transcripts' }, icon: 'logs', title: t('nav.transcripts'), text: t('home.transcriptsText') })
   }

@@ -29,6 +29,8 @@ const Files = () => import('../views/portal/Files.vue')
 const Office = () => import('../views/portal/Office.vue')
 const Home = () => import('../views/portal/Home.vue')
 const Account = () => import('../views/portal/Account.vue')
+const TaskBoards = () => import('../views/portal/TaskBoards.vue')
+const TaskBoard = () => import('../views/portal/TaskBoard.vue')
 const FileShare = () => import('../views/FileShare.vue')
 
 const router = createRouter({
@@ -51,6 +53,8 @@ const router = createRouter({
     { path: '/voip', name: 'voip', component: Voip },
     { path: '/transcripts/:id?', name: 'transcripts', component: Transcripts, props: (to) => ({ id: to.params.id || undefined, admin: true }) },
     { path: '/portal/transcripts/:id?', name: 'portal-transcripts', component: Transcripts, props: (to) => ({ id: to.params.id || undefined }) },
+    { path: '/portal/tasks', name: 'portal-tasks', component: TaskBoards },
+    { path: '/portal/tasks/:id(\\d+)', name: 'portal-task-board', component: TaskBoard },
     { path: '/portal/login', name: 'portal-login', component: PortalLogin },
     { path: '/portal', name: 'portal-home', component: Home },
     { path: '/portal/wiki/:pathMatch(.*)*', name: 'portal-wiki', component: Wiki },

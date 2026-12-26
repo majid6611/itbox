@@ -24,6 +24,7 @@ withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
     </template>
     <template v-else-if="name === 'search'"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></template>
     <template v-else-if="name === 'arrow'"><path d="M5 12h14m-5-5 5 5-5 5" /></template>
+    <template v-else-if="name === 'tasks'"><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="10" rx="1.5" /><rect x="17" y="4" width="4" height="13" rx="1.5" /></template>
     <template v-else-if="name === 'dashboard'">
       <rect x="3" y="3" width="7.5" height="7.5" rx="1.8" />
       <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8" />
