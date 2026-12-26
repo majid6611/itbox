@@ -7,7 +7,7 @@ description: >-
   straight into the conversation, the same way sharing any other link
   already works there.
 category: collaboration
-version: "1.0.6"
+version: "1.0.7"
 compose_file: docker-compose.yaml
 # Jitsi's web frontend hardcodes wss:// for call signaling with no plain
 # HTTP fallback — confirmed by reading its own config template — so this
@@ -47,5 +47,7 @@ config_schema:
     type: secret
     hidden: true
 soft_dependencies: []
+# Installing it adds transcription to calls (see docker-compose.yaml).
+addons: [meeting-transcripts]
 
 needs_disk_mb: 1536

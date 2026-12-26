@@ -515,6 +515,7 @@ func (m *Manager) Install(ctx context.Context, moduleID string, config map[strin
 			return
 		}
 		syslog.Info(moduleID, "Installed (version %s)", manifest.Version)
+		m.refreshHosts(moduleID)
 	}()
 
 	return nil
@@ -558,6 +559,10 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 			v = generated
 		}
 		resolved[field.Key] = v
+	}
+
+	for k, v := range addonEnv(manifest.Addons, func(id string) bool { return m.moduleRunning(ctx, id) }) {
+		resolved[k] = v
 	}
 
 	dataDir := m.projectDir(moduleID)
@@ -628,6 +633,9 @@ func (m *Manager) Disable(_ context.Context, moduleID string) error {
 
 	ctx, cancel := longOp()
 	defer cancel()
+	if err := m.checkNoAddons(ctx, moduleID); err != nil {
+		return err
+	}
 	m.beforeStop(ctx, moduleID)
 
 	if err := m.proxy.RemoveRoutes(ctx, moduleID); err != nil {
@@ -640,8 +648,11 @@ func (m *Manager) Disable(_ context.Context, moduleID string) error {
 	if err := m.docker.ComposeDown(ctx, dataDir, m.projectName(moduleID)); err != nil {
 		return fmt.Errorf("compose down: %w", err)
 	}
-	_, err = m.db.Exec(ctx, `UPDATE installed_modules SET status = 'stopped', updated_at = now() WHERE module_id = $1`, moduleID)
-	return err
+	if _, err = m.db.Exec(ctx, `UPDATE installed_modules SET status = 'stopped', updated_at = now() WHERE module_id = $1`, moduleID); err != nil {
+		return err
+	}
+	go m.refreshHosts(moduleID)
+	return nil
 }
 
 func (m *Manager) Enable(_ context.Context, moduleID string) error {
@@ -652,7 +663,11 @@ func (m *Manager) Enable(_ context.Context, moduleID string) error {
 	defer done()
 	ctx, cancel := longOp()
 	defer cancel()
-	return m.enableLocked(ctx, moduleID)
+	if err := m.enableLocked(ctx, moduleID); err != nil {
+		return err
+	}
+	go m.refreshHosts(moduleID)
+	return nil
 }
 
 // The caller owns the module lifecycle lock.
@@ -700,6 +715,9 @@ func (m *Manager) Uninstall(_ context.Context, moduleID string) error {
 
 	ctx, cancel := longOp()
 	defer cancel()
+	if err := m.checkNoAddons(ctx, moduleID); err != nil {
+		return err
+	}
 	m.beforeStop(ctx, moduleID)
 
 	if err := m.proxy.RemoveRoutes(ctx, moduleID); err != nil {
@@ -723,8 +741,11 @@ func (m *Manager) Uninstall(_ context.Context, moduleID string) error {
 	`, moduleID); err != nil {
 		return fmt.Errorf("keep module config: %w", err)
 	}
-	_, err = m.db.Exec(ctx, `DELETE FROM installed_modules WHERE module_id = $1`, moduleID)
-	return err
+	if _, err = m.db.Exec(ctx, `DELETE FROM installed_modules WHERE module_id = $1`, moduleID); err != nil {
+		return err
+	}
+	go m.refreshHosts(moduleID)
+	return nil
 }
 
 // ListStatuses returns the catalog joined with each module's installed

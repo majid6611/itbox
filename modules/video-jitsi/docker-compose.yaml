@@ -61,6 +61,12 @@ services:
       # one side) and the switch itself interrupts the call. The bridge is on
       # the office network at a known address, so use it always.
       ENABLE_P2P: "false"
+      # Shows Jitsi's "Closed captions" button, which is how a person turns
+      # transcription on. Only with the Meeting Transcripts module installed.
+      ENABLE_TRANSCRIPTIONS: "${ADDON_MEETING_TRANSCRIPTS}"
+    configs:
+      - source: web_custom
+        target: /config/custom-config.js
     depends_on:
       - prosody
       - jicofo
@@ -81,12 +87,13 @@ services:
       ENABLE_XMPP_WEBSOCKET: "1"
       JICOFO_AUTH_PASSWORD: ${jicofo_auth_password}
       JVB_AUTH_PASSWORD: ${jvb_auth_password}
-      # Unset entirely by default (confirmed: no external_services/
-      # turncredentials module loads at all without these) — a public STUN
-      # server for ICE candidate gathering, standard practice for a
-      # self-hosted single-JVB deployment with no TURN relay of its own.
-      STUN_HOST: "stun.l.google.com"
-      STUN_PORT: "19302"
+      # No STUN server on purpose: calls go through our own bridge at a
+      # known address, and nothing here should talk to an outside service.
+      ENABLE_TRANSCRIPTIONS: "${ADDON_MEETING_TRANSCRIPTS}"
+      XMPP_MUC_MODULES: itbox_transcripts
+    configs:
+      - source: prosody_transcripts
+        target: /prosody-plugins-custom/mod_itbox_transcripts.lua
     networks:
       meet:
         aliases:
@@ -102,6 +109,10 @@ services:
     environment:
       TZ: "UTC"
       JICOFO_AUTH_PASSWORD: ${jicofo_auth_password}
+      ENABLE_TRANSCRIPTIONS: "${ADDON_MEETING_TRANSCRIPTS}"
+    configs:
+      - source: jicofo_custom
+        target: /config/custom-jicofo.conf
     depends_on:
       - prosody
     networks:
@@ -144,3 +155,51 @@ services:
       - prosody
     networks:
       - meet
+
+# The wiring for the Meeting Transcripts add-on. "itbox-transcripts" is that
+# module's service on this module's network.
+configs:
+  web_custom:
+    content: |
+      if (${ADDON_MEETING_TRANSCRIPTS}) {
+        // Jitsi's dialog otherwise also offers to record in the browser.
+        config.localRecording = { disable: true };
+      }
+  jicofo_custom:
+    content: |
+      jicofo.transcription {
+        url-template = "ws://itbox-transcripts:9090/capture?sessionId={{MEETING_ID}}"
+      }
+  prosody_transcripts:
+    content: |
+      -- Lets a person turn transcription on, and tells the transcripts service
+      -- who is in which call (the audio only carries an id).
+      if os.getenv("ENABLE_TRANSCRIPTIONS") ~= "1" then return end
+      local http = require "net.http"
+      local json = require "util.json"
+      local jid = require "util.jid"
+
+      module:hook("muc-room-created", function (event)
+        local room = event.room
+        room.jitsiMetadata = room.jitsiMetadata or {}
+        room.jitsiMetadata.asyncTranscription = true
+      end, -2)
+
+      local function report(event)
+        local room, occupant = event.room, event.occupant
+        if not (room and occupant and room._data.meetingId) then return end
+        local endpoint = jid.resource(occupant.nick)
+        local presence = event.stanza or occupant:get_presence()
+        local name = presence and presence:get_child_text("nick", "http://jabber.org/protocol/nick")
+        if not name or endpoint == "focus" then return end
+        http.request("http://itbox-transcripts:9090/speaker", {
+          method = "POST",
+          headers = { ["Content-Type"] = "application/json" },
+          body = json.encode({
+            meeting_id = room._data.meetingId, room = jid.node(room.jid),
+            endpoint_id = endpoint, name = name,
+          }),
+        }, function () end)
+      end
+      module:hook("muc-occupant-joined", report, -10)
+      module:hook("muc-occupant-pre-change", report, -10)

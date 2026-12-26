@@ -64,6 +64,9 @@ type Manifest struct {
 	// useless without them (the office editor without a file share).
 	Requires []string `yaml:"requires,omitempty" json:"requires,omitempty"`
 
+	// Addons lists modules that change how this one is set up; see addons.go.
+	Addons []string `yaml:"addons,omitempty" json:"-"`
+
 	// StartSeconds is how long an update may wait for the module to become
 	// healthy, for one that needs longer than the usual limit.
 	StartSeconds int `yaml:"start_seconds,omitempty" json:"-"`
