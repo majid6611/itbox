@@ -32,9 +32,10 @@ type refusal struct {
 	extra  map[string]any
 }
 
-func (r refusal) Error() string { return r.detail }
+// A pointer, so errors.Is can tell the fixed refusals apart.
+func (r *refusal) Error() string { return r.detail }
 
-func refuse(status int, detail string) error { return refusal{status: status, detail: detail} }
+func refuse(status int, detail string) error { return &refusal{status: status, detail: detail} }
 
 var errNoBoard = refuse(http.StatusNotFound, "This board does not exist, or you are not on it.")
 
@@ -52,6 +53,14 @@ func (a *App) Handler() http.Handler {
 	emp("DELETE /boards/{id}", a.deleteBoard)
 	emp("PUT /boards/{id}/members/{user}", a.putMember)
 	emp("DELETE /boards/{id}/members/{user}", a.removeMember)
+	emp("POST /boards/{id}/columns", a.addColumn)
+	emp("PATCH /boards/{id}/columns/{col}", a.renameColumn)
+	emp("POST /boards/{id}/columns/{col}/move", a.moveColumn)
+	emp("DELETE /boards/{id}/columns/{col}", a.removeColumn)
+	emp("POST /boards/{id}/cards", a.addCard)
+	emp("GET /cards/{card}", a.getCard)
+	emp("PATCH /cards/{card}", a.saveCard)
+	emp("POST /cards/{card}/move", a.moveCard)
 	emp("GET /people", func(r *http.Request, _ string) (any, error) { return a.people(r.Context()) })
 	return mux
 }
@@ -82,10 +91,10 @@ func answer(w http.ResponseWriter, r *http.Request, out any, err error) {
 	w.Header().Set("Cache-Control", "no-store")
 	status := http.StatusOK
 	if err != nil {
-		var no refusal
+		var no *refusal
 		if !errors.As(err, &no) {
 			dbx.SystemLog("error", "%s %s: %v", r.Method, r.URL.Path, err)
-			no = refusal{status: http.StatusInternalServerError, detail: "Something went wrong."}
+			no = &refusal{status: http.StatusInternalServerError, detail: "Something went wrong."}
 		}
 		body := map[string]any{"detail": no.detail}
 		for k, v := range no.extra {
