@@ -54,7 +54,9 @@ function moveColumn({ item, before }: Drop) {
   cols.splice(at < 0 ? cols.length : at, 0, column)
   void act(() => api.post(`${base()}/columns/${item}/move`, { before }))
 }
-const cardDrag: SortableValue = { options: { group: 'cards', draggable: 'li' }, dragging: setDragging, drop: moveCard }
+// No sliding animation for cards: the library forces a fresh layout for every
+// card it slides, which stalls a long column for a quarter of a second or more.
+const cardDrag: SortableValue = { options: { group: 'cards', draggable: 'li', animation: 0 }, dragging: setDragging, drop: moveCard }
 // Sortable reads a sideways list as if it ran left to right: in Persian it
 // takes every pointer position for "past the last column". Off-screen stops at
 // both ends (see .stop) give it ends that the pointer is never past.
