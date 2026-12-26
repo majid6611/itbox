@@ -61,6 +61,14 @@ func (a *App) Handler() http.Handler {
 	emp("GET /cards/{card}", a.getCard)
 	emp("PATCH /cards/{card}", a.saveCard)
 	emp("POST /cards/{card}/move", a.moveCard)
+	emp("POST /cards/{card}/archive", a.archiveCard)
+	emp("POST /cards/{card}/restore", a.restoreCard)
+	emp("DELETE /cards/{card}", a.deleteCard)
+	emp("GET /boards/{id}/archived", a.archived)
+	mux.HandleFunc("GET /api/tasks/boards", a.admin(a.allBoards))
+	mux.HandleFunc("PUT /api/tasks/boards/{id}/admins/{user}", a.admin(a.appointAdmin))
+	mux.HandleFunc("DELETE /api/tasks/boards/{id}", a.admin(a.removeBoard))
+	mux.HandleFunc("GET /api/tasks/people", a.admin(func(r *http.Request) (any, error) { return a.people(r.Context()) }))
 	emp("GET /people", func(r *http.Request, _ string) (any, error) { return a.people(r.Context()) })
 	return mux
 }

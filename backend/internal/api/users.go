@@ -673,6 +673,9 @@ func registerUsers(api huma.API, s *Server) {
 		if _, err := s.DB.Exec(ctx, `DELETE FROM disabled_users WHERE lower(username) = $1`, in.Username); err != nil {
 			log.Printf("clear disabled flag for deleted user %s: %v", in.Username, err)
 		}
+		if err := s.leaveTaskBoards(ctx, in.Username); err != nil {
+			log.Printf("remove %s from task boards: %v", in.Username, err)
+		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
 		return out, nil
