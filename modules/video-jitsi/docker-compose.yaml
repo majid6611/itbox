@@ -63,7 +63,7 @@ services:
       ENABLE_P2P: "false"
       # Shows Jitsi's "Closed captions" button, which is how a person turns
       # transcription on. Only with the Meeting Transcripts module installed.
-      ENABLE_TRANSCRIPTIONS: "${ADDON_MEETING_TRANSCRIPTS}"
+      ENABLE_TRANSCRIPTIONS: "${ADDON_MEETING_TRANSCRIPTS:-0}"
     configs:
       - source: web_custom
         target: /config/custom-config.js
@@ -89,7 +89,7 @@ services:
       JVB_AUTH_PASSWORD: ${jvb_auth_password}
       # No STUN server on purpose: calls go through our own bridge at a
       # known address, and nothing here should talk to an outside service.
-      ENABLE_TRANSCRIPTIONS: "${ADDON_MEETING_TRANSCRIPTS}"
+      ENABLE_TRANSCRIPTIONS: "${ADDON_MEETING_TRANSCRIPTS:-0}"
       XMPP_MUC_MODULES: itbox_transcripts
     configs:
       - source: prosody_transcripts
@@ -109,7 +109,7 @@ services:
     environment:
       TZ: "UTC"
       JICOFO_AUTH_PASSWORD: ${jicofo_auth_password}
-      ENABLE_TRANSCRIPTIONS: "${ADDON_MEETING_TRANSCRIPTS}"
+      ENABLE_TRANSCRIPTIONS: "${ADDON_MEETING_TRANSCRIPTS:-0}"
     configs:
       - source: jicofo_custom
         target: /config/custom-jicofo.conf
@@ -161,7 +161,7 @@ services:
 configs:
   web_custom:
     content: |
-      if (${ADDON_MEETING_TRANSCRIPTS}) {
+      if (${ADDON_MEETING_TRANSCRIPTS:-0}) {
         // Jitsi's dialog otherwise also offers to record in the browser.
         config.localRecording = { disable: true };
       }

@@ -2,6 +2,7 @@ package modules
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,5 +39,26 @@ func TestVideoCallsStayOnOurServer(t *testing.T) {
 	}
 	if len(m.Addons) != 1 || m.Addons[0] != "meeting-transcripts" {
 		t.Fatalf("addons = %v", m.Addons)
+	}
+}
+
+// A full restore starts modules one by one: what a module needs comes first.
+func TestRequiredModulesComeFirst(t *testing.T) {
+	needs := map[string][]string{"meeting-transcripts": {"video-jitsi"}, "office": {"fileshare-webdav"}, "a": {"missing"}}
+	got := requiredFirst([]string{"a", "meeting-transcripts", "office", "video-jitsi", "wiki"}, func(id string) []string { return needs[id] })
+	want := []string{"a", "video-jitsi", "meeting-transcripts", "office", "wiki"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// An older platform doesn't fill in ADDON_…; the module must still be valid.
+func TestVideoCallsWorkWithoutTheAddonValue(t *testing.T) {
+	compose, err := os.ReadFile("../../../modules/video-jitsi/docker-compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(compose), "${ADDON_MEETING_TRANSCRIPTS}") {
+		t.Fatal("every use needs a default: ${ADDON_MEETING_TRANSCRIPTS:-0}")
 	}
 }

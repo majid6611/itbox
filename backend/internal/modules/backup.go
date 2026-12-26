@@ -39,7 +39,12 @@ func (m *Manager) InstalledIDs(ctx context.Context) ([]string, error) {
 		}
 		ids = append(ids, id)
 	}
-	return ids, rows.Err()
+	return requiredFirst(ids, func(id string) []string {
+		if manifest, ok := m.registry.Get(id); ok {
+			return manifest.Requires
+		}
+		return nil
+	}), rows.Err()
 }
 
 // RestoreModule holds the lifecycle lock while restoring data and starting

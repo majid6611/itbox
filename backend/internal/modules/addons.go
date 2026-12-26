@@ -90,3 +90,27 @@ func (m *Manager) refresh(ctx context.Context, manifest *Manifest) error {
 	}
 	return m.doInstall(ctx, manifest.ID, manifest, config, true)
 }
+
+// requiredFirst orders ids so that each follows the installed modules it
+// requires, keeping the given order otherwise.
+func requiredFirst(ids []string, requires func(string) []string) []string {
+	out := make([]string, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	var add func(string)
+	add = func(id string) {
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+		for _, r := range requires(id) {
+			if slices.Contains(ids, r) {
+				add(r)
+			}
+		}
+		out = append(out, id)
+	}
+	for _, id := range ids {
+		add(id)
+	}
+	return out
+}
