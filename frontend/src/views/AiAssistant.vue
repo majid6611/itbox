@@ -67,7 +67,7 @@ const canSave = computed(() => !!picked.value && picked.value !== status.value?.
     <template v-if="status">
       <section class="card">
         <h2>{{ t('ai.server') }}</h2>
-        <p>{{ t('ai.hardware', { memory: status.hardware.memory_gb, threads: status.hardware.threads, disk: status.hardware.free_disk_gb }) }}</p>
+        <p>{{ t('ai.hardware', { memory: status.hardware.memory_gb, threads: status.hardware.threads, disk: Math.floor(status.hardware.free_disk_gb) }) }}</p>
         <p v-if="!status.hardware.avx2" class="error-message">{{ t('ai.oldProcessor') }}</p>
         <p v-if="!status.recommended" class="error-message">{{ t('ai.tooSmall') }}</p>
       </section>

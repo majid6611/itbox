@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Reading a Word or PDF file and picking the parts that bear on a question. A
@@ -161,53 +162,83 @@ func docxText(data []byte) (string, error) {
 	return b.String(), nil
 }
 
-// blocksOf splits pages at blank lines. A heading stays with its paragraph.
-func blocksOf(pages []string, numbered bool) []block {
+// paragraphs splits pages at blank lines. A sentence that runs over a page
+// break comes out of a PDF as two paragraphs; they are put back together, or
+// the second half ("times in one month.") is left behind when picking.
+func paragraphs(pages []string, numbered bool) []block {
 	var out []block
 	for n, page := range pages {
 		number := 0
 		if numbered {
 			number = n + 1
 		}
-		heading := ""
-		add := func(text string) {
-			for text != "" {
-				r := []rune(text)
-				if len(r) <= blockMax {
-					out = append(out, block{number, text})
-					return
-				}
-				// Cut after a sentence, or else between words.
-				cut := string(r[:blockMax])
-				at := strings.LastIndex(cut, ". ")
-				if at < len(cut)/2 {
-					at = strings.LastIndex(cut, " ")
-				}
-				if at <= 0 {
-					at = len(cut) - 1
-				}
-				out = append(out, block{number, strings.TrimSpace(cut[:at+1])})
-				text = strings.TrimSpace(text[at+1:])
-			}
-		}
 		for _, para := range strings.Split(strings.ReplaceAll(page, "\r", ""), "\n\n") {
 			para = strings.Join(strings.Fields(para), " ")
-			switch {
-			case para == "":
-			case len([]rune(para)) < headingMax && !strings.HasSuffix(para, "."):
-				heading = strings.TrimSpace(heading + " " + para)
-				if len([]rune(heading)) >= headingMax*2 { // a list, not a heading
-					add(heading)
-					heading = ""
-				}
-			default:
-				add(strings.TrimSpace(heading + " " + para))
+			if para == "" {
+				continue
+			}
+			if i := len(out) - 1; i >= 0 && unfinished(out[i].Text, para) {
+				out[i].Text += " " + para
+				continue
+			}
+			out = append(out, block{number, para})
+		}
+	}
+	return out
+}
+
+// unfinished reports whether next carries on the sentence text stopped in.
+func unfinished(text, next string) bool {
+	first, _ := utf8.DecodeRuneInString(next)
+	last, _ := utf8.DecodeLastRuneInString(text)
+	return unicode.IsLower(first) && (unicode.IsLetter(last) || unicode.IsDigit(last) || last == ',')
+}
+
+// blocksOf makes the paragraphs the right size. A heading stays with its
+// paragraph.
+func blocksOf(pages []string, numbered bool) []block {
+	var out []block
+	heading, number := "", 0
+	add := func(text string) {
+		for text != "" {
+			r := []rune(text)
+			if len(r) <= blockMax {
+				out = append(out, block{number, text})
+				return
+			}
+			// Cut after a sentence, or else between words.
+			cut := string(r[:blockMax])
+			at := strings.LastIndex(cut, ". ")
+			if at < len(cut)/2 {
+				at = strings.LastIndex(cut, " ")
+			}
+			if at <= 0 {
+				at = len(cut) - 1
+			}
+			out = append(out, block{number, strings.TrimSpace(cut[:at+1])})
+			text = strings.TrimSpace(text[at+1:])
+		}
+	}
+	for _, p := range paragraphs(pages, numbered) {
+		if p.Page != number && heading != "" { // a heading alone at a page's end
+			add(heading)
+			heading = ""
+		}
+		number = p.Page
+		switch para := p.Text; {
+		case len([]rune(para)) < headingMax && !strings.HasSuffix(para, "."):
+			heading = strings.TrimSpace(heading + " " + para)
+			if len([]rune(heading)) >= headingMax*2 { // a list, not a heading
+				add(heading)
 				heading = ""
 			}
+		default:
+			add(strings.TrimSpace(heading + " " + para))
+			heading = ""
 		}
-		if heading != "" {
-			add(heading)
-		}
+	}
+	if heading != "" {
+		add(heading)
 	}
 	return out
 }
