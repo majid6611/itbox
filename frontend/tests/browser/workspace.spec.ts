@@ -55,6 +55,7 @@ async function workspace(page: Page) {
         state.installed = true
         return reply({ success: true })
       case '/users': return reply({ available: true, users: [] })
+      case '/access': return reply({ modules: [], groups: [], off: [] })
       case '/health/report': return reply({ checks: [{ name: 'Disk', status: 'ok', detail: 'OK' }] })
       case '/health/history': return reply({ samples: [] })
       case '/billing/invoices': return reply({ available: true, invoices: [] })
