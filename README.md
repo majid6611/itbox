@@ -366,8 +366,12 @@ What the platform does on its own, and what it tells people:
 - **Backups:** on by default (daily) unless someone chose otherwise. The
   Dashboard turns red when the last backup is overdue, failed, or — with
   automatic backups off — older than a week. The default destination is the
-  Backup Storage module *on the same server*; add an AWS destination to
-  survive losing the machine.
+  Backup Storage module *on the same server*; add an SFTP or AWS destination
+  to survive losing the machine.
+- **Wiki and chat attachments** are copied to `attachments/` at the backup
+  destination and put back by "Restore everything". A file deleted since the
+  last backup stays in the backup. With the default destination this keeps a
+  second copy on the same disk.
 - **Older file versions:** when a file share backup finds a file changed, the
   copy it is about to replace is kept for 30 days. In Backup, **Versions** →
   **Restore a copy** puts it next to the current file, with the date in its

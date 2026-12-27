@@ -109,15 +109,7 @@ func (s *Server) rcloneRemote(ctx context.Context) (env map[string]string, remot
 		if err != nil || !ok || s3Status.Status != "running" {
 			return nil, "", fmt.Errorf("install the Backup Storage module first")
 		}
-		endpoint := "http://" + s.Modules.ServiceAddr("s3-storage", "garage", 3900)
-		env = map[string]string{
-			"RCLONE_CONFIG_BACKUP_TYPE":              "s3",
-			"RCLONE_CONFIG_BACKUP_PROVIDER":          "Other",
-			"RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID":     s3Status.Config["access_key"],
-			"RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY": s3Status.Config["secret_key"],
-			"RCLONE_CONFIG_BACKUP_ENDPOINT":          endpoint,
-			"RCLONE_CONFIG_BACKUP_REGION":            "garage",
-		}
+		env = s.garageEnv("BACKUP", s3Status.Config)
 		return env, "backup:" + s3Status.Config["default_bucket"], nil
 	}
 }
@@ -251,6 +243,14 @@ func (s *Server) runBackup(ctx context.Context) error {
 		fail("database", err)
 	}
 
+	if store, err := s.attachmentStore(ctx); err != nil {
+		fail("wiki and chat attachments", err)
+	} else if store != nil {
+		if err := s.backupAttachments(ctx, webdavBackupNetwork, store.with(env), store.path, root); err != nil {
+			fail("wiki and chat attachments", err)
+		}
+	}
+
 	ids, err := s.Modules.InstalledIDs(ctx)
 	if err != nil {
 		fail("module list", err)
@@ -358,8 +358,8 @@ func (s *Server) restoreFiles(ctx context.Context, volume, network string, env m
 // the database is replaced by the dump (settings, users, wiki, chat,
 // every module's install record), then each module recorded in it is
 // reinstalled from its restored config with its data volumes put back
-// before it starts. The Backup Storage module is skipped: it holds the
-// backup itself and has no data volumes to restore.
+// before it starts. The Backup Storage module has no data volumes to restore;
+// the wiki and chat attachments in it are handled separately.
 func (s *Server) runRestorePlatform(ctx context.Context) error {
 	s.recoveryMu.Lock()
 	defer s.recoveryMu.Unlock()
@@ -369,6 +369,20 @@ func (s *Server) runRestorePlatform(ctx context.Context) error {
 	}
 	if err := s.destinationReachable(ctx, env, root); err != nil {
 		return err
+	}
+
+	// When backups live in the platform's own storage, the module running now
+	// is the one holding them; its keys must be read before the database (and
+	// the settings saying where backups are) is replaced.
+	cfg, err := s.getBackupConfig(ctx)
+	if err != nil {
+		return err
+	}
+	var localStore *attachmentStore
+	if cfg.Destination == "local" {
+		if localStore, err = s.attachmentStore(ctx); err != nil {
+			return err
+		}
 	}
 
 	// The restore replaces the whole database; keep a way back to what's
@@ -393,6 +407,9 @@ func (s *Server) runRestorePlatform(ctx context.Context) error {
 		return err
 	}
 	var failures []string
+	if err := s.restorePlatformAttachments(ctx, env, root, localStore); err != nil {
+		failures = append(failures, "wiki and chat attachments: "+err.Error())
+	}
 	filesRestored := false
 	for _, id := range ids {
 		if id == "s3-storage" {
