@@ -23,6 +23,9 @@ const menuOpen = ref(false)
 watch(() => route.path, () => { menuOpen.value = false })
 
 const inPortal = computed(() => route.path.startsWith('/portal'))
+// A page whose module this person's groups don't have. The server refuses it
+// too; this is so they see why.
+const noAccess = computed(() => typeof route.meta.module === 'string' && portalModules.denied.includes(route.meta.module))
 
 // Only fetch once we know there's an employee session to fetch as — the
 // portal auth guard runs before this component even mounts, so by the
@@ -150,6 +153,7 @@ async function handleLogout() {
       </div>
       <p v-else-if="!route.matched.length && !route.name && route.path === '/'" role="status">{{ t('nav.checkingSession') }}</p>
       <p v-else-if="!route.matched.length">{{ t('nav.notFound') }} <router-link :to="inPortal ? '/portal' : '/'">{{ t('nav.goHome') }}</router-link></p>
+      <p v-else-if="noAccess" role="status">{{ t('moduleAccess.none') }} <router-link to="/portal">{{ t('nav.goHome') }}</router-link></p>
       <router-view v-else />
     </main>
   </div>

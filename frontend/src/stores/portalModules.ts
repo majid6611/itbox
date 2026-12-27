@@ -10,6 +10,8 @@ export const usePortalModulesStore = defineStore('portalModules', {
     contactsAvailable: false,
     contactsCardDAVBaseURL: '',
     fileshareHostname: '',
+    // Installed modules this person's groups don't have.
+    denied: [] as string[],
     checked: false,
     loading: false,
     retry: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -32,6 +34,7 @@ export const usePortalModulesStore = defineStore('portalModules', {
           contacts_available?: boolean
           contacts_carddav_base_url?: string
           fileshare_hostname?: string
+          denied?: string[]
         }>('/portal/modules')
         this.modules = res.modules ?? {}
         this.videoCallBaseURL = res.video_call_base_url ?? ''
@@ -40,6 +43,7 @@ export const usePortalModulesStore = defineStore('portalModules', {
         this.contactsAvailable = res.contacts_available ?? false
         this.contactsCardDAVBaseURL = res.contacts_carddav_base_url ?? ''
         this.fileshareHostname = res.fileshare_hostname ?? ''
+        this.denied = res.denied ?? []
         this.checked = true
       } catch (e) {
         // A blip must not look like "nothing is installed": stay unchecked and try again shortly.

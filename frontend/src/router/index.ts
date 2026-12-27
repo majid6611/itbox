@@ -2,6 +2,7 @@ import Transcripts from '../views/Transcripts.vue'
 import { ref } from 'vue'
 import { setPersonalLanguage } from '../i18n'
 import { createRouter, createWebHistory } from 'vue-router'
+import { usePortalModulesStore } from '../stores/portalModules'
 import { useAuthStore } from '../stores/auth'
 import { usePortalStore } from '../stores/portal'
 const Login = () => import('../views/Login.vue')
@@ -54,18 +55,18 @@ const router = createRouter({
     { path: '/devices', name: 'devices', component: Devices },
     { path: '/voip', name: 'voip', component: Voip },
     { path: '/transcripts/:id?', name: 'transcripts', component: Transcripts, props: (to) => ({ id: to.params.id || undefined, admin: true }) },
-    { path: '/portal/transcripts/:id?', name: 'portal-transcripts', component: Transcripts, props: (to) => ({ id: to.params.id || undefined }) },
-    { path: '/portal/tasks', name: 'portal-tasks', component: TaskBoards },
-    { path: '/portal/tasks/:id(\\d+)', name: 'portal-task-board', component: TaskBoard },
+    { path: '/portal/transcripts/:id?', name: 'portal-transcripts', meta: { module: 'meeting-transcripts' }, component: Transcripts, props: (to) => ({ id: to.params.id || undefined }) },
+    { path: '/portal/tasks', name: 'portal-tasks', meta: { module: 'tasks' }, component: TaskBoards },
+    { path: '/portal/tasks/:id(\\d+)', name: 'portal-task-board', meta: { module: 'tasks' }, component: TaskBoard },
     { path: '/portal/login', name: 'portal-login', component: PortalLogin },
     { path: '/portal', name: 'portal-home', component: Home },
-    { path: '/portal/wiki/:pathMatch(.*)*', name: 'portal-wiki', component: Wiki },
-    { path: '/portal/chat', name: 'portal-chat', component: Chat },
-    { path: '/portal/calendar', name: 'portal-calendar', component: Calendar },
-    { path: '/portal/contacts', name: 'portal-contacts', component: Contacts },
+    { path: '/portal/wiki/:pathMatch(.*)*', name: 'portal-wiki', meta: { module: 'wiki' }, component: Wiki },
+    { path: '/portal/chat', name: 'portal-chat', meta: { module: 'chat' }, component: Chat },
+    { path: '/portal/calendar', name: 'portal-calendar', meta: { module: 'calendar-radicale' }, component: Calendar },
+    { path: '/portal/contacts', name: 'portal-contacts', meta: { module: 'contacts-radicale' }, component: Contacts },
     { path: '/portal/phone', name: 'portal-phone', component: Phone },
-    { path: '/portal/files', name: 'portal-files', component: Files },
-    { path: '/portal/office', name: 'portal-office', component: Office },
+    { path: '/portal/files', name: 'portal-files', meta: { module: 'fileshare-webdav' }, component: Files },
+    { path: '/portal/office', name: 'portal-office', meta: { module: 'fileshare-webdav' }, component: Office },
     { path: '/portal/account', name: 'portal-account', component: Account },
     { path: '/file-share', name: 'file-share', component: FileShare },
   ],
@@ -113,6 +114,8 @@ router.beforeEach(async (to) => {
 router.afterEach((to) => {
   const portal = to.path.startsWith('/portal')
   const signedIn = portal ? usePortalStore().username : useAuthStore().email
+  // What a person may use can change while they are signed in.
+  if (portal && signedIn) void usePortalModulesStore().fetchAll()
   void setPersonalLanguage(signedIn ? (portal ? usePortalStore().language : useAuthStore().language) : null)
 })
 
