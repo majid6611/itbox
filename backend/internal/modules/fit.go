@@ -159,5 +159,9 @@ func CheckFit(m *Manifest) Fit {
 	if needsDisk == 0 {
 		needsDisk = defaultDiskMB * mb
 	}
-	return judge(m.Name, moduleMemory(m), needsDisk, mem, disk, haveMem, haveDisk)
+	needs := int64(m.NeedsMemoryMB) * mb
+	if needs == 0 {
+		needs = moduleMemory(m)
+	}
+	return judge(m.Name, needs, needsDisk, mem, disk, haveMem, haveDisk)
 }

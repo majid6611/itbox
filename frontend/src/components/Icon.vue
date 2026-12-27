@@ -48,6 +48,10 @@ withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
     <template v-else-if="name === 'chat'">
       <path d="M4 5.5A1.5 1.5 0 015.5 4h13A1.5 1.5 0 0120 5.5v10a1.5 1.5 0 01-1.5 1.5H9l-4.5 4v-4H5.5A1.5 1.5 0 014 15.5v-10z" />
     </template>
+    <template v-else-if="name === 'assistant'">
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+      <path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z" />
+    </template>
     <template v-else-if="name === 'logs'">
       <rect x="5" y="3.5" width="14" height="17" rx="1.8" />
       <line x1="8.5" y1="8.5" x2="15.5" y2="8.5" />

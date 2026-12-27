@@ -110,6 +110,9 @@ async function handleLogout() {
         <router-link v-if="portalModules.modules.wiki" :to="{ name: 'portal-wiki', params: { pathMatch: [] } }">
           <Icon name="wiki" :size="16" /> {{ t('nav.wiki') }}
         </router-link>
+        <router-link v-if="portalModules.modules['ai-assistant']" :to="{ name: 'portal-assistant' }">
+          <Icon name="assistant" :size="16" /> {{ t('nav.assistant') }}
+        </router-link>
         <router-link v-if="portalModules.modules.tasks" :to="{ name: 'portal-tasks' }">
           <Icon name="tasks" :size="16" /> {{ t('nav.tasks') }}
         </router-link>

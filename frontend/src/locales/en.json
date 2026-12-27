@@ -84,7 +84,8 @@
     "notFound": "Page not found.",
     "goHome": "Go home",
     "transcripts": "Transcripts",
-    "tasks": "Tasks"
+    "tasks": "Tasks",
+    "assistant": "Assistant"
   },
   "login": {
     "welcome": "Welcome back",
@@ -145,7 +146,8 @@
     "needPassword": "Need to change your password? Open",
     "yourAccountLink": "your account",
     "transcriptsText": "What was said in your calls",
-    "tasksText": "See who is doing what on your boards."
+    "tasksText": "See who is doing what on your boards.",
+    "assistantText": "Ask a question about the company wiki"
   },
   "password": {
     "mismatch": "The two new passwords don't match.",
@@ -259,7 +261,8 @@
     "editorFailed": "This document couldn't be opened in the editor. It may be damaged, or the editor may still be starting.",
     "colName": "Name",
     "colSize": "Size",
-    "colModified": "Modified"
+    "colModified": "Modified",
+    "ask": "Ask"
   },
   "phone": {
     "saveFailed": "Could not save.",
@@ -558,6 +561,10 @@
     "tasks": {
       "name": "Tasks",
       "description": "Simple task boards for small teams: columns, cards you drag between them, who each one is assigned to and when it is due. Everyone signed in can make a board and choose who is on it. Kept in this platform’s own database."
+    },
+    "ai-assistant": {
+      "name": "AI Assistant",
+      "description": "A small AI model that runs on this server, so nothing is sent to any outside service. Staff can ask questions answered from the wiki pages they are allowed to read, and ask for a draft summary of a meeting transcript. It can be wrong, so answers should be checked. Choose the model after installing. Needs about 4 GB of free memory."
     }
   },
   "status": {
@@ -1364,5 +1371,84 @@
     "saveFailed": "Couldn’t save the access settings.",
     "loadFailed": "Couldn’t load the access settings.",
     "none": "You don’t have access to this."
+  },
+  "ai": {
+    "title": "AI Assistant",
+    "intro": "The model runs on this server. Nothing is sent to any outside service.",
+    "server": "This server",
+    "hardware": "{memory} GB of memory, {threads} processor threads, {disk} GB of free disk.",
+    "oldProcessor": "This processor is missing a feature these models rely on (AVX2). Answers will be very slow.",
+    "tooSmall": "This server is too small for these models. It needs about 8 GB of memory and 5 GB of free disk.",
+    "model": "Model",
+    "recommended": "Recommended",
+    "inUse": "In use",
+    "needs": "Uses about {memory} GB of memory. {download} GB to download.",
+    "use": "Use this model",
+    "turnOff": "Turn the assistant off",
+    "groups": "To choose which groups may use the assistant, open",
+    "loadFailed": "Couldn’t load the assistant’s settings.",
+    "saveFailed": "Couldn’t change the model.",
+    "models": {
+      "light": {
+        "name": "Light",
+        "about": "Quick, for short answers. About 10 seconds an answer on an ordinary processor."
+      },
+      "standard": {
+        "name": "Standard",
+        "about": "Better answers, about twice as slow."
+      },
+      "better": {
+        "name": "Better",
+        "about": "The best answers, but slow without a very fast processor."
+      }
+    },
+    "unfit": {
+      "memory": "This server doesn’t have enough memory for it.",
+      "disk": "There isn’t enough free disk space to download it."
+    },
+    "state": {
+      "none": "The assistant is off until a model is chosen.",
+      "starting": "The model engine is starting.",
+      "downloading": "Downloading the model: {percent}%. This needs the internet and can take a while.",
+      "ready": "The assistant is ready.",
+      "failed": "The download failed. It will be tried again; check the server’s internet connection."
+    }
+  },
+  "assistant": {
+    "title": "Assistant",
+    "intro": "Ask about the company wiki. It can be wrong, so check the pages it links to.",
+    "question": "Type your question",
+    "ask": "Ask",
+    "working": "Reading the wiki… this can take a minute.",
+    "sources": "From:",
+    "nothingFound": "I didn’t find anything about that in the wiki pages you can read.",
+    "notReady": "The assistant isn’t ready yet. Ask your administrator.",
+    "noWiki": "I can’t read the wiki. It may not be installed, or your group doesn’t have it.",
+    "busy": "The assistant is busy. Try again in a moment.",
+    "failed": "No answer came back. Try again.",
+    "aboutFile": "Asking about",
+    "askWiki": "Ask the wiki instead",
+    "fileIntro": "Answers come from this file only. It can be wrong, so check the paragraph it shows.",
+    "readingFile": "Reading the file… this can take a minute.",
+    "fromFile": "What it read in the file",
+    "partial": "Only the parts that seemed to match were read, not the whole file.",
+    "page": "Page {page}",
+    "noFile": "That file wasn’t found, or you can’t open it.",
+    "fileKind": "Only PDF, Word (.docx) and text files can be read.",
+    "fileBig": "That file is too big to read (20 MB at most).",
+    "noText": "There is no text in that file. It may be a scan.",
+    "unreadable": "That file couldn’t be read. It may be damaged or locked with a password."
+  },
+  "summary": {
+    "title": "Summary",
+    "write": "Write a summary",
+    "writing": "Writing the summary. This can take a few minutes; you can leave this page.",
+    "draft": "Draft written by AI. Check it against what was said.",
+    "editedBy": "Edited by {name}",
+    "edit": "Edit",
+    "again": "Write again",
+    "save": "Save",
+    "cancel": "Cancel",
+    "failed": "The summary didn’t work. Try again."
   }
 }

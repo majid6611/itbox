@@ -84,7 +84,8 @@
     "notFound": "Page introuvable.",
     "goHome": "Retour à l’accueil",
     "transcripts": "Transcriptions",
-    "tasks": "Tâches"
+    "tasks": "Tâches",
+    "assistant": "Assistant"
   },
   "login": {
     "welcome": "Bon retour",
@@ -145,7 +146,8 @@
     "needPassword": "Besoin de changer de mot de passe ? Ouvrez",
     "yourAccountLink": "votre compte",
     "transcriptsText": "Ce qui s’est dit pendant vos appels",
-    "tasksText": "Voyez qui fait quoi sur vos tableaux."
+    "tasksText": "Voyez qui fait quoi sur vos tableaux.",
+    "assistantText": "Posez une question sur le wiki de l’entreprise"
   },
   "password": {
     "mismatch": "Les deux nouveaux mots de passe ne correspondent pas.",
@@ -259,7 +261,8 @@
     "editorFailed": "Impossible d'ouvrir ce document dans l'éditeur. Il est peut-être endommagé, ou l'éditeur démarre encore.",
     "colName": "Nom",
     "colSize": "Taille",
-    "colModified": "Modifié"
+    "colModified": "Modifié",
+    "ask": "Interroger"
   },
   "phone": {
     "saveFailed": "Enregistrement impossible.",
@@ -558,6 +561,10 @@
     "tasks": {
       "name": "Tâches",
       "description": "Des tableaux de tâches simples pour les petites équipes : des colonnes, des cartes à faire glisser, la personne chargée et l’échéance. Chacun peut créer un tableau et choisir ses membres. Les données restent dans la base de cette plateforme."
+    },
+    "ai-assistant": {
+      "name": "Assistant IA",
+      "description": "Un petit modèle d’IA qui tourne sur ce serveur : rien n’est envoyé à un service extérieur. Le personnel peut poser des questions dont la réponse vient des pages du wiki qu’il a le droit de lire, et demander un brouillon de résumé d’une transcription de réunion. Il peut se tromper, les réponses sont donc à vérifier. Choisissez le modèle après l’installation. Nécessite environ 4 Go de mémoire libre."
     }
   },
   "status": {
@@ -1364,5 +1371,84 @@
     "saveFailed": "Impossible d’enregistrer les accès.",
     "loadFailed": "Impossible de charger les accès.",
     "none": "Vous n’avez pas accès à cette page."
+  },
+  "ai": {
+    "title": "Assistant IA",
+    "intro": "Le modèle tourne sur ce serveur. Rien n’est envoyé à un service extérieur.",
+    "server": "Ce serveur",
+    "hardware": "{memory} Go de mémoire, {threads} fils d’exécution, {disk} Go d’espace disque libre.",
+    "oldProcessor": "Il manque à ce processeur une fonction dont ces modèles ont besoin (AVX2). Les réponses seront très lentes.",
+    "tooSmall": "Ce serveur est trop petit pour ces modèles. Il faut environ 8 Go de mémoire et 5 Go d’espace libre.",
+    "model": "Modèle",
+    "recommended": "Recommandé",
+    "inUse": "Utilisé",
+    "needs": "Utilise environ {memory} Go de mémoire. {download} Go à télécharger.",
+    "use": "Utiliser ce modèle",
+    "turnOff": "Désactiver l’assistant",
+    "groups": "Pour choisir les groupes qui peuvent utiliser l’assistant, ouvrez",
+    "loadFailed": "Impossible de charger les réglages de l’assistant.",
+    "saveFailed": "Impossible de changer de modèle.",
+    "models": {
+      "light": {
+        "name": "Léger",
+        "about": "Rapide, pour des réponses courtes. Environ 10 secondes par réponse sur un processeur ordinaire."
+      },
+      "standard": {
+        "name": "Standard",
+        "about": "De meilleures réponses, environ deux fois plus lent."
+      },
+      "better": {
+        "name": "Avancé",
+        "about": "Les meilleures réponses, mais lent sans un processeur très rapide."
+      }
+    },
+    "unfit": {
+      "memory": "Ce serveur n’a pas assez de mémoire.",
+      "disk": "Il n’y a pas assez d’espace disque pour le télécharger."
+    },
+    "state": {
+      "none": "L’assistant est désactivé tant qu’aucun modèle n’est choisi.",
+      "starting": "Le moteur démarre.",
+      "downloading": "Téléchargement du modèle : {percent} %. Il faut Internet et cela peut prendre un moment.",
+      "ready": "L’assistant est prêt.",
+      "failed": "Le téléchargement a échoué. Il sera retenté ; vérifiez la connexion Internet du serveur."
+    }
+  },
+  "assistant": {
+    "title": "Assistant",
+    "intro": "Interrogez le wiki de l’entreprise. Il peut se tromper : vérifiez les pages indiquées.",
+    "question": "Écrivez votre question",
+    "ask": "Demander",
+    "working": "Lecture du wiki… cela peut prendre une minute.",
+    "sources": "D’après :",
+    "nothingFound": "Je n’ai rien trouvé à ce sujet dans les pages du wiki que vous pouvez lire.",
+    "notReady": "L’assistant n’est pas encore prêt. Demandez à votre administrateur.",
+    "noWiki": "Je ne peux pas lire le wiki. Il n’est peut-être pas installé, ou votre groupe n’y a pas accès.",
+    "busy": "L’assistant est occupé. Réessayez dans un instant.",
+    "failed": "Aucune réponse. Réessayez.",
+    "aboutFile": "Question sur",
+    "askWiki": "Interroger plutôt le wiki",
+    "fileIntro": "Les réponses viennent de ce seul fichier. Il peut se tromper : vérifiez le paragraphe affiché.",
+    "readingFile": "Lecture du fichier… cela peut prendre une minute.",
+    "fromFile": "Ce qui a été lu dans le fichier",
+    "partial": "Seuls les passages qui semblaient correspondre ont été lus, pas tout le fichier.",
+    "page": "Page {page}",
+    "noFile": "Fichier introuvable, ou vous ne pouvez pas l’ouvrir.",
+    "fileKind": "Seuls les fichiers PDF, Word (.docx) et texte peuvent être lus.",
+    "fileBig": "Ce fichier est trop volumineux (20 Mo au maximum).",
+    "noText": "Ce fichier ne contient pas de texte. C’est peut-être une numérisation.",
+    "unreadable": "Impossible de lire ce fichier. Il est peut-être endommagé ou protégé par mot de passe."
+  },
+  "summary": {
+    "title": "Résumé",
+    "write": "Rédiger un résumé",
+    "writing": "Rédaction du résumé. Cela peut prendre quelques minutes ; vous pouvez quitter la page.",
+    "draft": "Brouillon rédigé par une IA. Vérifiez-le avec ce qui a été dit.",
+    "editedBy": "Modifié par {name}",
+    "edit": "Modifier",
+    "again": "Rédiger à nouveau",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "failed": "Le résumé n’a pas fonctionné. Réessayez."
   }
 }

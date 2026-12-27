@@ -52,6 +52,9 @@ function whereIs(item: FileItem) {
   if (parts.length) parts[0] = files.labels[parts[0]] ?? parts[0]
   return parts.join(' › ')
 }
+// The assistant reads these; it checks the file again with the person's own access.
+const askable = (item: FileItem) => !!modules.modules['ai-assistant'] && !item.dir && /\.(pdf|docx|txt|md)$/i.test(item.name)
+const askAbout = (item: FileItem) => ({ name: 'portal-assistant', query: { file: pathOf(item) } })
 const downloadUrl = (item: FileItem) => `/api/portal/files/download?path=${encodeURIComponent(pathOf(item))}`
 
 function go(path: string) {
@@ -274,6 +277,7 @@ async function restored(path: string) {
           <span class="meta size">{{ item.dir ? '' : formatSize(item.size) }}</span>
           <span class="meta when">{{ when(item.modified) }}</span>
           <span v-if="!item.label" class="actions">
+            <router-link v-if="askable(item)" class="button secondary small" :to="askAbout(item)">{{ t('files.ask') }}</router-link>
             <a v-if="!item.dir" class="button secondary small" :href="downloadUrl(item)" download>{{ t('common.download') }}</a>
             <button type="button" class="secondary small" @click="startRename(item)">{{ t('wiki.rename') }}</button>
             <button type="button" class="secondary small" @click="doDelete(item)">{{ t('common.delete') }}</button>

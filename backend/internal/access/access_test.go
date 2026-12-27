@@ -159,3 +159,9 @@ func TestNilCheckerAllows(t *testing.T) {
 	}
 	c.Invalidate()
 }
+
+func TestAssistantCanBeTurnedOffPerGroup(t *testing.T) {
+	if !Governed("ai-assistant") {
+		t.Error("the AI assistant has a tick box per group")
+	}
+}

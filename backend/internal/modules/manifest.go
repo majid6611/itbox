@@ -78,6 +78,11 @@ type Manifest struct {
 	// Leave it out unless the images are unusually big.
 	NeedsDiskMB int `yaml:"needs_disk_mb,omitempty" json:"-"`
 
+	// NeedsMemoryMB is what the install check asks for, for a module whose
+	// memory ceiling is set for its largest use rather than its usual one.
+	// Leave it out to add up the compose file's mem_limit values.
+	NeedsMemoryMB int `yaml:"needs_memory_mb,omitempty" json:"-"`
+
 	// NeedsDatabase gets the module DATABASE_URL at install time (the
 	// platform's own shared Postgres) — see Manager.databaseURL's doc
 	// comment for why this exists at all despite modules normally being

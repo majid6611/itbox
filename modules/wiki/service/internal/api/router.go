@@ -46,6 +46,7 @@ func NewRouter(s *Server) http.Handler {
 	registerWiki(api, s)
 	registerAttachments(api, s)
 	registerPermissions(api, s)
+	registerPassages(api, s)
 
 	return router
 }

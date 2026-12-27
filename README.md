@@ -816,6 +816,41 @@ not been checked yet.
 Video calls no longer ask an outside (Google) STUN server for the server's
 address; callers are given `HOST_IP`.
 
+## AI Assistant
+
+An optional module (`modules/ai-assistant`) that runs a small language model on
+the company's own server, with no graphics card. Nothing is sent outside; the
+internet is only needed once, to download the chosen model.
+
+- **Admin (`/ai`)** sees the server's memory, processor and disk, gets a
+  recommended model and chooses one. Models that don't fit are greyed out.
+- **Staff (`/portal/assistant`)** ask questions and get answers from the wiki
+  pages they may read, with links to those pages.
+- **Files** get an **Ask** button on PDF, Word (`.docx`) and text files: answers
+  come from that file only, with the paragraphs it read and their page. The file
+  is read with the person's own access each time. Only the parts that match the
+  question are read, so it suits "what is the notice period?", not "find every
+  risk". Scanned documents have no text and are not read.
+- **Meeting transcripts** get a button for a draft summary that can be edited.
+- **Groups** are switched on and off on the Users page, under Access.
+
+It never reads wiki pages or transcripts from the database itself. It asks those
+modules with the person's own session, so their permissions apply unchanged.
+
+| Model | Download | Memory in use | Recommended from |
+|---|---|---|---|
+| Light (Qwen3.5 2B) | 2.7 GB | about 3 GB (measured) | 8 GB server |
+| Standard (Qwen3.5 4B) | 3.4 GB | about 6 GB (estimate) | 16 GB, 8 threads |
+| Better (Qwen3.5 9B) | 6.6 GB | about 11 GB (estimate) | 32 GB, 16 threads |
+
+On a 4-core Ryzen 3 5300U the light model answered from the wiki in 4–10 s,
+summarised a short meeting in about 20 s and a long one in about 80 s. It does
+make mistakes, above all about who was to do what in a meeting, which is why
+answers link their sources and summaries are marked as drafts.
+
+The engine image holds only Ollama's processor libraries (about 230 MB). Not
+covered yet: installing a model on a server without internet.
+
 ## Licence
 
 ITBox is free software under the GNU Affero General Public License v3.0 (see

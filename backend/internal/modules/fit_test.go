@@ -66,3 +66,14 @@ func TestShippedModulesHaveAMemoryFigure(t *testing.T) {
 		}
 	}
 }
+
+// The AI engine's ceiling covers its largest model; installing it only needs
+// what the default one takes.
+func TestNeedsMemoryReplacesTheCeilings(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "c.yaml"), []byte("services:\n  a: {restart: unless-stopped, mem_limit: 12g}\n"), 0o644)
+	m := &Manifest{Dir: dir, ComposeFile: "c.yaml", Name: "AI", NeedsMemoryMB: 4096}
+	if got := CheckFit(m).NeedsMB; got != 4096 {
+		t.Errorf("got %d MB, want 4096", got)
+	}
+}

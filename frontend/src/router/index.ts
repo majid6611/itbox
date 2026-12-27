@@ -34,6 +34,8 @@ const Account = () => import('../views/portal/Account.vue')
 const TaskBoards = () => import('../views/portal/TaskBoards.vue')
 const TaskBoard = () => import('../views/portal/TaskBoard.vue')
 const FileShare = () => import('../views/FileShare.vue')
+const AiAssistant = () => import('../views/AiAssistant.vue')
+const Assistant = () => import('../views/portal/Assistant.vue')
 
 const router = createRouter({
   history: createWebHistory(),
@@ -47,6 +49,7 @@ const router = createRouter({
     { path: '/settings', name: 'settings', component: Settings },
     { path: '/about', name: 'about', component: About },
     { path: '/backup', name: 'backup', component: Backup },
+    { path: '/ai', name: 'ai', component: AiAssistant },
     { path: '/wiki-permissions', name: 'wiki-permissions', component: WikiPermissions },
     { path: '/compute-mesh', name: 'compute-mesh', component: ComputeMesh },
     { path: '/calendar-settings', name: 'calendar-settings', component: CalendarSettings },
@@ -60,6 +63,7 @@ const router = createRouter({
     { path: '/portal/tasks/:id(\\d+)', name: 'portal-task-board', meta: { module: 'tasks' }, component: TaskBoard },
     { path: '/portal/login', name: 'portal-login', component: PortalLogin },
     { path: '/portal', name: 'portal-home', component: Home },
+    { path: '/portal/assistant', name: 'portal-assistant', meta: { module: 'ai-assistant' }, component: Assistant },
     { path: '/portal/wiki/:pathMatch(.*)*', name: 'portal-wiki', meta: { module: 'wiki' }, component: Wiki },
     { path: '/portal/chat', name: 'portal-chat', meta: { module: 'chat' }, component: Chat },
     { path: '/portal/calendar', name: 'portal-calendar', meta: { module: 'calendar-radicale' }, component: Calendar },

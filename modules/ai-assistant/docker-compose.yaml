@@ -1,0 +1,52 @@
+# Cap each container's log (Docker keeps them forever otherwise, and a chatty
+# container can fill a small disk): 3 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  edge:
+    external: true
+    name: it-platform-edge
+
+volumes:
+  # Downloaded models. Not backed up: they can be downloaded again.
+  models: {}
+
+services:
+  ai:
+    logging: *logging
+    build: ${MODULE_DIR}/service
+    image: majidphp/itbox-ai:${MODULE_VERSION}
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    networks:
+      edge: {}
+      default: {}
+
+  # Runs the model. Only the service above can reach it (it has no password);
+  # it has a route out so a model can be downloaded.
+  ai-engine:
+    logging: *logging
+    build: ${MODULE_DIR}/engine
+    image: majidphp/itbox-ai-engine:${MODULE_VERSION}
+    restart: unless-stopped
+    # A ceiling for the biggest model that can be chosen. The light one uses
+    # about 3.5 GB while answering, and it is unloaded after 10 idle minutes.
+    mem_limit: 12g
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_KEEP_ALIVE: 10m
+      OLLAMA_NO_CLOUD: "1"
+      # The engine's cache of earlier prompts grows without helping these models.
+      LLAMA_ARG_CACHE_RAM: "0"
+    volumes:
+      - models:/root/.ollama
+    networks:
+      - default

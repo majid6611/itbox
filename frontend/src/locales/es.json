@@ -84,7 +84,8 @@
     "notFound": "Página no encontrada.",
     "goHome": "Ir al inicio",
     "transcripts": "Transcripciones",
-    "tasks": "Tareas"
+    "tasks": "Tareas",
+    "assistant": "Asistente"
   },
   "login": {
     "welcome": "Bienvenido de nuevo",
@@ -145,7 +146,8 @@
     "needPassword": "¿Necesita cambiar la contraseña? Abra",
     "yourAccountLink": "su cuenta",
     "transcriptsText": "Lo que se dijo en sus llamadas",
-    "tasksText": "Mira quién hace qué en tus tableros."
+    "tasksText": "Mira quién hace qué en tus tableros.",
+    "assistantText": "Pregunte sobre la wiki de la empresa"
   },
   "password": {
     "mismatch": "Las dos contraseñas nuevas no coinciden.",
@@ -259,7 +261,8 @@
     "editorFailed": "No se pudo abrir este documento en el editor. Puede estar dañado, o el editor aún se está iniciando.",
     "colName": "Nombre",
     "colSize": "Tamaño",
-    "colModified": "Modificado"
+    "colModified": "Modificado",
+    "ask": "Preguntar"
   },
   "phone": {
     "saveFailed": "No se pudo guardar.",
@@ -558,6 +561,10 @@
     "tasks": {
       "name": "Tareas",
       "description": "Tableros de tareas sencillos para equipos pequeños: columnas, tarjetas que se arrastran, a quién está asignada cada una y cuándo vence. Cualquiera puede crear un tablero y elegir sus miembros. Todo se guarda en la base de datos de esta plataforma."
+    },
+    "ai-assistant": {
+      "name": "Asistente de IA",
+      "description": "Un pequeño modelo de IA que funciona en este servidor: no se envía nada a ningún servicio externo. El personal puede hacer preguntas que se responden con las páginas de la wiki que puede leer, y pedir un borrador de resumen de la transcripción de una reunión. Puede equivocarse, así que conviene comprobar las respuestas. Elija el modelo después de instalar. Necesita unos 4 GB de memoria libre."
     }
   },
   "status": {
@@ -1364,5 +1371,84 @@
     "saveFailed": "No se pudo guardar el acceso.",
     "loadFailed": "No se pudo cargar el acceso.",
     "none": "No tiene acceso a esta página."
+  },
+  "ai": {
+    "title": "Asistente de IA",
+    "intro": "El modelo funciona en este servidor. No se envía nada a ningún servicio externo.",
+    "server": "Este servidor",
+    "hardware": "{memory} GB de memoria, {threads} hilos de procesador, {disk} GB de disco libre.",
+    "oldProcessor": "A este procesador le falta una función que estos modelos necesitan (AVX2). Las respuestas serán muy lentas.",
+    "tooSmall": "Este servidor es demasiado pequeño para estos modelos. Necesita unos 8 GB de memoria y 5 GB de disco libre.",
+    "model": "Modelo",
+    "recommended": "Recomendado",
+    "inUse": "En uso",
+    "needs": "Usa unos {memory} GB de memoria. Descarga de {download} GB.",
+    "use": "Usar este modelo",
+    "turnOff": "Desactivar el asistente",
+    "groups": "Para elegir qué grupos pueden usar el asistente, abra",
+    "loadFailed": "No se pudieron cargar los ajustes del asistente.",
+    "saveFailed": "No se pudo cambiar el modelo.",
+    "models": {
+      "light": {
+        "name": "Ligero",
+        "about": "Rápido, para respuestas cortas. Unos 10 segundos por respuesta en un procesador corriente."
+      },
+      "standard": {
+        "name": "Estándar",
+        "about": "Mejores respuestas, aproximadamente el doble de lento."
+      },
+      "better": {
+        "name": "Avanzado",
+        "about": "Las mejores respuestas, pero lento sin un procesador muy rápido."
+      }
+    },
+    "unfit": {
+      "memory": "Este servidor no tiene memoria suficiente.",
+      "disk": "No hay espacio en disco suficiente para descargarlo."
+    },
+    "state": {
+      "none": "El asistente está desactivado hasta que se elija un modelo.",
+      "starting": "El motor se está iniciando.",
+      "downloading": "Descargando el modelo: {percent} %. Necesita internet y puede tardar.",
+      "ready": "El asistente está listo.",
+      "failed": "La descarga falló. Se volverá a intentar; compruebe la conexión a internet del servidor."
+    }
+  },
+  "assistant": {
+    "title": "Asistente",
+    "intro": "Pregunte sobre la wiki de la empresa. Puede equivocarse: compruebe las páginas que indica.",
+    "question": "Escriba su pregunta",
+    "ask": "Preguntar",
+    "working": "Leyendo la wiki… puede tardar un minuto.",
+    "sources": "Según:",
+    "nothingFound": "No encontré nada sobre eso en las páginas de la wiki que puede leer.",
+    "notReady": "El asistente aún no está listo. Consulte a su administrador.",
+    "noWiki": "No puedo leer la wiki. Puede que no esté instalada o que su grupo no tenga acceso.",
+    "busy": "El asistente está ocupado. Inténtelo en un momento.",
+    "failed": "No llegó ninguna respuesta. Inténtelo de nuevo.",
+    "aboutFile": "Preguntando sobre",
+    "askWiki": "Preguntar a la wiki",
+    "fileIntro": "Las respuestas salen solo de este archivo. Puede equivocarse: compruebe el párrafo que muestra.",
+    "readingFile": "Leyendo el archivo… puede tardar un minuto.",
+    "fromFile": "Lo que leyó del archivo",
+    "partial": "Solo se leyeron las partes que parecían coincidir, no todo el archivo.",
+    "page": "Página {page}",
+    "noFile": "No se encontró el archivo o no puede abrirlo.",
+    "fileKind": "Solo se pueden leer archivos PDF, Word (.docx) y de texto.",
+    "fileBig": "El archivo es demasiado grande (20 MB como máximo).",
+    "noText": "El archivo no contiene texto. Puede ser un escaneado.",
+    "unreadable": "No se pudo leer el archivo. Puede estar dañado o protegido con contraseña."
+  },
+  "summary": {
+    "title": "Resumen",
+    "write": "Escribir un resumen",
+    "writing": "Escribiendo el resumen. Puede tardar unos minutos; puede salir de la página.",
+    "draft": "Borrador escrito por IA. Compárelo con lo que se dijo.",
+    "editedBy": "Editado por {name}",
+    "edit": "Editar",
+    "again": "Escribir de nuevo",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "failed": "El resumen no funcionó. Inténtelo de nuevo."
   }
 }

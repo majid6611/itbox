@@ -19,7 +19,7 @@ import (
 
 // Modules are the only ones ever checked. Video is not among them: guests join
 // by link without signing in, so a rule for it could not be enforced.
-var Modules = []string{"fileshare-webdav", "calendar-radicale", "contacts-radicale", "wiki", "chat", "tasks", "meeting-transcripts"}
+var Modules = []string{"fileshare-webdav", "calendar-radicale", "contacts-radicale", "wiki", "chat", "tasks", "meeting-transcripts", "ai-assistant"}
 
 func Governed(moduleID string) bool { return slices.Contains(Modules, moduleID) }
 

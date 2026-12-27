@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { api, ApiError } from '../api/client'
+import TranscriptSummary from '../components/TranscriptSummary.vue'
 import { t, formatDateTime } from '../i18n'
 
 // The same page serves employees (/portal/transcripts) and the admin
@@ -70,6 +71,11 @@ const canOpen = (m: Transcript) => !props.admin || m.kind === 'none'
       <p class="hint">
         {{ formatDateTime(one.started_at) }} · <bdi>{{ about(one) }}</bdi>
       </p>
+      <!-- The assistant itself decides who may have one. -->
+      <TranscriptSummary
+        v-if="one.status === 'done' && one.lines?.length"
+        :path="`${admin ? '' : '/portal'}/ai/summaries/${one.id}`"
+      />
       <p v-if="one.status === 'error'" class="error-message">{{ t('transcripts.failed') }}</p>
       <p v-else-if="one.status !== 'done'" role="status">{{ t('transcripts.pending') }}</p>
       <p v-else-if="admin && one.kind !== 'none'" class="hint">{{ t('transcripts.membersOnly') }}</p>

@@ -122,6 +122,9 @@ const cards = computed(() => {
   if (portalModules.modules['meeting-transcripts']) {
     list.push({ to: { name: 'portal-transcripts' }, icon: 'logs', title: t('nav.transcripts'), text: t('home.transcriptsText') })
   }
+  if (portalModules.modules['ai-assistant']) {
+    list.push({ to: { name: 'portal-assistant' }, icon: 'assistant', title: t('nav.assistant'), text: t('home.assistantText') })
+  }
   if (portalModules.modules.voip) {
     list.push({ to: { name: 'portal-phone' }, icon: 'phone', title: t('nav.phone'), text: t('home.phoneText') })
   }
