@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"it-platform/backend/internal/access"
 	"it-platform/backend/internal/docker"
 	"it-platform/backend/internal/proxy"
 	"it-platform/backend/internal/registryclient"
@@ -289,6 +290,11 @@ func (m *Manager) routeTargets(ctx context.Context, moduleID string, routes []Ro
 			Upstream: m.upstream(moduleID, r),
 			TLS:      needsTLS,
 		}
+		// The addresses devices connect to directly: phone calendar and
+		// contacts sync, and the network drive.
+		if r.Name == "" && deviceModules[moduleID] {
+			t.Access = moduleID
+		}
 		if r.Name == "" {
 			visibility, err := m.Visibility(ctx, moduleID)
 			if err != nil {
@@ -307,6 +313,8 @@ func (m *Manager) routeTargets(ctx context.Context, moduleID string, routes []Ro
 	return targets, nil
 }
 
+var deviceModules = map[string]bool{"fileshare-webdav": true, "calendar-radicale": true, "contacts-radicale": true}
+
 // pathRouteTargets builds the nginx path-route list for a module's
 // PathRoutes (see PathRoute in manifest.go) — always reachable under the
 // main domain, no public/private visibility concept the way host-routed
@@ -314,11 +322,16 @@ func (m *Manager) routeTargets(ctx context.Context, moduleID string, routes []Ro
 func (m *Manager) pathRouteTargets(moduleID string, routes []PathRoute) []proxy.PathRouteTarget {
 	targets := make([]proxy.PathRouteTarget, 0, len(routes))
 	for _, r := range routes {
-		targets = append(targets, proxy.PathRouteTarget{
+		t := proxy.PathRouteTarget{
 			Path:        r.Path,
 			Upstream:    m.upstream(moduleID, Route{Service: r.Service, Port: r.Port}),
 			StripPrefix: r.StripPrefix,
-		})
+		}
+		// Only the employees' paths; a module's admin paths aren't restricted.
+		if strings.HasPrefix(r.Path, "/api/portal/") && access.Governed(moduleID) {
+			t.Access = moduleID
+		}
+		targets = append(targets, t)
 	}
 	return targets
 }

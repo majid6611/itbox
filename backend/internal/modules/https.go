@@ -226,7 +226,17 @@ func (m *Manager) ApplyHTTPS(ctx context.Context) error {
 	rows.Close()
 	for _, id := range ids {
 		manifest, ok := m.registry.Get(id)
-		if !ok || len(manifest.Routes) == 0 {
+		if !ok {
+			continue
+		}
+		// Module paths are rewritten too, so an upgrade brings an installed
+		// module's addresses up to date (the access check) without reinstalling.
+		if len(manifest.PathRoutes) > 0 {
+			if err := m.proxy.SetPathRoutes(ctx, id, m.pathRouteTargets(id, manifest.PathRoutes)); err != nil {
+				return fmt.Errorf("route %s paths: %w", id, err)
+			}
+		}
+		if len(manifest.Routes) == 0 {
 			continue
 		}
 		targets, err := m.routeTargets(ctx, id, manifest.Routes, manifest.NeedsTLS)

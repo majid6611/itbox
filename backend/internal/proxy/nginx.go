@@ -77,6 +77,10 @@ type RouteTarget struct {
 	// cert) rather than the usual plain-HTTP vhost — see
 	// modules.Manifest.NeedsTLS for why a module would set this.
 	TLS bool
+	// Access is the module whose group rule is checked before a request is
+	// passed on (see package access), or "" for no check. Devices sign in to
+	// these addresses themselves, so the check reads the user name they send.
+	Access string
 }
 
 // Stage outside the *.conf include pattern. An interrupted write or full
@@ -295,6 +299,12 @@ server {
 			normal = strings.Replace(normal, "    resolver 127.0.0.11 valid=10s;", internalOnlyACL+"    resolver 127.0.0.11 valid=10s;", 1)
 		}
 		conf += normal
+		if r.Access != "" {
+			// Every block that passes requests on to the module asks first.
+			location, directive := accessCheck("/_access/"+r.Access, r.Access, "basic")
+			const proxying = "    location / {\n        set $upstream"
+			conf = strings.ReplaceAll(conf, proxying, location+"    location / {\n"+directive+"        set $upstream")
+		}
 
 		keep[m.confPath(moduleID, r.Name)] = true
 		if err := writeConfig(m.confPath(moduleID, r.Name), []byte(conf)); err != nil {
@@ -353,6 +363,25 @@ func (m *Manager) pruneVhosts(moduleID string, keep map[string]bool) (bool, erro
 	return removed, nil
 }
 
+// accessCheck is the pair of nginx settings that ask the platform whether a
+// request may be passed on to moduleID: an internal location called name, and
+// the auth_request line for the location being guarded. If the platform can't
+// answer, nginx refuses the request.
+func accessCheck(name, moduleID, by string) (location, directive string) {
+	location = fmt.Sprintf(`    location = %s {
+        internal;
+        resolver 127.0.0.11 valid=10s;
+        set $access "http://backend:8080";
+        proxy_pass $access/api/internal/access?module=%s&by=%s;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        # The check itself must never refuse a large upload.
+        client_max_body_size 0;
+    }
+`, name, moduleID, by)
+	return location, fmt.Sprintf("        auth_request %s;\n", name)
+}
+
 // PathRouteTarget is one URL-path-prefix -> upstream mapping for a
 // feature-module served under the main site's own domain (see PathRoute
 // in modules/manifest.go).
@@ -363,6 +392,8 @@ type PathRouteTarget struct {
 	// the prefix is removed from the request and announced to the service in
 	// X-Forwarded-Host, so the links it builds keep it.
 	StripPrefix bool
+	// Access is as on RouteTarget; here the check reads the portal session.
+	Access string
 }
 
 // SetPathRoutes writes (or overwrites) one module's path-based proxy
@@ -384,8 +415,15 @@ func (m *Manager) SetPathRoutes(ctx context.Context, moduleID string, targets []
         client_max_body_size 100m;
 `, t.Path)
 		}
+		directive := ""
+		if t.Access != "" {
+			// Named by path: all modules' paths share one server block.
+			var location string
+			location, directive = accessCheck("/_access"+t.Path, t.Access, "session")
+			conf += location
+		}
 		conf += fmt.Sprintf(`    location %s/ {
-        resolver 127.0.0.11 valid=10s;
+%s        resolver 127.0.0.11 valid=10s;
         set $upstream "http://%s";
         proxy_pass $upstream;
         proxy_set_header Host $http_host;
@@ -406,7 +444,7 @@ func (m *Manager) SetPathRoutes(ctx context.Context, moduleID string, targets []
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
 %s    }
-`, t.Path, t.Upstream, extra)
+`, t.Path, directive, t.Upstream, extra)
 	}
 	if err := writeConfig(m.pathRouteConfPath(moduleID), []byte(conf)); err != nil {
 		return fmt.Errorf("write nginx path routes for %s: %w", moduleID, err)
