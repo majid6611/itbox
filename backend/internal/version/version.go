@@ -10,4 +10,4 @@ package version
 // it-platform/backend/internal/version.Version=1.2.3") once there's an
 // actual CI pipeline cutting tagged builds — until then this literal is
 // the source of truth, bumped by hand alongside module versions.
-var Version = "1.3.0"
+var Version = "1.3.1"
