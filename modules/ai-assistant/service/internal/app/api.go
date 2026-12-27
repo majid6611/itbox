@@ -175,7 +175,7 @@ func (a *App) portalStatus(w http.ResponseWriter, r *http.Request, _ string) {
 	if err != nil {
 		log.Printf("status: %v", err)
 	}
-	reply(w, http.StatusOK, map[string]bool{"ready": ready})
+	reply(w, http.StatusOK, map[string]bool{"ready": ready, "contacts": a.hasContacts(r)})
 }
 
 type passage struct {
@@ -221,6 +221,8 @@ func (a *App) ask(w http.ResponseWriter, r *http.Request, user string) {
 	var in struct {
 		Question string     `json:"question"`
 		History  []exchange `json:"history"`
+		// A contact request still unsaved, which this message adds to.
+		Pending string `json:"pending"`
 	}
 	if !read(w, r, &in) {
 		return
@@ -242,6 +244,27 @@ func (a *App) ask(w http.ResponseWriter, r *http.Request, user string) {
 		}
 		problem(w, http.StatusConflict, "not_ready")
 		return
+	}
+	text := in.Question
+	// "her email is …" adds to the unsaved one; "add Ben …" is a new one.
+	if in.Pending != "" && mightBeContact(in.Question) && !addWords.MatchString(in.Question) {
+		text = cut(in.Pending, maxQuestion) + "\n" + in.Question
+	}
+	if mightBeContact(text) && a.hasContacts(r) {
+		if !a.claim(user) {
+			problem(w, http.StatusTooManyRequests, "busy")
+			return
+		}
+		c, err := a.readContact(r.Context(), model.Tag, text)
+		a.release(user)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if c != nil {
+			reply(w, http.StatusOK, map[string]any{"contact": c, "request": text, "answer": "", "sources": []passage{}})
+			return
+		}
 	}
 	mayRead, err := a.mayUse(r, "wiki")
 	if err != nil {

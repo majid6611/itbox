@@ -1437,7 +1437,8 @@
     "fileKind": "Only PDF, Word (.docx) and text files can be read.",
     "fileBig": "That file is too big to read (20 MB at most).",
     "noText": "There is no text in that file. It may be a scan.",
-    "unreadable": "That file couldn’t be read. It may be damaged or locked with a password."
+    "unreadable": "That file couldn’t be read. It may be damaged or locked with a password.",
+    "contactHint": "You can also add a contact by saying it, for example: “Add Sara from Acme, 403 555 0100”."
   },
   "summary": {
     "title": "Summary",
@@ -1450,5 +1451,17 @@
     "save": "Save",
     "cancel": "Cancel",
     "failed": "The summary didn’t work. Try again."
+  },
+  "contactCard": {
+    "new": "New contact",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Saved to {book}.",
+    "name": "Name",
+    "personal": "My contacts",
+    "company": "Company contacts",
+    "where": "Save to",
+    "exists": "You already have a contact like this: {name}.",
+    "failed": "Couldn’t save it. Try again."
   }
 }

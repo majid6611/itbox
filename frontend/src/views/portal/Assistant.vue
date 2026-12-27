@@ -4,10 +4,11 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, ApiError, errorText } from '../../api/client'
 import { t } from '../../i18n'
+import ContactCard, { type Offer } from '../../components/ContactCard.vue'
 
 interface Source { path: string; title: string }
 interface Passage { page?: number; text: string }
-interface Turn { question: string; answer?: string; sources?: Source[]; passages?: Passage[]; partial?: boolean; problem?: string }
+interface Turn { question: string; answer?: string; sources?: Source[]; passages?: Passage[]; partial?: boolean; problem?: string; contact?: Offer; request?: string; closed?: boolean }
 
 // Opened from the Files page, the questions are about that one file.
 const route = useRoute()
@@ -18,6 +19,7 @@ const turns = ref<Turn[]>([])
 const question = ref('')
 const busy = ref(false)
 const ready = ref<boolean | null>(null)
+const canAddContacts = ref(false)
 const log = ref<HTMLElement | null>(null)
 
 // Another file is another conversation.
@@ -25,7 +27,9 @@ watch(file, () => (turns.value = []))
 
 onMounted(async () => {
   try {
-    ready.value = (await api.get<{ ready: boolean }>('/portal/ai/status')).ready
+    const status = await api.get<{ ready: boolean; contacts?: boolean }>('/portal/ai/status')
+    ready.value = status.ready
+    canAddContacts.value = !!status.contacts
   } catch {
     ready.value = false
   }
@@ -68,10 +72,23 @@ async function ask() {
       turn.passages = res.passages
       turn.partial = res.partial
     } else {
-      const res = await api.post<{ answer: string; sources: Source[] }>('/portal/ai/ask', { question: text, history })
-      turn.answer = res.answer
-      turn.sources = res.sources
-      if (!res.answer) turn.problem = t('assistant.nothingFound')
+      // A contact still waiting for Save can be added to.
+      const waiting = turns.value.slice(0, -1).reverse().find((x) => x.contact && !x.closed && x.request)
+      const res = await api.post<{ answer: string; sources: Source[]; contact?: Offer; request?: string }>('/portal/ai/ask', {
+        question: text,
+        history,
+        ...(waiting ? { pending: waiting.request } : {}),
+      })
+      if (res.contact) {
+        // The new card takes the place of the one it added to.
+        if (waiting && res.request?.startsWith(`${waiting.request}\n`)) waiting.closed = true
+        turn.contact = res.contact
+        turn.request = res.request
+      } else {
+        turn.answer = res.answer
+        turn.sources = res.sources
+        if (!res.answer) turn.problem = t('assistant.nothingFound')
+      }
     }
   } catch (e) {
     turn.problem = why(e)
@@ -93,12 +110,14 @@ const wikiPage = (path: string) => ({ name: 'portal-wiki', params: { pathMatch: 
       <router-link :to="{ name: 'portal-assistant' }">{{ t('assistant.askWiki') }}</router-link>
     </p>
     <p class="hint">{{ file ? t('assistant.fileIntro') : t('assistant.intro') }}</p>
+    <p v-if="canAddContacts && !file" class="hint">{{ t('assistant.contactHint') }}</p>
     <p v-if="ready === false" role="status">{{ t('assistant.notReady') }}</p>
 
     <div ref="log" class="log" aria-live="polite">
       <div v-for="(x, i) in turns" :key="i" class="turn">
         <p class="bubble mine" dir="auto">{{ x.question }}</p>
-        <div v-if="x.answer || x.problem || (busy && i === turns.length - 1)" class="bubble theirs">
+        <ContactCard v-if="x.contact && !x.closed" :offer="x.contact" class="bubble theirs" @cancel="x.closed = true" @saved="x.request = undefined" />
+        <div v-else-if="x.answer || x.problem || (busy && i === turns.length - 1)" class="bubble theirs">
           <p v-if="x.answer" class="answer" dir="auto">{{ x.answer }}</p>
           <p v-else-if="x.problem">{{ x.problem }}</p>
           <p v-else role="status">{{ file ? t('assistant.readingFile') : t('assistant.working') }}</p>

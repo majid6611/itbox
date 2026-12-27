@@ -1437,7 +1437,8 @@
     "fileKind": "Seuls les fichiers PDF, Word (.docx) et texte peuvent être lus.",
     "fileBig": "Ce fichier est trop volumineux (20 Mo au maximum).",
     "noText": "Ce fichier ne contient pas de texte. C’est peut-être une numérisation.",
-    "unreadable": "Impossible de lire ce fichier. Il est peut-être endommagé ou protégé par mot de passe."
+    "unreadable": "Impossible de lire ce fichier. Il est peut-être endommagé ou protégé par mot de passe.",
+    "contactHint": "Vous pouvez aussi ajouter un contact en le disant, par exemple : « Ajoute Sara de Acme, 403 555 0100 »."
   },
   "summary": {
     "title": "Résumé",
@@ -1450,5 +1451,17 @@
     "save": "Enregistrer",
     "cancel": "Annuler",
     "failed": "Le résumé n’a pas fonctionné. Réessayez."
+  },
+  "contactCard": {
+    "new": "Nouveau contact",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "saved": "Enregistré dans {book}.",
+    "name": "Nom",
+    "personal": "Mes contacts",
+    "company": "Contacts de l’entreprise",
+    "where": "Enregistrer dans",
+    "exists": "Vous avez déjà un contact semblable : {name}.",
+    "failed": "Impossible d’enregistrer. Réessayez."
   }
 }

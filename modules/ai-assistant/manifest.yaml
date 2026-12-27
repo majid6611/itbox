@@ -21,6 +21,8 @@ soft_dependencies:
     integration: answers
   - id: fileshare-webdav
     integration: documents
+  - id: contacts-radicale
+    integration: contacts
   - id: meeting-transcripts
     integration: summaries
   - id: ldap-openldap

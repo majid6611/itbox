@@ -826,6 +826,11 @@ internet is only needed once, to download the chosen model.
   recommended model and chooses one. Models that don't fit are greyed out.
 - **Staff (`/portal/assistant`)** ask questions and get answers from the wiki
   pages they may read, with links to those pages.
+- **Adding a contact by chat**: "add Sara from Acme, 403 555 0100" shows a
+  card with **Save** and **Cancel** in the chat. Nothing is stored until Save,
+  which uses the Contacts page's own route with the person's session. Phone
+  numbers and emails are taken from the sentence by ordinary code, and a name the
+  model gives is dropped unless it was typed.
 - **Files** get an **Ask** button on PDF, Word (`.docx`) and text files: answers
   come from that file only, with the paragraphs it read and their page. The file
   is read with the person's own access each time. Only the parts that match the

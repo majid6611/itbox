@@ -1437,7 +1437,8 @@
     "fileKind": "Solo se pueden leer archivos PDF, Word (.docx) y de texto.",
     "fileBig": "El archivo es demasiado grande (20 MB como máximo).",
     "noText": "El archivo no contiene texto. Puede ser un escaneado.",
-    "unreadable": "No se pudo leer el archivo. Puede estar dañado o protegido con contraseña."
+    "unreadable": "No se pudo leer el archivo. Puede estar dañado o protegido con contraseña.",
+    "contactHint": "También puede añadir un contacto diciéndolo, por ejemplo: «Añade a Sara de Acme, 403 555 0100»."
   },
   "summary": {
     "title": "Resumen",
@@ -1450,5 +1451,17 @@
     "save": "Guardar",
     "cancel": "Cancelar",
     "failed": "El resumen no funcionó. Inténtelo de nuevo."
+  },
+  "contactCard": {
+    "new": "Contacto nuevo",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "saved": "Guardado en {book}.",
+    "name": "Nombre",
+    "personal": "Mis contactos",
+    "company": "Contactos de la empresa",
+    "where": "Guardar en",
+    "exists": "Ya tiene un contacto parecido: {name}.",
+    "failed": "No se pudo guardar. Inténtelo de nuevo."
   }
 }

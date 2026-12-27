@@ -134,6 +134,11 @@ func plain(s string) string {
 // generate asks the model once. One request runs at a time: the engine has one
 // processor to share, and two at once would only make both slow.
 func (a *App) generate(ctx context.Context, tag string, messages []message, maxTokens int) (string, error) {
+	return a.generateAs(ctx, tag, messages, maxTokens, nil)
+}
+
+// generateAs can hold the answer to a JSON schema.
+func (a *App) generateAs(ctx context.Context, tag string, messages []message, maxTokens int, schema any) (string, error) {
 	select {
 	case a.turn <- struct{}{}:
 		defer func() { <-a.turn }()
@@ -142,12 +147,17 @@ func (a *App) generate(ctx context.Context, tag string, messages []message, maxT
 	}
 	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
 	defer cancel()
-	res, err := a.engine(ctx, "POST", "/api/chat", map[string]any{
+	request := map[string]any{
 		"model": tag, "messages": messages, "stream": false,
 		// Thinking mode answers a little better but takes minutes.
 		"think":   false,
 		"options": map[string]any{"num_ctx": contextTokens, "temperature": 0.2, "num_predict": maxTokens},
-	})
+	}
+	if schema != nil {
+		request["format"] = schema
+		request["options"].(map[string]any)["temperature"] = 0
+	}
+	res, err := a.engine(ctx, "POST", "/api/chat", request)
 	if err != nil {
 		return "", err
 	}

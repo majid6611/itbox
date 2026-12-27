@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { createPinia } from 'pinia'
 import { api, ApiError } from '../../src/api/client'
 import Assistant from '../../src/views/portal/Assistant.vue'
 import AiAssistant from '../../src/views/AiAssistant.vue'
@@ -50,6 +51,20 @@ it('asks about one file and shows the paragraphs it read', async () => {
   expect(post).toHaveBeenCalledWith('/portal/ai/file-ask', { path: 'ann/contract.pdf', question: 'Notice?', history: [] })
   expect(w.text()).toContain('Page 4')
   expect(w.text()).toContain('Ninety days notice.')
+})
+
+it('offers a contact card in the chat and saves it there', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => (path === '/portal/contacts' ? { available: true, contacts: [] } : { ready: true, contacts: true }))
+  const offer = { name: 'Sara', phones: ['403 555 0100'], emails: [], book: 'personal' }
+  const post = vi.spyOn(api, 'post').mockImplementation(async (path: string) => (path === '/portal/contacts' ? { id: '1' } : { contact: offer, request: 'add Sara 403 555 0100' }))
+  const w = mount(Assistant, { global: { ...global, plugins: [createPinia()] } })
+  await flushPromises()
+  await ask(w, 'add Sara 403 555 0100')
+  expect(post).toHaveBeenCalledTimes(1) // nothing is saved until the button
+  await w.get('.contact form').trigger('submit')
+  await flushPromises()
+  expect(post).toHaveBeenLastCalledWith('/portal/contacts', { book: 'personal', name: 'Sara', organization: '', title: '', phones: [{ label: 'mobile', value: '403 555 0100' }], emails: [], notes: '' })
+  expect(w.text()).toContain('Saved to My contacts')
 })
 
 it('offers the recommended model and refuses one that does not fit', async () => {
