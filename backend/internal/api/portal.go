@@ -110,45 +110,50 @@ type PortalModulesInput struct {
 }
 
 type PortalModulesOutput struct {
-	Body struct {
-		// Modules maps a feature-module's id (wiki, later chat, ...) to
-		// whether it's currently installed and running — driven entirely
-		// by which catalog manifests declare path_routes (see
-		// modules/manifest.go), so a new feature-module needs zero changes
-		// here to show up correctly once it exists.
-		Modules map[string]bool `json:"modules"`
-		// VideoCallBaseURL is video-jitsi's own hostname, or "" if it isn't
-		// installed and running. A dedicated field rather than another
-		// Modules entry: unlike wiki/chat, video-jitsi isn't a path under
-		// this platform's own origin, it's a whole separate subdomain, so
-		// the frontend needs the real base URL to build a room link from,
-		// not just a yes/no.
-		VideoCallBaseURL string `json:"video_call_base_url,omitempty"`
-		// CalendarAvailable is true once calendar-radicale is installed
-		// and running — a plain bool rather than folding into Modules,
-		// for the same reason VideoCallBaseURL isn't: it's not a
-		// path-routed feature-module, it's a core-backend endpoint
-		// backed by an engine module, same shape as compute-mesh.
-		CalendarAvailable bool `json:"calendar_available"`
-		// CalendarCalDAVBaseURL is Radicale's own routed hostname — plain
-		// http, not https (see calendar-radicale's manifest: no needs_tls,
-		// same call as fileshare-webdav's WebDAV, which native OS clients
-		// already accept unencrypted for a manually-added account). "" if
-		// the module isn't installed and running. Used to build the exact
-		// URLs a phone/desktop calendar app subscribes to directly —
-		// see radicalefs.CompanyCalendarPath/PersonalCalendarPath for the
-		// paths appended to it.
-		CalendarCalDAVBaseURL string `json:"calendar_caldav_base_url,omitempty"`
-		// ContactsAvailable and ContactsCardDAVBaseURL are the same two
-		// things for contacts-radicale: whether the page is offered, and the
-		// address a phone's contacts app adds the address book at.
-		ContactsAvailable      bool   `json:"contacts_available"`
-		ContactsCardDAVBaseURL string `json:"contacts_carddav_base_url,omitempty"`
-		// FileShareHostname is fileshare-webdav's routed hostname, or "" if
-		// it isn't installed and running. The page builds the full address
-		// from it using the port this site itself was opened on.
-		FileShareHostname string `json:"fileshare_hostname,omitempty"`
-	}
+	Body portalModulesBody
+}
+
+type portalModulesBody struct {
+	// Modules maps a feature-module's id (wiki, later chat, ...) to
+	// whether it's currently installed and running — driven entirely
+	// by which catalog manifests declare path_routes (see
+	// modules/manifest.go), so a new feature-module needs zero changes
+	// here to show up correctly once it exists.
+	Modules map[string]bool `json:"modules"`
+	// VideoCallBaseURL is video-jitsi's own hostname, or "" if it isn't
+	// installed and running. A dedicated field rather than another
+	// Modules entry: unlike wiki/chat, video-jitsi isn't a path under
+	// this platform's own origin, it's a whole separate subdomain, so
+	// the frontend needs the real base URL to build a room link from,
+	// not just a yes/no.
+	VideoCallBaseURL string `json:"video_call_base_url,omitempty"`
+	// CalendarAvailable is true once calendar-radicale is installed
+	// and running — a plain bool rather than folding into Modules,
+	// for the same reason VideoCallBaseURL isn't: it's not a
+	// path-routed feature-module, it's a core-backend endpoint
+	// backed by an engine module, same shape as compute-mesh.
+	CalendarAvailable bool `json:"calendar_available"`
+	// CalendarCalDAVBaseURL is Radicale's own routed hostname — plain
+	// http, not https (see calendar-radicale's manifest: no needs_tls,
+	// same call as fileshare-webdav's WebDAV, which native OS clients
+	// already accept unencrypted for a manually-added account). "" if
+	// the module isn't installed and running. Used to build the exact
+	// URLs a phone/desktop calendar app subscribes to directly —
+	// see radicalefs.CompanyCalendarPath/PersonalCalendarPath for the
+	// paths appended to it.
+	CalendarCalDAVBaseURL string `json:"calendar_caldav_base_url,omitempty"`
+	// ContactsAvailable and ContactsCardDAVBaseURL are the same two
+	// things for contacts-radicale: whether the page is offered, and the
+	// address a phone's contacts app adds the address book at.
+	ContactsAvailable      bool   `json:"contacts_available"`
+	ContactsCardDAVBaseURL string `json:"contacts_carddav_base_url,omitempty"`
+	// FileShareHostname is fileshare-webdav's routed hostname, or "" if
+	// it isn't installed and running. The page builds the full address
+	// from it using the port this site itself was opened on.
+	FileShareHostname string `json:"fileshare_hostname,omitempty"`
+	// Denied lists the modules this person's groups don't have. They are
+	// already hidden above; the page uses it to say why.
+	Denied []string `json:"denied"`
 }
 
 func registerPortal(api huma.API, s *Server) {
@@ -325,8 +330,13 @@ func registerPortal(api huma.API, s *Server) {
 		Path:        "/api/portal/modules",
 		Summary:     "Which optional employee-portal features (wiki, chat, ...) are installed and running",
 	}, func(ctx context.Context, in *PortalModulesInput) (*PortalModulesOutput, error) {
-		if _, err := s.requireEmployeeAuth(ctx, in.SessionToken); err != nil {
+		username, err := s.requireEmployeeAuth(ctx, in.SessionToken)
+		if err != nil {
 			return nil, err
+		}
+		denied, err := s.Access.Denied(ctx, username)
+		if err != nil {
+			return nil, internalError("check module access", err)
 		}
 		out := &PortalModulesOutput{}
 		out.Body.Modules = make(map[string]bool)
@@ -360,6 +370,7 @@ func registerPortal(api huma.API, s *Server) {
 		if s.moduleUp(ctx, "fileshare-webdav") {
 			out.Body.FileShareHostname = s.Modules.Hostname("fileshare-webdav", "")
 		}
+		hideDenied(&out.Body, denied)
 		return out, nil
 	})
 }

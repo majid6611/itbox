@@ -14,6 +14,7 @@ import (
 	// need real zones to keep their clock time across daylight saving.
 	_ "time/tzdata"
 
+	"it-platform/backend/internal/access"
 	"it-platform/backend/internal/api"
 	"it-platform/backend/internal/audit"
 	"it-platform/backend/internal/auth"
@@ -94,6 +95,7 @@ func main() {
 		MonitorURL:           cfg.MonitorURL,
 		DefaultLanguage:      cfg.DefaultLanguage,
 	}
+	srv.Access = access.New(pool, srv.ListGroups)
 	listener, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		log.Fatalf("listen: %v", err)

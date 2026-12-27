@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/singleflight"
 
+	"it-platform/backend/internal/access"
 	"it-platform/backend/internal/audit"
 	"it-platform/backend/internal/auth"
 	"it-platform/backend/internal/docker"
@@ -48,8 +49,10 @@ type Server struct {
 	changedKick chan struct{}
 	inviteMu    sync.Mutex
 
-	Auth      *auth.Service
-	Employee  *employee.Service
+	Auth     *auth.Service
+	Employee *employee.Service
+	// Access says which modules a person's groups allow; nil allows all.
+	Access    *access.Checker
 	Docker    *docker.Client
 	Modules   *modules.Manager
 	Registry  *modules.Registry
@@ -113,6 +116,8 @@ const (
 
 func NewRouter(s *Server) http.Handler {
 	router := chi.NewMux()
+	// Before any route is registered, so it covers the raw upload route too.
+	router.Use(s.accessMiddleware)
 	api := humachi.New(router, apiConfig())
 
 	s.adminLoginLimiter = ratelimit.New(loginRateLimitMax, loginRateLimitWindow)
@@ -145,6 +150,9 @@ func NewRouter(s *Server) http.Handler {
 	registerFiles(api, s)
 	registerOffice(api, s)
 	router.Put("/api/portal/files/upload", s.handleFileUpload)
+	// Asked by nginx before it passes a request to a module (see
+	// module_access.go). nginx always asks with GET, whatever the request.
+	router.Get("/api/internal/access", s.handleAccessCheck)
 	// Called by ONLYOFFICE, not by a browser: each request carries its own signature.
 	router.Get("/api/office/file", func(w http.ResponseWriter, r *http.Request) { s.office().serveFile(w, r) })
 	router.Post("/api/office/callback", func(w http.ResponseWriter, r *http.Request) { s.office().serveCallback(w, r) })
