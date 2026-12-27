@@ -1353,5 +1353,16 @@
     "cardCount": "Tasks",
     "appoint": "Make admin",
     "yourText": "What you typed"
+  },
+  "moduleAccess": {
+    "title": "Access",
+    "note": "People in no group can use everything.",
+    "files": "Files and office documents",
+    "save": "Save access",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "saveFailed": "Couldn’t save the access settings.",
+    "loadFailed": "Couldn’t load the access settings.",
+    "none": "You don’t have access to this."
   }
 }

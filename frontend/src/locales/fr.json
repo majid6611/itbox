@@ -1353,5 +1353,16 @@
     "cardCount": "Tâches",
     "appoint": "Nommer administrateur",
     "yourText": "Ce que vous aviez saisi"
+  },
+  "moduleAccess": {
+    "title": "Accès",
+    "note": "Les personnes qui ne sont dans aucun groupe peuvent tout utiliser.",
+    "files": "Fichiers et documents bureautiques",
+    "save": "Enregistrer les accès",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré",
+    "saveFailed": "Impossible d’enregistrer les accès.",
+    "loadFailed": "Impossible de charger les accès.",
+    "none": "Vous n’avez pas accès à cette page."
   }
 }

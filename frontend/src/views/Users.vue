@@ -8,6 +8,7 @@ import { onMounted, reactive, ref, computed } from 'vue'
 import { useUsersStore } from '../stores/users'
 import { useGroupsStore } from '../stores/groups'
 import GroupPicker from '../components/GroupPicker.vue'
+import AccessTable from '../components/AccessTable.vue'
 
 const users = useUsersStore()
 const groups = useGroupsStore()
@@ -291,6 +292,8 @@ async function removeGroup(name: string, memberCount: number) {
           </tr>
         </tbody>
       </table>
+
+      <AccessTable :groups="groupNames" />
     </template>
   </div>
 </template>

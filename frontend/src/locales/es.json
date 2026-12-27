@@ -1353,5 +1353,16 @@
     "cardCount": "Tareas",
     "appoint": "Hacer administrador",
     "yourText": "Lo que escribiste"
+  },
+  "moduleAccess": {
+    "title": "Acceso",
+    "note": "Quien no está en ningún grupo puede usarlo todo.",
+    "files": "Archivos y documentos de oficina",
+    "save": "Guardar acceso",
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "saveFailed": "No se pudo guardar el acceso.",
+    "loadFailed": "No se pudo cargar el acceso.",
+    "none": "No tiene acceso a esta página."
   }
 }
