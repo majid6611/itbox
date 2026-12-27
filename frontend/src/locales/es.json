@@ -69,6 +69,8 @@
     "files": "Archivos",
     "phone": "Teléfono",
     "account": "Su cuenta y contraseña",
+    "darkMode": "Modo oscuro",
+    "lightMode": "Modo claro",
     "logOut": "Cerrar sesión",
     "adminWorkspace": "ADMINISTRACIÓN",
     "menu": "Menú",

@@ -415,6 +415,12 @@ To move a pinned image forward: pull the new one, copy its digest
 (`docker image inspect <image> --format '{{index .RepoDigests 0}}'`) into the
 compose file, bump the module's `version`, and test an install.
 
+## Light and dark
+
+Every person, admin or staff, can switch the pages between light and dark with
+the button above **Log out**. It is saved on their account. The company colour
+theme in Settings works with both.
+
 ## Languages
 
 The web pages come in English (`en`), French (`fr`), Spanish (`es`) and Persian

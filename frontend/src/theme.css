@@ -1,7 +1,7 @@
 /* The platform's two shipped visual directions — "slate" (cooler,
  * technical) and "stone" (warmer, calmer) — see Settings for the picker.
- * This is a brand choice the admin makes, not a light/dark-mode switch, so
- * it doesn't follow prefers-color-scheme; :root carries the slate values
+ * This is a brand choice the admin makes. Light or dark is each person's own
+ * (data-mode, see darkMode.ts), and the dark values are further down; :root carries the slate values
  * as the default so nothing is unstyled before stores/theme.ts sets
  * data-theme on <html> after its first fetch.
  *
@@ -79,6 +79,68 @@
   --admin-nav-text-dim: #b3aaa0;
   --admin-nav-active-bg: #40372f;
   --admin-nav-border: #3a322b;
+}
+
+/* Dark, for each of the two themes. color-scheme turns the browser's own
+ * controls (date pickers, lists, scroll bars) dark too. */
+:root[data-mode='dark'] {
+  color-scheme: dark;
+  --bg: #0f161d;
+  --surface: #17212b;
+  --surface-hover: #1f2b37;
+  --border: #2a3846;
+  --border-strong: #3b4c5c;
+  --text: #e6edf3;
+  --text-dim: #a7b6c4;
+  --text-faint: #8d9dab;
+
+  --accent: #4fc0c8;
+  --accent-hover: #75d0d7;
+  --accent-contrast: #05262a;
+  --accent-soft: #143438;
+
+  --success-bg: #143524;
+  --success-text: #7dd3a0;
+  --warning-bg: #382b10;
+  --warning-text: #e8c171;
+  --danger-bg: #3d1d19;
+  --danger-text: #f19a90;
+
+  --code-bg: rgba(230, 237, 243, 0.09);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -16px rgba(0, 0, 0, 0.6);
+
+  --admin-nav-bg: #0a1117;
+  --admin-nav-active-bg: #1b3040;
+  --admin-nav-border: #1b2c3a;
+
+  /* The calendar brings its own colours. */
+  --fc-page-bg-color: var(--surface);
+  --fc-border-color: var(--border);
+  --fc-neutral-bg-color: var(--surface-hover);
+  --fc-list-event-hover-bg-color: var(--surface-hover);
+  --fc-today-bg-color: var(--accent-soft);
+}
+
+:root[data-theme='stone'][data-mode='dark'] {
+  --bg: #171412;
+  --surface: #221e1a;
+  --surface-hover: #2c2722;
+  --border: #3b342d;
+  --border-strong: #51483e;
+  --text: #eee9e2;
+  --text-dim: #bcb3a7;
+  --text-faint: #a29889;
+
+  --accent: #d59cc6;
+  --accent-hover: #e5b9d9;
+  --accent-contrast: #2b1224;
+  --accent-soft: #3a2534;
+
+  --code-bg: rgba(238, 233, 226, 0.09);
+
+  --admin-nav-bg: #100d0b;
+  --admin-nav-active-bg: #3a322b;
+  --admin-nav-border: #322b25;
 }
 
 *,
@@ -190,6 +252,13 @@ textarea {
   border: 1px solid var(--border-strong);
   border-radius: 7px;
   padding: 0.5rem 0.7rem;
+}
+/* A box with no type would otherwise take the browser's own dark grey. */
+:root[data-mode='dark'] input:not([type]) {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
 }
 input::placeholder,
 textarea::placeholder {

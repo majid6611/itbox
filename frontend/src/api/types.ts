@@ -230,6 +230,7 @@ export interface BackupRun {
 }
 
 export interface PortalMe {
+  dark?: boolean
   language: string
   username: string
   groups: string[]

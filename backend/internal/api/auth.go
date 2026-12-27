@@ -30,6 +30,7 @@ type LoginOutput struct {
 	Body      struct {
 		Email    string `json:"email"`
 		Language string `json:"language" doc:"own choice; empty follows the company"`
+		Dark     bool   `json:"dark"`
 	}
 }
 
@@ -62,6 +63,7 @@ type MeOutput struct {
 	Body struct {
 		Email    string `json:"email"`
 		Language string `json:"language" doc:"own choice; empty follows the company"`
+		Dark     bool   `json:"dark"`
 	}
 }
 
@@ -100,6 +102,7 @@ func registerAuth(api huma.API, s *Server) {
 		}).String()
 		out.Body.Email = in.Body.Email
 		out.Body.Language = s.personalLanguage(ctx, adminLanguage, in.Body.Email)
+		out.Body.Dark = s.darkMode(ctx, adminLanguage, in.Body.Email)
 		return out, nil
 	})
 
@@ -175,6 +178,7 @@ func registerAuth(api huma.API, s *Server) {
 		out := &MeOutput{}
 		out.Body.Email = email
 		out.Body.Language = s.personalLanguage(ctx, adminLanguage, email)
+		out.Body.Dark = s.darkMode(ctx, adminLanguage, email)
 		return out, nil
 	})
 }

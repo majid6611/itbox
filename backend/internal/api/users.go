@@ -650,6 +650,9 @@ func registerUsers(api huma.API, s *Server) {
 			log.Printf("forget sign-ins of deleted user %s: %v", in.Username, err)
 		}
 		_ = s.forgetLanguage(ctx, employeeLanguage, in.Username) // logs its own failure
+		if err := s.setDarkMode(ctx, employeeLanguage, in.Username, false); err != nil {
+			log.Printf("forget dark mode of deleted user %s: %v", in.Username, err)
+		}
 		// OpenLDAP doesn't automatically clean up a group's `member`
 		// reference when the member entry is deleted (verified: refint is
 		// loaded but not configured for this attribute) — do it ourselves

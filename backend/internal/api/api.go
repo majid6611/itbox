@@ -138,6 +138,7 @@ func NewRouter(s *Server) http.Handler {
 	registerTickets(api, s)
 	registerAuth(api, s)
 	registerLanguage(api, s)
+	registerDarkMode(api, s)
 	registerModules(api, s)
 	registerUsers(api, s)
 	registerGroups(api, s)

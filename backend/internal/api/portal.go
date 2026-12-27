@@ -102,6 +102,7 @@ type PortalMeOutput struct {
 		Username string   `json:"username"`
 		Groups   []string `json:"groups"`
 		Language string   `json:"language" doc:"own choice; empty follows the company"`
+		Dark     bool     `json:"dark"`
 	}
 }
 
@@ -255,6 +256,7 @@ func registerPortal(api huma.API, s *Server) {
 		out.Body.Username = username
 		out.Body.Groups = append([]string{}, groups...)
 		out.Body.Language = s.personalLanguage(ctx, employeeLanguage, username)
+		out.Body.Dark = s.darkMode(ctx, employeeLanguage, username)
 		return out, nil
 	})
 

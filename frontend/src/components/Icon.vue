@@ -83,6 +83,13 @@ withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
     <template v-else-if="name === 'folder'">
       <path d="M3.5 6.5A1.8 1.8 0 015.3 4.7H9.5l2 2.3h7.2a1.8 1.8 0 011.8 1.8v9.5a1.8 1.8 0 01-1.8 1.8H5.3a1.8 1.8 0 01-1.8-1.8V6.5z" />
     </template>
+    <template v-else-if="name === 'moon'">
+      <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />
+    </template>
+    <template v-else-if="name === 'sun'">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" />
+    </template>
     <template v-else-if="name === 'logout'">
       <path d="M9.5 4.5h-4a1.5 1.5 0 00-1.5 1.5v12a1.5 1.5 0 001.5 1.5h4" />
       <line x1="20.5" y1="12" x2="9.5" y2="12" />

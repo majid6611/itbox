@@ -69,6 +69,8 @@
     "files": "Files",
     "phone": "Phone",
     "account": "Your account and password",
+    "darkMode": "Dark mode",
+    "lightMode": "Light mode",
     "logOut": "Log out",
     "adminWorkspace": "ADMIN WORKSPACE",
     "menu": "Menu",

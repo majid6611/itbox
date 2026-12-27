@@ -12,6 +12,7 @@ export const usePortalStore = defineStore('portal', {
     username: null as string | null,
     groups: [] as string[],
     language: '',
+    dark: false,
     checked: false,
   }),
   actions: {
@@ -21,6 +22,7 @@ export const usePortalStore = defineStore('portal', {
         this.username = res.username
         this.groups = res.groups
         this.language = res.language ?? ''
+        this.dark = !!res.dark
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           this.username = null
@@ -40,6 +42,10 @@ export const usePortalStore = defineStore('portal', {
       await api.put('/portal/me/language', { language })
       this.language = language
       await setPersonalLanguage(language)
+    },
+    async setDark(dark: boolean) {
+      this.dark = dark // shown at once; saving can follow
+      await api.put('/portal/me/dark', { dark })
     },
     async logout() {
       await api.post('/portal/logout')

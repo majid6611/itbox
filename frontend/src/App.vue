@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { showDark } from './darkMode'
 import { t } from './i18n'
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from './stores/auth'
@@ -16,6 +17,7 @@ const portal = usePortalStore()
 const portalModules = usePortalModulesStore()
 const chat = useChatStore()
 const themeStore = useThemeStore()
+
 const route = useRoute()
 const router = useRouter()
 
@@ -23,6 +25,24 @@ const menuOpen = ref(false)
 watch(() => route.path, () => { menuOpen.value = false })
 
 const inPortal = computed(() => route.path.startsWith('/portal'))
+
+// Whoever is signed in here decides light or dark.
+const signedIn = () => (inPortal.value ? (portal.username ? portal : null) : auth.email ? auth : null)
+const dark = computed(() => signedIn()?.dark ?? false)
+watch(
+  () => signedIn()?.dark,
+  (value) => value !== undefined && showDark(value),
+  { immediate: true },
+)
+async function toggleDark() {
+  const who = signedIn()
+  if (!who) return
+  try {
+    await who.setDark(!who.dark)
+  } catch {
+    // It stays as chosen on this screen; the next sign-in shows what was saved.
+  }
+}
 // A page whose module this person's groups don't have. The server refuses it
 // too; this is so they see why.
 const noAccess = computed(() => typeof route.meta.module === 'string' && portalModules.denied.includes(route.meta.module))
@@ -125,6 +145,7 @@ async function handleLogout() {
       </nav>
       <div class="account">
         <router-link :to="{ name: 'portal-account' }" class="account-link" :title="t('nav.account')">{{ portal.username }}</router-link>
+        <button class="secondary mode" :disabled="signingOut" :title="dark ? t('nav.lightMode') : t('nav.darkMode')" @click="toggleDark"><Icon :name="dark ? 'sun' : 'moon'" :size="15" /> <span>{{ dark ? t('nav.lightMode') : t('nav.darkMode') }}</span></button>
         <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> {{ t('nav.logOut') }}</button>
       </div>
     </header>
@@ -145,6 +166,7 @@ async function handleLogout() {
       </nav>
       <div class="account">
         <span>{{ auth.email }}</span>
+        <button class="secondary mode" :disabled="signingOut" :title="dark ? t('nav.lightMode') : t('nav.darkMode')" @click="toggleDark"><Icon :name="dark ? 'sun' : 'moon'" :size="15" /> <span>{{ dark ? t('nav.lightMode') : t('nav.darkMode') }}</span></button>
         <button class="secondary" :disabled="signingOut" @click="handleLogout"><Icon name="logout" :size="15" /> {{ t('nav.logOut') }}</button>
       </div>
     </header>
@@ -271,6 +293,10 @@ async function handleLogout() {
 .topbar.admin :focus-visible { outline-color: var(--admin-nav-text); }
 .topbar.admin .account { border-top: 1px solid var(--admin-nav-border); color: var(--admin-nav-text-dim); }
 .topbar.admin .account .secondary { background: transparent; color: var(--admin-nav-text-dim); border-color: var(--admin-nav-active-bg); }
+/* On a phone the menu row has no room for words. */
+@media (max-width: 700px) {
+  .account .mode span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .topbar.admin .account .secondary:hover { background: var(--admin-nav-active-bg); color: var(--admin-nav-text); }
 /* The marker sits on the edge the text starts from. */
 .topbar.side nav a { --edge: 3px; }

@@ -695,8 +695,8 @@ h1 {
 }
 .declined-tag {
   font-size: 0.75rem;
-  color: #b42318;
-  background: #fee4e2;
+  color: var(--danger-text);
+  background: var(--danger-bg);
   border-radius: 999px;
   padding: 0 0.5rem;
 }
