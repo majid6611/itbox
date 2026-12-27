@@ -98,7 +98,8 @@ func (s *Server) restartChatModule(ctx context.Context) error {
 		return s.restartChat(ctx)
 	}
 	st, ok, err := s.Modules.GetInstalled(ctx, "chat")
-	if err != nil || !ok || st.Status != "running" {
+	// "error" too: its containers, and open chat windows, may well be running.
+	if err != nil || !ok || (st.Status != "running" && st.Status != "error") {
 		return err
 	}
 	if err := s.Docker.RestartContainer(ctx, s.Modules.ContainerName("chat", "chat")); err != nil {

@@ -24,6 +24,7 @@ func accessManager(t *testing.T) (*Manager, string) {
 	}
 	dir := t.TempDir()
 	for id, extra := range map[string]string{
+		"chat":  "path_routes:\n  - {path: /api/portal/chat, service: chat, port: 8080}\n",
 		"tasks": "path_routes:\n  - {path: /api/portal/tasks, service: app, port: 8080}\n  - {path: /api/tasks, service: app, port: 8080}\n",
 	} {
 		if err := os.MkdirAll(filepath.Join(dir, id), 0o755); err != nil {
@@ -84,5 +85,44 @@ func TestApplyHTTPSRewritesPathRoutes(t *testing.T) {
 	}
 	if !strings.Contains(string(b), "auth_request /_access/api/portal/tasks;") {
 		t.Fatal(string(b))
+	}
+}
+
+// One module that can't be routed must not leave the rest without the check,
+// and a module shown as failed may still be running behind its old address.
+func TestApplyHTTPSCoversEveryModuleDespiteFailures(t *testing.T) {
+	m, conf := accessManager(t)
+	for id, status := range map[string]string{"chat": "running", "tasks": "error"} {
+		if _, err := m.db.Exec(t.Context(), `INSERT INTO installed_modules (module_id, status, config) VALUES ($1, $2, '{}')`, id, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paths := filepath.Join(conf, "paths")
+	// chat (first in order) can't be written; tasks has an old, unchecked file.
+	if err := os.MkdirAll(filepath.Join(paths, "chat.conf"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(paths, "tasks.conf"), []byte("# old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ApplyHTTPS(t.Context()); err == nil {
+		t.Fatal("the failure must still be reported")
+	}
+	b, err := os.ReadFile(filepath.Join(paths, "tasks.conf"))
+	if err != nil || !strings.Contains(string(b), "auth_request ") {
+		t.Fatal(string(b), err)
+	}
+}
+
+func TestApplyHTTPSLeavesFailedModulesWithoutRoutesAlone(t *testing.T) {
+	m, conf := accessManager(t)
+	if _, err := m.db.Exec(t.Context(), `INSERT INTO installed_modules (module_id, status, config) VALUES ('tasks', 'error', '{}')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ApplyHTTPS(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(conf, "paths", "tasks.conf")); !os.IsNotExist(err) {
+		t.Fatal("a failed install gained an address", err)
 	}
 }

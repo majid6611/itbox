@@ -115,7 +115,7 @@ func TestAccessCheckBasic(t *testing.T) {
 	basic := func(s string) string { return "Basic " + base64.StdEncoding.EncodeToString([]byte(s)) }
 	for header, want := range map[string]int{
 		basic("dana:x"): 403, basic("DANA:x"): 403, basic("sam:x"): 204,
-		"": 204, "Basic !!!": 204, "Bearer t": 204,
+		"": 204, "Basic !!!": 403, "Bearer t": 204,
 	} {
 		if got := f.do("GET", url, "", header); got != want {
 			t.Errorf("%q: %d, want %d", header, got, want)

@@ -207,47 +207,57 @@ func (m *Manager) SetHTTPS(ctx context.Context, on bool) error {
 // for the current mode. In HTTPS mode this also renews certificates that are
 // close to expiring, which is why it runs at every start.
 func (m *Manager) ApplyHTTPS(ctx context.Context) error {
+	// Every module is attempted whatever fails: an address left as it was may
+	// be one without the access check an upgrade is meant to add.
+	var failures []error
 	if err := m.proxy.ApplyMainSite(ctx, m.BaseDomain()); err != nil {
-		return err
+		failures = append(failures, err)
 	}
-	rows, err := m.db.Query(ctx, `SELECT module_id FROM installed_modules WHERE status = 'running'`)
+	rows, err := m.db.Query(ctx, `SELECT module_id, status FROM installed_modules WHERE status IN ('running', 'error') ORDER BY module_id`)
 	if err != nil {
 		return fmt.Errorf("list running modules: %w", err)
 	}
 	var ids []string
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var id, status string
+		if err := rows.Scan(&id, &status); err != nil {
 			rows.Close()
 			return err
 		}
-		ids = append(ids, id)
+		// A failed module gets its existing addresses rewritten (it may still
+		// be running behind them), never new ones.
+		if status == "running" || m.proxy.HasRoutes(id) {
+			ids = append(ids, id)
+		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, id := range ids {
 		manifest, ok := m.registry.Get(id)
 		if !ok {
 			continue
 		}
 		// Module paths are rewritten too, so an upgrade brings an installed
-		// module's addresses up to date (the access check) without reinstalling.
+		// module's addresses up to date without reinstalling.
 		if len(manifest.PathRoutes) > 0 {
 			if err := m.proxy.SetPathRoutes(ctx, id, m.pathRouteTargets(id, manifest.PathRoutes)); err != nil {
-				return fmt.Errorf("route %s paths: %w", id, err)
+				failures = append(failures, fmt.Errorf("route %s paths: %w", id, err))
 			}
 		}
 		if len(manifest.Routes) == 0 {
 			continue
 		}
 		targets, err := m.routeTargets(ctx, id, manifest.Routes, manifest.NeedsTLS)
-		if err != nil {
-			return err
+		if err == nil {
+			err = m.proxy.SetRoutes(ctx, id, targets)
 		}
-		if err := m.proxy.SetRoutes(ctx, id, targets); err != nil {
-			return fmt.Errorf("route %s: %w", id, err)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("route %s: %w", id, err))
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 
 // ApplyMainSite makes the platform's own address follow the saved domain and

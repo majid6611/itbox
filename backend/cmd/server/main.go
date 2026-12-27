@@ -108,21 +108,33 @@ func main() {
 	// site's address, and in HTTPS mode every certificate), then once a day:
 	// that is what renews a certificate that is getting old.
 	go func() {
-		apply := func() {
+		apply := func() error {
 			// Always the full pass: in either mode every address's nginx
 			// config must be current (the Let's Encrypt challenge path, for one).
-			if err := moduleManager.ApplyHTTPS(ctx); err != nil {
+			err := moduleManager.ApplyHTTPS(ctx)
+			if err != nil {
 				syslog.Error("platform", "Couldn't apply the web server settings: %v", err)
 			}
+			return err
 		}
 		ticker := time.NewTicker(24 * time.Hour)
 		defer ticker.Stop()
+		// After a failure try again soon (the web server may not have been up
+		// yet), then less often; an address left unwritten may lack its check.
+		retry := time.Minute
 		for ctx.Err() == nil {
-			apply()
+			var again <-chan time.Time
+			if apply() != nil {
+				again = time.After(retry)
+				retry = min(2*retry, time.Hour)
+			} else {
+				retry = time.Minute
+			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+			case <-again:
 			}
 		}
 	}()

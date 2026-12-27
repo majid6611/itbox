@@ -98,6 +98,19 @@ func (s *snapshot) denies(username, moduleID string) bool {
 	return true
 }
 
+// Restricted reports whether anything is unticked at all. While nothing is, no
+// request is refused for any reason.
+func (c *Checker) Restricted(ctx context.Context) (bool, error) {
+	if c == nil {
+		return false, nil
+	}
+	snap, err := c.load(ctx)
+	if err != nil {
+		return true, err
+	}
+	return len(snap.off) > 0, nil
+}
+
 // Allowed reports whether username may use moduleID. On an error the answer is
 // false: something is restricted and it can't be told whether this is it.
 func (c *Checker) Allowed(ctx context.Context, username, moduleID string) (bool, error) {

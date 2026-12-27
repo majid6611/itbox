@@ -363,6 +363,15 @@ func (m *Manager) pruneVhosts(moduleID string, keep map[string]bool) (bool, erro
 	return removed, nil
 }
 
+// HasRoutes reports whether a module has any address written for it.
+func (m *Manager) HasRoutes(moduleID string) bool {
+	if _, err := os.Stat(m.pathRouteConfPath(moduleID)); err == nil {
+		return true
+	}
+	hosts, err := filepath.Glob(m.confPath(moduleID, "*"))
+	return err == nil && len(hosts) > 0
+}
+
 // accessCheck is the pair of nginx settings that ask the platform whether a
 // request may be passed on to moduleID: an internal location called name, and
 // the auth_request line for the location being guarded. If the platform can't
