@@ -76,6 +76,12 @@ func (s *Server) accessMiddleware(next http.Handler) http.Handler {
 			}
 		}
 		next.ServeHTTP(w, r)
+		// Anything that may have changed who is in which group: forget the
+		// cached memberships, or a new person would count as being in no group
+		// (and so get everything) until the cache ran out.
+		if r.Method != http.MethodGet && (strings.HasPrefix(r.URL.Path, "/api/users") || strings.HasPrefix(r.URL.Path, "/api/groups")) {
+			s.Access.Invalidate()
+		}
 	})
 }
 

@@ -542,7 +542,14 @@ func registerUsers(api huma.API, s *Server) {
 		if !validUsername.MatchString(in.Username) {
 			return nil, huma.Error400BadRequest("invalid username")
 		}
-		if err := setGroups(client, groups, in.Username, in.Body.Groups); err != nil {
+		// A failure to restart chat is reported after the file rules below are
+		// brought up to date.
+		var groupErr error
+		restartErr := s.revokingChat(ctx, func() error {
+			groupErr = setGroups(client, groups, in.Username, in.Body.Groups)
+			return groupErr
+		})
+		if err := groupErr; err != nil {
 			if errors.Is(err, errUnknownGroup) {
 				return nil, huma.Error400BadRequest(err.Error())
 			}
@@ -552,6 +559,9 @@ func registerUsers(api huma.API, s *Server) {
 			return nil, internalError("group changed but could not read file permissions", err)
 		} else if err := s.rebuildWebdavRules(ctx, usernames, groupsOf, groupNames); err != nil {
 			return nil, internalError("group changed but file permissions could not be updated", err)
+		}
+		if restartErr != nil {
+			return nil, restartErr
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true

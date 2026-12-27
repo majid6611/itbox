@@ -52,13 +52,17 @@ type Server struct {
 	Auth     *auth.Service
 	Employee *employee.Service
 	// Access says which modules a person's groups allow; nil allows all.
-	Access    *access.Checker
-	Docker    *docker.Client
-	Modules   *modules.Manager
-	Registry  *modules.Registry
-	DB        *pgxpool.Pool
-	Audit     *audit.Service
-	SystemLog *syslog.Service
+	Access *access.Checker
+	// Swapped by tests; nil means the real directory, modules and Docker.
+	groupLister            access.GroupLister
+	installedAccessModules func(context.Context) ([]accessModule, error)
+	restartChat            func(context.Context) error
+	Docker                 *docker.Client
+	Modules                *modules.Manager
+	Registry               *modules.Registry
+	DB                     *pgxpool.Pool
+	Audit                  *audit.Service
+	SystemLog              *syslog.Service
 
 	// DatabaseURL is handed to the throwaway containers that dump and
 	// restore the platform database for backups.
@@ -137,6 +141,7 @@ func NewRouter(s *Server) http.Handler {
 	registerModules(api, s)
 	registerUsers(api, s)
 	registerGroups(api, s)
+	registerAccess(api, s)
 	registerVpn(api, s)
 	registerOfficeNetwork(api, s)
 	registerVpnInternet(api, s)

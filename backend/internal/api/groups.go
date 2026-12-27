@@ -118,13 +118,27 @@ func registerGroups(api huma.API, s *Server) {
 		if !available {
 			return nil, huma.Error400BadRequest("install the Identity module first")
 		}
-		if err := client.DeleteGroup(in.Name); err != nil {
-			return nil, huma.Error400BadRequest("delete group failed", err)
+		var deleteErr error
+		restartErr := s.revokingChat(ctx, func() error {
+			if deleteErr = client.DeleteGroup(in.Name); deleteErr != nil {
+				return deleteErr
+			}
+			// Its tick boxes go too: a later group of the same name starts fresh.
+			if err := s.Access.DeleteGroup(ctx, in.Name); err != nil {
+				log.Printf("clear module access of group %s: %v", in.Name, err)
+			}
+			return nil
+		})
+		if deleteErr != nil {
+			return nil, huma.Error400BadRequest("delete group failed", deleteErr)
 		}
 		if usernames, groupsOf, groupNames, err := webdavGroupContext(client); err != nil {
 			log.Printf("gather webdav group context: %v", err)
 		} else if err := s.rebuildWebdavRules(ctx, usernames, groupsOf, groupNames); err != nil {
 			log.Printf("rebuild webdav rules after deleting group %s: %v", in.Name, err)
+		}
+		if restartErr != nil {
+			return nil, restartErr
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
