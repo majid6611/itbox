@@ -1438,7 +1438,8 @@
     "fileBig": "That file is too big to read (20 MB at most).",
     "noText": "There is no text in that file. It may be a scan.",
     "unreadable": "That file couldn’t be read. It may be damaged or locked with a password.",
-    "contactHint": "You can also add a contact by saying it, for example: “Add Sara from Acme, 403 555 0100”."
+    "contactHint": "You can also add a contact by saying it, for example: “Add Sara from Acme, 403 555 0100”.",
+    "planHint": "You can also plan by saying it, for example: “Meeting with Sara Friday at 3pm” or “Remind me to order toner tomorrow”."
   },
   "summary": {
     "title": "Summary",
@@ -1463,5 +1464,22 @@
     "where": "Save to",
     "exists": "You already have a contact like this: {name}.",
     "failed": "Couldn’t save it. Try again."
+  },
+  "planCard": {
+    "newEvent": "New event",
+    "newTask": "New task",
+    "title": "Title",
+    "date": "Date",
+    "due": "Due",
+    "from": "From",
+    "to": "To",
+    "allDay": "No time set: all day.",
+    "where": "Calendar",
+    "personal": "My calendar",
+    "company": "Company calendar",
+    "board": "Board",
+    "myBoard": "My tasks",
+    "for": "For",
+    "saved": "Saved to {where}."
   }
 }

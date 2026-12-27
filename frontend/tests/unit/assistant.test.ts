@@ -25,7 +25,7 @@ it('answers with links to the pages, and sends the earlier exchange along', asyn
   expect(w.text()).toContain('Three weeks.')
   expect(w.findComponent(RouterLinkStub).props('to')).toEqual({ name: 'portal-wiki', params: { pathMatch: ['hr', 'leave'] } })
   await ask(w, 'And part-time?')
-  expect(post).toHaveBeenLastCalledWith('/portal/ai/ask', { question: 'And part-time?', history: [{ question: 'How early?', answer: 'Three weeks.' }] })
+  expect(post).toHaveBeenLastCalledWith('/portal/ai/ask', { question: 'And part-time?', today: expect.any(String), history: [{ question: 'How early?', answer: 'Three weeks.' }] })
 })
 
 it('says plainly why there is no answer, and keeps the question', async () => {
@@ -65,6 +65,44 @@ it('offers a contact card in the chat and saves it there', async () => {
   await flushPromises()
   expect(post).toHaveBeenLastCalledWith('/portal/contacts', { book: 'personal', name: 'Sara', organization: '', title: '', phones: [{ label: 'mobile', value: '403 555 0100' }], emails: [], notes: '' })
   expect(w.text()).toContain('Saved to My contacts')
+})
+
+it('offers an event card and saves what was corrected on it', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ ready: true, calendar: true })
+  const offer = { kind: 'event', title: 'Meeting with Sara', date: '2027-01-01', start: '15:00', end: '16:00', book: 'personal' }
+  const post = vi.spyOn(api, 'post').mockImplementation(async (path: string) => (path === '/portal/ai/ask' ? { plan: offer, request: 'meeting' } : { uid: '1' }))
+  const w = mount(Assistant, { global: { ...global, plugins: [createPinia()] } })
+  await flushPromises()
+  await ask(w, 'meeting with Sara Friday at 3pm')
+  expect(post).toHaveBeenCalledTimes(1) // nothing is saved until the button
+  await w.get('input[name="start"]').setValue('17:00')
+  await w.get('.plan form').trigger('submit')
+  await flushPromises()
+  expect(post).toHaveBeenLastCalledWith('/portal/calendar/events', expect.objectContaining({ calendar: 'personal', title: 'Meeting with Sara', all_day: false, start: new Date('2027-01-01T17:00').toISOString(), end: new Date('2027-01-01T18:00').toISOString() }))
+  expect(w.text()).toContain('Saved to My calendar')
+})
+
+it('saves a task on a new board when the person has none', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    if (path === '/portal/ai/status') return { ready: true, tasks: true }
+    if (path === '/portal/tasks/boards') return []
+    if (path === '/portal/tasks/boards/7') return { columns: [{ id: 3 }], members: [] }
+    return { rev: 0, description: '' }
+  })
+  const offer = { kind: 'task', title: 'Order toner', date: '2026-12-28', book: 'personal' }
+  const post = vi.spyOn(api, 'post').mockImplementation(async (path: string) => {
+    if (path === '/portal/ai/ask') return { plan: offer, request: 'remind me' }
+    return { id: path.endsWith('/cards') ? 9 : 7 }
+  })
+  const patch = vi.spyOn(api, 'patch').mockResolvedValue({})
+  const w = mount(Assistant, { global: { ...global, plugins: [createPinia()] } })
+  await flushPromises()
+  await ask(w, 'remind me to order toner tomorrow')
+  await w.get('.plan form').trigger('submit')
+  await flushPromises()
+  expect(post).toHaveBeenLastCalledWith('/portal/tasks/boards/7/cards', { column_id: 3, title: 'Order toner' })
+  expect(patch).toHaveBeenCalledWith('/portal/tasks/cards/9', expect.objectContaining({ title: 'Order toner', due: '2026-12-28' }))
+  expect(w.text()).toContain('Saved to My tasks')
 })
 
 it('offers the recommended model and refuses one that does not fit', async () => {

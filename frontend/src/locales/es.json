@@ -1438,7 +1438,8 @@
     "fileBig": "El archivo es demasiado grande (20 MB como máximo).",
     "noText": "El archivo no contiene texto. Puede ser un escaneado.",
     "unreadable": "No se pudo leer el archivo. Puede estar dañado o protegido con contraseña.",
-    "contactHint": "También puede añadir un contacto diciéndolo, por ejemplo: «Añade a Sara de Acme, 403 555 0100»."
+    "contactHint": "También puede añadir un contacto diciéndolo, por ejemplo: «Añade a Sara de Acme, 403 555 0100».",
+    "planHint": "También puede planificar diciéndolo, por ejemplo: «Meeting with Sara Friday at 3pm» o «Remind me to order toner tomorrow»."
   },
   "summary": {
     "title": "Resumen",
@@ -1463,5 +1464,22 @@
     "where": "Guardar en",
     "exists": "Ya tiene un contacto parecido: {name}.",
     "failed": "No se pudo guardar. Inténtelo de nuevo."
+  },
+  "planCard": {
+    "newEvent": "Nuevo evento",
+    "newTask": "Nueva tarea",
+    "title": "Título",
+    "date": "Fecha",
+    "due": "Vence",
+    "from": "De",
+    "to": "A",
+    "allDay": "Sin hora: todo el día.",
+    "where": "Calendario",
+    "personal": "Mi calendario",
+    "company": "Calendario de la empresa",
+    "board": "Tablero",
+    "myBoard": "Mis tareas",
+    "for": "Para",
+    "saved": "Guardado en {where}."
   }
 }

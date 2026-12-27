@@ -139,11 +139,16 @@ func (a *App) readContact(ctx context.Context, tag, text string) (*contact, erro
 	return c, nil
 }
 
-// hasContacts asks the platform whether this person has the Contacts page.
-func (a *App) hasContacts(r *http.Request) bool {
+// pages asks the platform which pages this person has that the chat can add to.
+func (a *App) pages(r *http.Request) (contacts, calendar, tasks bool) {
 	var page struct {
-		Available bool `json:"contacts_available"`
+		Contacts bool            `json:"contacts_available"`
+		Calendar bool            `json:"calendar_available"`
+		Modules  map[string]bool `json:"modules"`
 	}
 	status, err := a.asPerson(r, employeeCookie, a.Platform+"/api/portal/modules", &page)
-	return err == nil && status == http.StatusOK && page.Available
+	if err != nil || status != http.StatusOK {
+		return false, false, false
+	}
+	return page.Contacts, page.Calendar, page.Modules["tasks"]
 }

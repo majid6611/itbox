@@ -831,6 +831,7 @@ internet is only needed once, to download the chosen model.
   which uses the Contacts page's own route with the person's session. Phone
   numbers and emails are taken from the sentence by ordinary code, and a name the
   model gives is dropped unless it was typed.
+- **Events and tasks by chat**: "meeting with Sara Friday at 3pm" or "remind me to order toner tomorrow" shows a card; it can be corrected there, and nothing is saved until Save. A reminder with a time goes to the calendar. Dates and times are read in English only.
 - **Files** get an **Ask** button on PDF, Word (`.docx`) and text files: answers
   come from that file only, with the paragraphs it read and their page. The file
   is read with the person's own access each time. Only the parts that match the

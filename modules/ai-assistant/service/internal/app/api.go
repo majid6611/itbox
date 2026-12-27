@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"it-platform/ai/internal/auth"
 )
@@ -175,7 +176,8 @@ func (a *App) portalStatus(w http.ResponseWriter, r *http.Request, _ string) {
 	if err != nil {
 		log.Printf("status: %v", err)
 	}
-	reply(w, http.StatusOK, map[string]bool{"ready": ready, "contacts": a.hasContacts(r)})
+	contacts, calendar, tasks := a.pages(r)
+	reply(w, http.StatusOK, map[string]bool{"ready": ready, "contacts": contacts, "calendar": calendar, "tasks": tasks})
 }
 
 type passage struct {
@@ -217,12 +219,48 @@ func (a *App) release(user string) {
 	a.mu.Unlock()
 }
 
+var errBusy = errors.New("busy")
+
+// offer is what the chat can put on a card for this message, or nil.
+func (a *App) offer(r *http.Request, user, tag, text, today string) (map[string]any, error) {
+	contacts, calendar, tasks := a.pages(r)
+	wantsPlan := mightBePlan(text) && (calendar || tasks)
+	wantsContact := mightBeContact(text) && contacts
+	if !wantsPlan && !wantsContact {
+		return nil, nil
+	}
+	if !a.claim(user) {
+		return nil, errBusy
+	}
+	defer a.release(user)
+	if wantsPlan {
+		day, err := time.Parse(time.DateOnly, today)
+		if err != nil {
+			day, _ = time.Parse(time.DateOnly, time.Now().Format(time.DateOnly))
+		}
+		p, err := a.readPlan(r.Context(), tag, text, day, calendar, tasks)
+		if p != nil || err != nil {
+			return map[string]any{"plan": p}, err
+		}
+	}
+	if wantsContact {
+		c, err := a.readContact(r.Context(), tag, text)
+		if c != nil || err != nil {
+			return map[string]any{"contact": c}, err
+		}
+	}
+	return nil, nil
+}
+
 func (a *App) ask(w http.ResponseWriter, r *http.Request, user string) {
 	var in struct {
 		Question string     `json:"question"`
 		History  []exchange `json:"history"`
-		// A contact request still unsaved, which this message adds to.
+		// A request for a contact, event or task still unsaved, which this
+		// message adds to.
 		Pending string `json:"pending"`
+		// The date where the person is, so "tomorrow" means theirs.
+		Today string `json:"today"`
 	}
 	if !read(w, r, &in) {
 		return
@@ -246,23 +284,24 @@ func (a *App) ask(w http.ResponseWriter, r *http.Request, user string) {
 		return
 	}
 	text := in.Question
-	// "her email is …" adds to the unsaved one; "add Ben …" is a new one.
-	if in.Pending != "" && mightBeContact(in.Question) && !addWords.MatchString(in.Question) {
+	// "her email is …" or "make it 4pm" adds to the unsaved one; "add Ben …"
+	// is a new one.
+	if in.Pending != "" && addsTo(in.Question) {
 		text = cut(in.Pending, maxQuestion) + "\n" + in.Question
 	}
-	if mightBeContact(text) && a.hasContacts(r) {
-		if !a.claim(user) {
+	if mightBeContact(text) || mightBePlan(text) {
+		offer, err := a.offer(r, user, model.Tag, text, in.Today)
+		if errors.Is(err, errBusy) {
 			problem(w, http.StatusTooManyRequests, "busy")
 			return
 		}
-		c, err := a.readContact(r.Context(), model.Tag, text)
-		a.release(user)
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		if c != nil {
-			reply(w, http.StatusOK, map[string]any{"contact": c, "request": text, "answer": "", "sources": []passage{}})
+		if offer != nil {
+			offer["request"], offer["answer"], offer["sources"] = text, "", []passage{}
+			reply(w, http.StatusOK, offer)
 			return
 		}
 	}

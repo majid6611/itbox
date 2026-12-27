@@ -23,6 +23,10 @@ soft_dependencies:
     integration: documents
   - id: contacts-radicale
     integration: contacts
+  - id: calendar-radicale
+    integration: events
+  - id: tasks
+    integration: tasks
   - id: meeting-transcripts
     integration: summaries
   - id: ldap-openldap

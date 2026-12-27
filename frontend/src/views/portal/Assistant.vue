@@ -4,11 +4,13 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, ApiError, errorText } from '../../api/client'
 import { t } from '../../i18n'
+import PlanCard, { type Plan } from '../../components/PlanCard.vue'
+import { today } from '../../tasks'
 import ContactCard, { type Offer } from '../../components/ContactCard.vue'
 
 interface Source { path: string; title: string }
 interface Passage { page?: number; text: string }
-interface Turn { question: string; answer?: string; sources?: Source[]; passages?: Passage[]; partial?: boolean; problem?: string; contact?: Offer; request?: string; closed?: boolean }
+interface Turn { question: string; answer?: string; sources?: Source[]; passages?: Passage[]; partial?: boolean; problem?: string; contact?: Offer; plan?: Plan; request?: string; closed?: boolean }
 
 // Opened from the Files page, the questions are about that one file.
 const route = useRoute()
@@ -20,6 +22,7 @@ const question = ref('')
 const busy = ref(false)
 const ready = ref<boolean | null>(null)
 const canAddContacts = ref(false)
+const canPlan = ref(false)
 const log = ref<HTMLElement | null>(null)
 
 // Another file is another conversation.
@@ -27,9 +30,10 @@ watch(file, () => (turns.value = []))
 
 onMounted(async () => {
   try {
-    const status = await api.get<{ ready: boolean; contacts?: boolean }>('/portal/ai/status')
+    const status = await api.get<{ ready: boolean; contacts?: boolean; calendar?: boolean; tasks?: boolean }>('/portal/ai/status')
     ready.value = status.ready
     canAddContacts.value = !!status.contacts
+    canPlan.value = !!(status.calendar || status.tasks)
   } catch {
     ready.value = false
   }
@@ -73,16 +77,18 @@ async function ask() {
       turn.partial = res.partial
     } else {
       // A contact still waiting for Save can be added to.
-      const waiting = turns.value.slice(0, -1).reverse().find((x) => x.contact && !x.closed && x.request)
-      const res = await api.post<{ answer: string; sources: Source[]; contact?: Offer; request?: string }>('/portal/ai/ask', {
+      const waiting = turns.value.slice(0, -1).reverse().find((x) => (x.contact || x.plan) && !x.closed && x.request)
+      const res = await api.post<{ answer: string; sources: Source[]; contact?: Offer; plan?: Plan; request?: string }>('/portal/ai/ask', {
         question: text,
+        today: today(),
         history,
         ...(waiting ? { pending: waiting.request } : {}),
       })
-      if (res.contact) {
+      if (res.contact || res.plan) {
         // The new card takes the place of the one it added to.
         if (waiting && res.request?.startsWith(`${waiting.request}\n`)) waiting.closed = true
         turn.contact = res.contact
+        turn.plan = res.plan
         turn.request = res.request
       } else {
         turn.answer = res.answer
@@ -111,12 +117,14 @@ const wikiPage = (path: string) => ({ name: 'portal-wiki', params: { pathMatch: 
     </p>
     <p class="hint">{{ file ? t('assistant.fileIntro') : t('assistant.intro') }}</p>
     <p v-if="canAddContacts && !file" class="hint">{{ t('assistant.contactHint') }}</p>
+    <p v-if="canPlan && !file" class="hint">{{ t('assistant.planHint') }}</p>
     <p v-if="ready === false" role="status">{{ t('assistant.notReady') }}</p>
 
     <div ref="log" class="log" aria-live="polite">
       <div v-for="(x, i) in turns" :key="i" class="turn">
         <p class="bubble mine" dir="auto">{{ x.question }}</p>
         <ContactCard v-if="x.contact && !x.closed" :offer="x.contact" class="bubble theirs" @cancel="x.closed = true" @saved="x.request = undefined" />
+        <PlanCard v-else-if="x.plan && !x.closed" :offer="x.plan" :request="x.request ?? x.question" class="bubble theirs" @cancel="x.closed = true" @saved="x.request = undefined" />
         <div v-else-if="x.answer || x.problem || (busy && i === turns.length - 1)" class="bubble theirs">
           <p v-if="x.answer" class="answer" dir="auto">{{ x.answer }}</p>
           <p v-else-if="x.problem">{{ x.problem }}</p>

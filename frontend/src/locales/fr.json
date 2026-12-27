@@ -1438,7 +1438,8 @@
     "fileBig": "Ce fichier est trop volumineux (20 Mo au maximum).",
     "noText": "Ce fichier ne contient pas de texte. C’est peut-être une numérisation.",
     "unreadable": "Impossible de lire ce fichier. Il est peut-être endommagé ou protégé par mot de passe.",
-    "contactHint": "Vous pouvez aussi ajouter un contact en le disant, par exemple : « Ajoute Sara de Acme, 403 555 0100 »."
+    "contactHint": "Vous pouvez aussi ajouter un contact en le disant, par exemple : « Ajoute Sara de Acme, 403 555 0100 ».",
+    "planHint": "Vous pouvez aussi planifier en le disant, par exemple : « Meeting with Sara Friday at 3pm » ou « Remind me to order toner tomorrow »."
   },
   "summary": {
     "title": "Résumé",
@@ -1463,5 +1464,22 @@
     "where": "Enregistrer dans",
     "exists": "Vous avez déjà un contact semblable : {name}.",
     "failed": "Impossible d’enregistrer. Réessayez."
+  },
+  "planCard": {
+    "newEvent": "Nouvel événement",
+    "newTask": "Nouvelle tâche",
+    "title": "Titre",
+    "date": "Date",
+    "due": "Échéance",
+    "from": "De",
+    "to": "À",
+    "allDay": "Sans heure : toute la journée.",
+    "where": "Agenda",
+    "personal": "Mon agenda",
+    "company": "Agenda de l’entreprise",
+    "board": "Tableau",
+    "myBoard": "Mes tâches",
+    "for": "Pour",
+    "saved": "Enregistré dans {where}."
   }
 }
