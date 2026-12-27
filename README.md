@@ -368,6 +368,14 @@ What the platform does on its own, and what it tells people:
   automatic backups off — older than a week. The default destination is the
   Backup Storage module *on the same server*; add an SFTP or AWS destination
   to survive losing the machine.
+- **Module access by group:** on the Users page, **Access** sets which of
+  Files (with office documents), Calendar, Contacts, Wiki, Chat, Tasks and
+  Meeting transcripts each group may use. The server refuses the rest, in the
+  portal, the desktop chat app, phone sync and the network drive; no login is
+  removed, so ticking a box again works at once. Someone in several groups gets
+  a module if any of them has it; someone in no group gets everything. Video
+  calls are not covered, because guests join by link without signing in.
+  Taking chat away restarts the Chat module, to cut off open windows.
 - **Wiki and chat attachments** are copied to `attachments/` at the backup
   destination and put back by "Restore everything". A file deleted since the
   last backup stays in the backup. With the default destination this keeps a

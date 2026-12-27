@@ -1,6 +1,6 @@
 # Module access by group: design
 
-Status: draft, waiting for approval (2026-12-27).
+Status: approved and built (2026-12-27).
 
 ## Intent
 
