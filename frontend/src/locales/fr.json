@@ -1483,5 +1483,17 @@
     "myBoard": "Mes tâches",
     "for": "Pour",
     "saved": "Enregistré dans {where}."
+  },
+  "update": {
+    "title": "Mises à jour",
+    "current": "Vous avez la version {version}.",
+    "newest": "C’est la version la plus récente.",
+    "available": "La version {version} est disponible.",
+    "button": "Mettre à jour",
+    "warning": "La base de données est d’abord sauvegardée. Le panneau et vos services sont indisponibles pendant une à deux minutes.",
+    "confirm": "Mettre à jour maintenant",
+    "cancel": "Annuler",
+    "running": "Mise à jour en cours. Cela peut prendre quelques minutes ; la page se rechargera à la fin. S’il n’est pas revenu après 10 minutes, exécutez ceci sur le serveur, dans le dossier d’installation : sudo ./scripts/undo-update.sh",
+    "failed": "Impossible de démarrer la mise à jour."
   }
 }

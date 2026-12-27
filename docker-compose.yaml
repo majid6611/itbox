@@ -125,6 +125,11 @@ services:
       # The helper image for support access; empty = the published one for this
       # version. Set to a locally built tag (itbox-support-access:dev) in development.
       SUPPORT_ACCESS_IMAGE: ${SUPPORT_ACCESS_IMAGE:-}
+      # Updating from Settings. Empty = releases from GitHub and the published
+      # helper image; set only when testing the updater.
+      UPDATE_TAGS_URL: ${UPDATE_TAGS_URL:-}
+      UPDATE_GIT_URL: ${UPDATE_GIT_URL:-}
+      UPDATER_IMAGE: ${UPDATER_IMAGE:-}
     volumes:
       # Writable, not :ro — the Module Store's update check downloads
       # brand-new and updated modules' manifest.yaml/docker-compose.yaml

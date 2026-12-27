@@ -1483,5 +1483,17 @@
     "myBoard": "My tasks",
     "for": "For",
     "saved": "Saved to {where}."
+  },
+  "update": {
+    "title": "Updates",
+    "current": "You have version {version}.",
+    "newest": "This is the newest version.",
+    "available": "Version {version} is available.",
+    "button": "Update",
+    "warning": "The database is backed up first. The panel and your services are unavailable for a minute or two.",
+    "confirm": "Update now",
+    "cancel": "Cancel",
+    "running": "Updating. This can take a few minutes; the page reloads when it is done. If it has not come back after 10 minutes, run this on the server, in the install folder: sudo ./scripts/undo-update.sh",
+    "failed": "Couldn't start the update."
   }
 }

@@ -54,6 +54,15 @@ jobs:
             majidphp/itbox-frontend:${{ steps.version.outputs.version }}
             majidphp/itbox-frontend:latest
 
+      - name: Build and push the update helper
+        uses: docker/build-push-action@v6
+        with:
+          context: ./updater
+          push: true
+          tags: |
+            majidphp/itbox-updater:${{ steps.version.outputs.version }}
+            majidphp/itbox-updater:latest
+
       - name: Build and push the support access helper
         uses: docker/build-push-action@v6
         with:

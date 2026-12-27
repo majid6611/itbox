@@ -1483,5 +1483,17 @@
     "myBoard": "Mis tareas",
     "for": "Para",
     "saved": "Guardado en {where}."
+  },
+  "update": {
+    "title": "Actualizaciones",
+    "current": "Tienes la versión {version}.",
+    "newest": "Es la versión más reciente.",
+    "available": "La versión {version} está disponible.",
+    "button": "Actualizar",
+    "warning": "Primero se hace una copia de la base de datos. El panel y sus servicios no estarán disponibles durante uno o dos minutos.",
+    "confirm": "Actualizar ahora",
+    "cancel": "Cancelar",
+    "running": "Actualizando. Puede tardar unos minutos; la página se recargará al terminar. Si no ha vuelto en 10 minutos, ejecute esto en el servidor, en la carpeta de instalación: sudo ./scripts/undo-update.sh",
+    "failed": "No se pudo iniciar la actualización."
   }
 }

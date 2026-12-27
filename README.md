@@ -673,6 +673,40 @@ drive** is the second tab, with the Windows/Mac/Linux/phone guide.
   module has to be installed and running ("The file share isn't available
   right now" otherwise).
 
+## Updating the platform
+
+Settings → Updates shows when a newer release (a `vX.Y.Z` tag) exists. Update
+backs up the database, then a helper container (`updater/`) fetches the release
+into the install folder, downloads its images and restarts. It takes a minute
+or two. Only releases are installed, never unreleased work from `main`.
+
+It stops without changing anything if the images can't be downloaded, or if
+setup files were edited or commits made on the server. Module folders that the
+Module Store updated are kept unless the release has a newer version of them.
+After the restart, installed modules whose files are now newer are updated too,
+with the usual database and configuration backups.
+
+There is no automatic way back once the new version has started, because it may
+already have upgraded the database.
+
+### Going back after a failed update
+
+On the server, in the install folder:
+
+```
+sudo ./scripts/undo-update.sh
+```
+
+Use it too if the panel does not come back after an update. It asks for confirmation, then puts back the program, the modules and the
+database as they were before the last update made from Settings. Changes made
+in the panel, wiki, chat and tasks since then are undone (a copy of that newer
+database is kept as `data/snapshots/before-update/after-update.dump`). Shared
+files are not touched, and neither is data that modules keep in their own
+volumes. `data/snapshots/before-update` holds passwords: keep it private.
+
+An install older than this feature needs one last update by hand:
+`git pull && docker compose pull && docker compose up -d`.
+
 ## Upgrades and data safety
 
 **Installs made before the wider internal network** (fewer than 20 addresses:

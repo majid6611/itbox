@@ -16,6 +16,7 @@ async function workspace(page: Page) {
     if (state.offline) return route.abort('connectionfailed')
     switch (path) {
       case '/theme': return reply({ theme: 'slate' })
+      case '/platform/update': return reply({ current: '1.3.1', latest: '1.3.1', available: false, state: '', message: '' })
       case '/auth/me': return state.admin ? reply({ email: 'admin@example.test' }) : denied()
       case '/portal/me': return state.employee ? reply({ username: 'alice', groups: ['sales'] }) : denied()
       case '/auth/login':

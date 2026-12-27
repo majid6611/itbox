@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -27,15 +28,22 @@ import (
 type Server struct {
 	// DefaultLanguage is what the installer chose (DEFAULT_LANGUAGE).
 	DefaultLanguage string
-	reportKick      chan struct{} // wakes the support reporter after a health change
-	accessRun       accessRunner  // Docker for support access; tests swap it
-	code            accessMemory  // the live support-access code, memory only
-	portalHealth    singleflight.Group
-	fileIdxOnce     sync.Once // the web file browser's shared search index
-	fileIdx         *filebrowser.Index
-	officeOnce      sync.Once // the Office module's editor
-	officeSvc       *officeService
-	recoveryMu      sync.Mutex // exclude module recovery during full database replacement
+	// UpdateRepo is the GitHub repository new releases come from; "" turns
+	// updating from the panel off.
+	UpdateRepo     string
+	updateMu       sync.Mutex // guards latest and latestAt
+	latest         string
+	latestAt       time.Time
+	startingUpdate atomic.Bool
+	reportKick     chan struct{} // wakes the support reporter after a health change
+	accessRun      accessRunner  // Docker for support access; tests swap it
+	code           accessMemory  // the live support-access code, memory only
+	portalHealth   singleflight.Group
+	fileIdxOnce    sync.Once // the web file browser's shared search index
+	fileIdx        *filebrowser.Index
+	officeOnce     sync.Once // the Office module's editor
+	officeSvc      *officeService
+	recoveryMu     sync.Mutex // exclude module recovery during full database replacement
 	// One backup or restore owns the destination until it finishes.
 	runMu    sync.Mutex
 	runDone  chan struct{}
@@ -139,6 +147,7 @@ func NewRouter(s *Server) http.Handler {
 	registerAuth(api, s)
 	registerLanguage(api, s)
 	registerDarkMode(api, s)
+	registerPlatformUpdate(api, s)
 	registerModules(api, s)
 	registerUsers(api, s)
 	registerGroups(api, s)

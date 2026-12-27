@@ -74,6 +74,10 @@ func logChanges(checks []HealthCheck, last map[string]string) []string {
 // RecoverModules checks immediately and waits between completed passes.
 // Recovery and platform restore must never operate on the same containers.
 func (s *Server) RecoverModules(ctx context.Context) {
+	// Once per start: new platform files may hold newer modules.
+	s.recoveryMu.Lock()
+	s.Modules.ApplyCatalog(ctx)
+	s.recoveryMu.Unlock()
 	for ctx.Err() == nil {
 		if s.recoveryMu.TryLock() {
 			s.Modules.ReconcileRunning(ctx)

@@ -94,6 +94,7 @@ func main() {
 		GatewayContainerName: cfg.GatewayContainerName,
 		MonitorURL:           cfg.MonitorURL,
 		DefaultLanguage:      cfg.DefaultLanguage,
+		UpdateRepo:           cfg.ModuleUpdateRepo,
 	}
 	srv.Access = access.New(pool, srv.ListGroups)
 	listener, err := net.Listen("tcp", cfg.ListenAddr)

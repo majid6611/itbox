@@ -513,3 +513,28 @@ func (c *Client) ContainerRunning(ctx context.Context, name string) bool {
 	out, err := c.output(ctx, "inspect", "-f", "{{.State.Running}}", name)
 	return err == nil && strings.TrimSpace(out) == "true"
 }
+
+// ComposeSource says which folder, project and compose files on the host a
+// container was started from.
+func (c *Client) ComposeSource(ctx context.Context, container string) (dir, project, files string, err error) {
+	out, err := c.output(ctx, "inspect", "-f", `{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}`, container)
+	if err != nil {
+		return "", "", "", err
+	}
+	parts := strings.SplitN(strings.TrimSpace(out), "|", 3)
+	if len(parts) != 3 {
+		return "", "", "", fmt.Errorf("unexpected labels on %s", container)
+	}
+	return parts[0], parts[1], strings.ReplaceAll(parts[2], ",", ":"), nil
+}
+
+// StartUpdater runs the update helper detached, with the install folder at the
+// same path as on the host so Compose resolves its folders as it would there.
+func (c *Client) StartUpdater(ctx context.Context, name, image, dir string, env map[string]string) error {
+	args := []string{"run", "-d", "--name", name, "--restart", "no", "--memory", "256m",
+		"-v", "/var/run/docker.sock:/var/run/docker.sock", "-v", dir + ":" + dir}
+	for k, v := range env {
+		args = append(args, "-e", k+"="+v)
+	}
+	return c.run(ctx, "", append(args, image)...)
+}
