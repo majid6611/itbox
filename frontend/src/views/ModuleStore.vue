@@ -22,11 +22,20 @@ function canChooseServer(m: Manifest) {
   return !!m.remote && servers.value.length > 0 && statusFor(m.id) === 'not_installed'
 }
 
+async function loadServers() {
+  if (!modules.catalog.some((m) => m.remote)) return
+  try {
+    const r = await api.get<{ servers: SecondServer[] }>('/servers')
+    servers.value = r.servers.filter((s) => s.status !== 'waiting')
+  } catch {
+    servers.value = []
+  }
+}
+
 async function load() {
-  api.get<{ servers: SecondServer[] }>('/servers')
-    .then((r) => { servers.value = r.servers.filter((s) => s.status !== 'waiting') })
-    .catch(() => { servers.value = [] })
   await modules.refreshStatus()
+  // Not awaited: asking every server how it is can take a while.
+  void loadServers()
   if (!modules.loadFailed) await modules.checkForUpdates()
 }
 onMounted(load)
