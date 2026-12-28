@@ -36,9 +36,10 @@ type Server struct {
 	latest         string
 	latestAt       time.Time
 	startingUpdate atomic.Bool
-	reportKick     chan struct{} // wakes the support reporter after a health change
-	accessRun      accessRunner  // Docker for support access; tests swap it
-	code           accessMemory  // the live support-access code, memory only
+	reportKick     chan struct{}     // wakes the support reporter after a health change
+	accessRun      accessRunner      // Docker for support access; tests swap it
+	accessAudit    func(audit.Entry) // who connected; tests swap it, otherwise Audit
+	code           accessMemory      // the live support-access code, memory only
 	portalHealth   singleflight.Group
 	fileIdxOnce    sync.Once // the web file browser's shared search index
 	fileIdx        *filebrowser.Index

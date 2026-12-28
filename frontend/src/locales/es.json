@@ -1269,6 +1269,7 @@
     "until": "hasta las {time}",
     "tellCode": "Di este código a soporte:",
     "claimed": "Soporte ha usado el código y puede conectarse.",
+    "claimedBy": "{name}, de soporte, ha usado el código y puede conectarse.",
     "onHint": "Mientras esté activado, soporte puede ver los registros de este servidor y gestionar sus servicios. Cada uso queda registrado.",
     "stopping": "Deteniendo…",
     "stop": "Detener el acceso de soporte",

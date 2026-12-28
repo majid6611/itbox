@@ -504,7 +504,8 @@ What the platform does on its own, and what it tells people:
   container that connects **out** to the vendor (nothing to open on your
   router). Only an admin can turn it on, it shows a code to read to support,
   it ends by itself or with *Stop*, a reboot ends it, and each use is in the
-  audit log. While it is on, support can see logs and manage the server's
+  audit log. Once someone uses the code, the card shows that technician's name
+  and the log keeps it. While it is on, support can see logs and manage the server's
   containers. Needs a licence key. Design and limits: `SUPPORT_ACCESS_PLAN.md`;
   the vendor side (receiver, dashboard, relay) is in `support/`.
 - **Billing:** Settings → Billing lists the invoices the vendor has issued to
