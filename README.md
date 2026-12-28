@@ -704,6 +704,15 @@ container can't fill the disk. New module compose files should do the same
 (copy the `x-logging` block). An already-running container keeps its old limit
 until it is recreated (a module update does that).
 
+A licensed server's **monitoring report** (About; can be switched off) holds no
+text filled in at run time: a log line is reported as its wording in the code,
+with `…` where names, paths and error details go, and a line written by a module
+is only counted as one from that module. Health checks that name devices or
+quote an outside error are shortened the same way. When adding a log line, put
+names and errors in the arguments, never in the format string. The **support
+file** is different: a person sends it, and it holds recent logs as written,
+with secrets and email addresses masked.
+
 ## Firewall
 
 `install.sh` offers to install a host firewall (`scripts/firewall.nft`,

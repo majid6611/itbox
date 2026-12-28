@@ -180,7 +180,7 @@ func (s *Server) startRun(ctx context.Context, kind string, run func(context.Con
 			log.Printf("%s: record run finish: %v", kind, err)
 		}
 		if cause != nil {
-			syslog.Error("platform", "%s finished with status %s: %s", kind, status, msg)
+			syslog.Error("platform", kind+" finished with status "+status+": %s", msg)
 		} else {
 			syslog.Info("platform", "%s finished: %s", kind, status)
 		}

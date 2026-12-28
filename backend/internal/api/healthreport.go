@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
+
+	"it-platform/backend/internal/modules"
 )
 
 // HealthCheck is one line of the "is everything OK?" report.
@@ -16,6 +19,17 @@ type HealthCheck struct {
 	Name   string `json:"name"`
 	Status string `json:"status"` // ok, warn, bad
 	Detail string `json:"detail"`
+	// shared replaces Detail in a monitoring report, where Detail holds text
+	// that may name people or things of this customer.
+	shared string
+}
+
+// forReport is the check as the vendor may see it.
+func (c HealthCheck) forReport() HealthCheck {
+	if c.shared != "" {
+		c.Detail = c.shared
+	}
+	return c
 }
 
 type HealthReportInput struct {
@@ -35,7 +49,9 @@ func (s *Server) moduleHealth(ctx context.Context, id, name string) HealthCheck 
 	ok, detail, err := s.Modules.Health(ctx, id)
 	switch {
 	case err != nil:
-		return HealthCheck{Name: name, Status: "warn", Detail: "Couldn't check: " + err.Error()}
+		return HealthCheck{Name: name, Status: "warn", Detail: "Couldn't check: " + err.Error(), shared: "Couldn't check"}
+	case strings.HasPrefix(detail, modules.CantReach):
+		return HealthCheck{Name: name, Status: "bad", Detail: detail, shared: "Its server can't be reached"}
 	case !ok && detail == "no containers":
 		return HealthCheck{Name: name, Status: "bad", Detail: "Not running"}
 	case !ok:
@@ -47,7 +63,7 @@ func (s *Server) moduleHealth(ctx context.Context, id, name string) HealthCheck 
 func (s *Server) diskHealth() HealthCheck {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(s.Modules.DataDir(), &st); err != nil {
-		return HealthCheck{Name: "Disk space", Status: "warn", Detail: "Couldn't check: " + err.Error()}
+		return HealthCheck{Name: "Disk space", Status: "warn", Detail: "Couldn't check: " + err.Error(), shared: "Couldn't check"}
 	}
 	total := float64(st.Blocks) * float64(st.Bsize)
 	free := float64(st.Bavail) * float64(st.Bsize)
@@ -197,7 +213,7 @@ func (s *Server) adminPasswordHealth(ctx context.Context) (HealthCheck, bool) {
 // a 90-day certificate warns at 15 days, a 700-day local one at 30.
 func (s *Server) certificateHealth(ctx context.Context) (HealthCheck, bool) {
 	if f := s.Modules.LetsEncryptFailure(ctx); f != "" {
-		return HealthCheck{Name: "HTTPS certificate", Status: "warn", Detail: "Let's Encrypt couldn't renew: " + f}, true
+		return HealthCheck{Name: "HTTPS certificate", Status: "warn", Detail: "Let's Encrypt couldn't renew: " + f, shared: "Let's Encrypt couldn't renew"}, true
 	}
 	notAfter, lifetime, ok := s.Modules.CertExpiry()
 	if !ok {

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -86,8 +87,17 @@ type Report struct {
 
 var emailRe = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
 
-// scrub keeps email addresses (the one kind of personal detail a log line
-// can carry) out of what leaves the building.
+// reportMessage is what a report says about a log line: its wording from the
+// code. Lines written by modules have none, and their text stays here.
+func reportMessage(kind string) string {
+	if strings.IndexFunc(kind, unicode.IsLetter) < 0 {
+		return "Details stay on this server"
+	}
+	return kind
+}
+
+// scrub keeps email addresses out of the support file, which a person sends
+// on purpose.
 func scrub(msg string) string { return emailRe.ReplaceAllString(msg, "[email]") }
 
 // cpuPct is busy time since the previous call, from /proc/stat. The first
@@ -155,7 +165,9 @@ func (s *Server) buildReport(ctx context.Context, l licenceRow) (*Report, error)
 		r.Machine.DiskFreeGB = free
 	}
 	if checks, err := s.healthChecks(ctx); err == nil {
-		r.Checks = checks
+		for _, c := range checks {
+			r.Checks = append(r.Checks, c.forReport())
+		}
 	}
 	if statuses, err := s.Modules.ListStatuses(ctx); err == nil {
 		for _, st := range statuses {
@@ -169,7 +181,7 @@ func (s *Server) buildReport(ctx context.Context, l licenceRow) (*Report, error)
 			r.Modules = append(r.Modules, m)
 		}
 	}
-	rows, err := s.DB.Query(ctx, `SELECT id, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), level, source, message FROM system_log WHERE id > $1 AND at > $2 AND level IN ('warn','error') ORDER BY id LIMIT $3`,
+	rows, err := s.DB.Query(ctx, `SELECT id, to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), level, source, kind FROM system_log WHERE id > $1 AND at > $2 AND level IN ('warn','error') ORDER BY id LIMIT $3`,
 		l.LastLogID, time.Now().Add(-reportLogAge), reportMaxLogs)
 	if err != nil {
 		return nil, err
@@ -180,7 +192,7 @@ func (s *Server) buildReport(ctx context.Context, l licenceRow) (*Report, error)
 		if err := rows.Scan(&x.ID, &x.At, &x.Level, &x.Source, &x.Message); err != nil {
 			return nil, err
 		}
-		x.Message = scrub(x.Message)
+		x.Message = reportMessage(x.Message)
 		r.Logs = append(r.Logs, x)
 	}
 	return r, rows.Err()

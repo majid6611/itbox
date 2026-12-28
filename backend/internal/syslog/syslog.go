@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"regexp"
 	"strings"
 	"time"
 
@@ -42,6 +43,20 @@ func Info(source, format string, args ...any)  { Default.write("info", source, f
 func Warn(source, format string, args ...any)  { Default.write("warn", source, format, args) }
 func Error(source, format string, args ...any) { Default.write("error", source, format, args) }
 
+var verb = regexp.MustCompile(`%(%|[-+# 0-9.*]*[a-zA-Z])`)
+
+// kindOf is the wording of a message as written in the code, with "…" where
+// values go. It holds nothing about this customer, so it may be reported to
+// the vendor; the message itself may name files and people.
+func kindOf(format string) string {
+	return verb.ReplaceAllStringFunc(format, func(v string) string {
+		if v == "%%" {
+			return "%"
+		}
+		return "…"
+	})
+}
+
 // write never fails the caller: a problem recording a diagnostic must not
 // become a second problem.
 func (s *Service) write(level, source, format string, args []any) {
@@ -51,7 +66,7 @@ func (s *Service) write(level, source, format string, args []any) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := s.db.Exec(ctx, `INSERT INTO system_log (level, source, message) VALUES ($1, $2, $3)`, level, source, msg); err != nil {
+	if _, err := s.db.Exec(ctx, `INSERT INTO system_log (level, source, message, kind) VALUES ($1, $2, $3, $4)`, level, source, msg, kindOf(format)); err != nil {
 		log.Printf("system log: couldn't record %q: %v", msg, err)
 	}
 }

@@ -115,13 +115,19 @@ func (s *Server) vpnApprovalHealth(ctx context.Context) (HealthCheck, bool) {
 			waiting = append(waiting, p.Name+" ("+deviceOwner(p)+")")
 		}
 	}
+	return vpnWaitingCheck(waiting), true
+}
+
+// vpnWaitingCheck names the waiting devices to the admin, not to the vendor.
+func vpnWaitingCheck(waiting []string) HealthCheck {
 	if len(waiting) == 0 {
-		return HealthCheck{Name: "VPN devices", Status: "ok", Detail: "Every device is approved"}, true
+		return HealthCheck{Name: "VPN devices", Status: "ok", Detail: "Every device is approved"}
 	}
 	noun := "device is"
 	if len(waiting) > 1 {
 		noun = "devices are"
 	}
-	return HealthCheck{Name: "VPN devices", Status: "warn",
-		Detail: fmt.Sprintf("%d %s waiting for approval on the VPN page: %s", len(waiting), noun, strings.Join(waiting, ", "))}, true
+	count := fmt.Sprintf("%d %s waiting for approval", len(waiting), noun)
+	return HealthCheck{Name: "VPN devices", Status: "warn", shared: count,
+		Detail: count + " on the VPN page: " + strings.Join(waiting, ", ")}
 }
