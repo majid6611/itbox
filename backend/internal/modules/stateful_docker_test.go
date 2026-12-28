@@ -3,6 +3,7 @@ package modules
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -36,7 +37,7 @@ func TestStatefulUpdates(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	url := "postgres://postgres:" + network + "@db:5432/postgres?sslmode=disable"
+	url := "postgres://postgres:" + network + "@" + cmp.Or(os.Getenv("STATEFUL_DB_HOST"), "db") + ":5432/postgres?sslmode=disable"
 	pool, err := db.Connect(ctx, strings.Replace(url, "db:5432", os.Getenv("STATEFUL_ADDR"), 1))
 	must(err)
 	defer pool.Close()

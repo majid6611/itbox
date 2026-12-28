@@ -25,7 +25,7 @@ cleanup() {
   for tag in fixture webdav chat-1.0.5 chat-1.0.6 "chat-$chat"; do
     docker image rm "$id:$tag" >/dev/null || true
   done
-  rm -f "$tmp/modules.test" "$tmp/pg_dump"
+  rm -f "$tmp/modules.test" "$tmp/pg_dump" "$tmp/pg_restore"
   rmdir "$tmp"
 }
 trap cleanup EXIT
@@ -44,11 +44,19 @@ cat >"$tmp/pg_dump" <<SCRIPT
 #!/bin/sh
 exec docker exec "$pg" pg_dump "\$1" "\$2" "\$5" >"\$4"
 SCRIPT
-chmod +x "$tmp/pg_dump"
+# Each dump is then test-restored: pg_restore --no-owner --exit-on-error -d URL FILE.
+cat >"$tmp/pg_restore" <<SCRIPT
+#!/bin/sh
+exec docker exec -i "$pg" pg_restore "\$1" "\$2" "\$3" "\$4" <"\$5"
+SCRIPT
+chmod +x "$tmp/pg_dump" "$tmp/pg_restore"
+# The test restore also connects from here, where the network's "db" name
+# doesn't resolve; the address works from here and from the containers.
+db_host=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$pg")
 builder=$(docker build -q --target build backend)
 docker run --rm --network none -v "$PWD/backend:/src:ro" -v "$tmp:/out" -w /src \
   -e CGO_ENABLED=0 "$builder" go test -c -o /out/modules.test ./internal/modules
 cd backend/internal/modules
-PATH="$tmp:$PATH" STATEFUL_NETWORK="$id" STATEFUL_PG="$pg" \
+PATH="$tmp:$PATH" STATEFUL_NETWORK="$id" STATEFUL_PG="$pg" STATEFUL_DB_HOST="$db_host" \
   STATEFUL_ADDR="$(docker port "$pg" 5432/tcp)" \
   "$tmp/modules.test" -test.run '^TestStatefulUpdates$' -test.v -test.timeout 7m

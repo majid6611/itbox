@@ -32,6 +32,11 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      # Database copies are test-restored with the Postgres tools: use the
+      # version the product ships (16), not the newest on the runner.
+      - run: |
+          [ -x /usr/lib/postgresql/16/bin/pg_restore ] || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client-16; }
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
       - run: go vet ./...
         working-directory: backend
       - run: |
