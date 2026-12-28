@@ -162,8 +162,13 @@ func (m *Manager) snapshotVolumes(ctx context.Context, moduleID string) error {
 	}
 	stamp := time.Now().UTC().Format("20060102-150405.000000000")
 	for key, volume := range vols {
-		if err := m.docker.TarVolumeToFile(ctx, volume, filepath.Join(dir, fmt.Sprintf("%s-%s-%s.tar.gz", stamp, moduleID, key))); err != nil {
+		archive := filepath.Join(dir, fmt.Sprintf("%s-%s-%s.tar.gz", stamp, moduleID, key))
+		if err := m.docker.TarVolumeToFile(ctx, volume, archive); err != nil {
 			return err
+		}
+		if err := db.VerifyArchive(archive); err != nil {
+			os.Remove(archive)
+			return fmt.Errorf("the copy of %s is damaged: %w", key, err)
 		}
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.tar.gz"))

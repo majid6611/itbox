@@ -1,0 +1,23 @@
+name: Full restore test
+
+# Can a lost server be rebuilt from its backup? Installs every module, adds
+# data, backs up, restores onto an empty server and compares. Runs for every
+# release, and by hand from the Actions page.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      # Two servers' worth of images don't fit beside the runner's toolchains.
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: |
+          set -o pipefail
+          python3 scripts/full-restore/run.py 2>&1 | tee "$RUNNER_TEMP/restore.log"
+      - if: failure()
+        run: python3 scripts/ci-annotate.py "Full restore test" "$RUNNER_TEMP/restore.log"

@@ -707,6 +707,22 @@ volumes. `data/snapshots/before-update` holds passwords: keep it private.
 An install older than this feature needs one last update by hand:
 `git pull && docker compose pull && docker compose up -d`.
 
+## Restoring a lost server
+
+Install ITBox on the new server **under the same address** (`BASE_DOMAIN`):
+staff devices, phones and the VPN know the server by it. Open Backup, enter the
+same destination details, Save, then **Restore everything**. This needs a
+backup kept on another machine (SFTP or AWS).
+
+`scripts/full-restore/run.py` tests exactly this: every module is installed and
+given data, backed up to an SFTP server, destroyed, restored onto an empty
+server and compared, including a laptop that was on the VPN beforehand. It
+needs about 6 GB of free memory and takes around 15 minutes. It also runs on
+GitHub for every release (`.github/workflows/restore-test.yml`). A new module,
+or new data in one, needs its `seed` and `facts` in
+`scripts/full-restore/modules.py`, or the test doesn't cover it. AWS as a
+destination is not covered.
+
 ## Upgrades and data safety
 
 **Installs made before the wider internal network** (fewer than 20 addresses:
@@ -726,7 +742,9 @@ A version change must never delete customer data. Four rules enforce it:
 - **Snapshot first.** Before applying any pending database migration (and
   before a module update that migrates the shared database, and before
   "Restore everything" replaces it), the platform saves a full `pg_dump` to
-  `data/snapshots/` and refuses to continue if that fails. The last 5 are
+  `data/snapshots/` and refuses to continue if that fails. Each dump is loaded
+  into a throwaway database straight away, and only kept if that works; module
+  volume copies are read from start to end. The last 5 are
   kept. A dump is published only after pg_dump succeeds. Failed retries
   leave completed snapshots in place. To go back: `pg_restore --clean --if-exists --single-transaction`
   that file into the `postgres` container.

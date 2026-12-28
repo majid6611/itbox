@@ -291,6 +291,47 @@ func (s *Server) syncOfficeNetwork(ctx context.Context, nb *netbird.Client, appr
 	return nb.SetRulePolicies(ctx, officePolicyName, approvedGroupID, lanGroupID, rules)
 }
 
+// reconnectGateway enrolls the gateway again after a full restore. Its old
+// identity was on the server that is gone, so the VPN server still lists a
+// device that will never come back; it has to go first, or routes could be
+// pointed at it.
+func (s *Server) reconnectGateway(ctx context.Context) error {
+	if st, ok, err := s.Modules.GetInstalled(ctx, "vpn-netbird"); err != nil || !ok || st.Status != "running" {
+		return err
+	}
+	// The VPN server has only just started.
+	var client *netbird.Client
+	var peers []netbird.Peer
+	var err error
+	for range 30 {
+		var available bool
+		if client, available, err = s.netbirdClient(ctx); err == nil && !available {
+			return nil // never set up
+		}
+		if err == nil {
+			if peers, err = client.ListPeers(ctx); err == nil {
+				break
+			}
+		}
+		if !waitForRetry(ctx, 2*time.Second) {
+			return ctx.Err()
+		}
+	}
+	if err != nil {
+		return err
+	}
+	for _, p := range peers {
+		if p.Hostname == s.GatewayContainerName {
+			if err := client.DeletePeer(ctx, p.ID); err != nil {
+				return err
+			}
+		}
+	}
+	s.bootstrapInternalGateway(ctx)
+	_, err = s.gatewayPeer(ctx, client)
+	return err
+}
+
 // gatewayPeer finds the internal gateway's own NetBird peer.
 func (s *Server) gatewayPeer(ctx context.Context, client *netbird.Client) (string, error) {
 	peers, err := client.ListPeers(ctx)

@@ -1,6 +1,8 @@
 package db
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +21,15 @@ test "$5" != broken
 `), 0700); err != nil {
 		t.Fatal(err)
 	}
+	// The test restore: refuses a dump that says so.
+	real := verify
+	defer func() { verify = real }()
+	verify = func(_ context.Context, _, path string) error {
+		if data, err := os.ReadFile(path); err != nil || string(data) == "damaged" {
+			return errors.New("does not restore")
+		}
+		return nil
+	}
 	other := filepath.Join(dir, "manual.dump")
 	if err := os.WriteFile(other, []byte("keep"), 0600); err != nil {
 		t.Fatal(err)
@@ -30,6 +41,9 @@ test "$5" != broken
 		}
 		if _, err := Snapshot(t.Context(), "broken", dir, "before-upgrade"); err == nil {
 			t.Fatal("accepted a failed dump")
+		}
+		if _, err := Snapshot(t.Context(), "damaged", dir, "before-upgrade"); err == nil {
+			t.Fatal("kept a dump that doesn't restore")
 		}
 		if data, err := os.ReadFile(path); err != nil || string(data) != "complete" {
 			t.Fatalf("lost last successful snapshot: %q %v", data, err)

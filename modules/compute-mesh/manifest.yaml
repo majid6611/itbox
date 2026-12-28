@@ -11,7 +11,7 @@ description: >-
   already be provisioned on the target machine (via its BIOS/MEBx setup)
   — this module doesn't do that provisioning itself.
 category: mesh
-version: "1.0.1"
+version: "1.0.2"
 compose_file: docker-compose.yaml
 config_schema:
   # Generated once at install, used only by the init container (to create
@@ -24,3 +24,7 @@ config_schema:
     hidden: true
 soft_dependencies: []
 internal_panel: /compute-mesh
+# The computers and their remote-power passwords live here; the platform's
+# database only has their names.
+backup_volumes:
+  - meshcentral-data

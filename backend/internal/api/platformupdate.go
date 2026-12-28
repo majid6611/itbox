@@ -151,8 +151,8 @@ func (s *Server) platformUpdate(ctx context.Context) PlatformUpdate {
 	}
 }
 
-// startUpdate backs up the database and starts the helper. It returns once the
-// work has been accepted; the helper is downloaded and run behind it.
+// startUpdate returns once the work has been accepted. Behind it the database is
+// backed up, the copy tested, and the helper downloaded and run.
 func (s *Server) startUpdate(ctx context.Context) error {
 	latest, err := s.latestPlatform(ctx)
 	if err != nil || latest == "" {
@@ -176,11 +176,6 @@ func (s *Server) startUpdate(ctx context.Context) error {
 	if err != nil || dir == "" || project == "" {
 		return errors.New("This server wasn't started with Docker Compose, so it can't be updated from here.")
 	}
-	dump, err := db.Snapshot(ctx, s.DatabaseURL, s.SnapshotDir, "before-upgrade")
-	if err != nil {
-		syslog.Error("platform", "Not updating, the database backup failed: %v", err)
-		return errors.New("Couldn't back up the database first, so nothing was changed.")
-	}
 	image := os.Getenv("UPDATER_IMAGE")
 	if image == "" {
 		image = "majidphp/itbox-updater:" + latest
@@ -189,14 +184,20 @@ func (s *Server) startUpdate(ctx context.Context) error {
 	if repo == "" {
 		repo = "https://github.com/" + s.UpdateRepo + ".git"
 	}
-	env := map[string]string{"DIR": dir, "PROJECT": project, "TARGET": latest, "REPO_URL": repo, "COMPOSE_FILE": files,
-		"DUMP": filepath.Base(dump), "FROM_VERSION": version.Version}
-	s.writeUpdate(updateFile{State: "running", Target: latest, Message: "Starting"})
+	env := map[string]string{"DIR": dir, "PROJECT": project, "TARGET": latest, "REPO_URL": repo, "COMPOSE_FILE": files, "FROM_VERSION": version.Version}
+	s.writeUpdate(updateFile{State: "running", Target: latest, Message: "Backing up the database and testing the copy"})
 	started = true
 	go func() {
 		defer s.startingUpdate.Store(false)
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
 		defer cancel()
+		dump, err := db.Snapshot(ctx, s.DatabaseURL, s.SnapshotDir, "before-upgrade")
+		if err != nil {
+			syslog.Error("platform", "Not updating, the database backup failed: %v", err)
+			s.writeUpdate(updateFile{State: "failed", Target: latest, Message: "Couldn't back up the database and test the copy, so nothing was changed. See the system log."})
+			return
+		}
+		env["DUMP"] = filepath.Base(dump)
 		if err := s.Docker.RemoveContainer(ctx, updaterName); err != nil {
 			syslog.Warn("platform", "Couldn't remove the last update helper: %v", err)
 		}

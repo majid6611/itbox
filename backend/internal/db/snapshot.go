@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +19,8 @@ const keepSnapshots = 5
 // Snapshot writes a full pg_dump of the database into dir before something
 // that could lose data (a schema migration, replacing the database in a
 // restore) and returns the file's path. reason becomes part of the file
-// name so an admin can tell them apart. Callers must treat a failure as
+// name so an admin can tell them apart. The dump is loaded into a throwaway
+// database first, and only kept if that works. Callers must treat a failure as
 // "don't proceed" — the point is that there is always a way back.
 func Snapshot(ctx context.Context, databaseURL, dir, reason string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -39,6 +41,10 @@ func Snapshot(ctx context.Context, databaseURL, dir, reason string) (string, err
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("pg_dump: %w: %s", err, strings.TrimSpace(string(out)))
 	}
+	if err := verify(ctx, databaseURL, f.Name()); err != nil {
+		return "", fmt.Errorf("the database copy failed its test restore: %w", err)
+	}
+	log.Printf("snapshot %s: tested, it restores", reason)
 	path := strings.TrimSuffix(f.Name(), ".partial") + ".dump"
 	if err := os.Rename(f.Name(), path); err != nil {
 		return "", fmt.Errorf("publish snapshot: %w", err)

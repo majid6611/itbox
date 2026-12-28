@@ -438,6 +438,9 @@ func (s *Server) runRestorePlatform(ctx context.Context) error {
 	if filesRestored {
 		s.backfillWebdavFolders(ctx)
 	}
+	if err := s.reconnectGateway(ctx); err != nil {
+		failures = append(failures, "VPN access to private tools: "+err.Error())
+	}
 	if len(failures) > 0 {
 		return fmt.Errorf("%s", strings.Join(failures, "\n"))
 	}
