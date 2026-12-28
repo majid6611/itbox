@@ -255,7 +255,7 @@ func rateLimitKey(clientIP string) string {
 // err.Error() directly in the HTTP response body.
 func internalError(msg string, err error) huma.StatusError {
 	log.Printf("%s: %v", msg, err)
-	syslog.Error("platform", "%s: %v", msg, err)
+	syslog.Error("platform", msg+": %v", err) // msg is wording from the code
 	return huma.Error500InternalServerError(msg)
 }
 

@@ -58,10 +58,10 @@ func logChanges(checks []HealthCheck, last map[string]string) []string {
 		}
 		switch {
 		case c.Status == "bad":
-			syslog.Error("platform", "%s: %s", c.Name, c.Detail)
+			syslog.Error("platform", c.Name+": %s", c.Detail)
 			alerts = append(alerts, fmt.Sprintf("PROBLEM — %s: %s", c.Name, c.Detail))
 		case c.Status == "warn" && c.Detail != "Still installing":
-			syslog.Warn("platform", "%s: %s", c.Name, c.Detail)
+			syslog.Warn("platform", c.Name+": %s", c.Detail)
 			alerts = append(alerts, fmt.Sprintf("Warning — %s: %s", c.Name, c.Detail))
 		case c.Status == "ok" && prev == "bad":
 			syslog.Info("platform", "%s is back to normal", c.Name)

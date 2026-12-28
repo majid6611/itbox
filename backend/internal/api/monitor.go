@@ -78,7 +78,7 @@ func diskFreeGB(dir string) (float64, error) {
 func (s *Server) memoryHealth() HealthCheck {
 	pct, err := memUsedPct()
 	if err != nil {
-		return HealthCheck{Name: "Memory", Status: "warn", Detail: "Couldn't check: " + err.Error()}
+		return HealthCheck{Name: "Memory", Status: "warn", Detail: "Couldn't check: " + err.Error(), shared: "Couldn't check"}
 	}
 	check := HealthCheck{Name: "Memory", Status: "ok", Detail: fmt.Sprintf("%.0f%% used", pct)}
 	switch {

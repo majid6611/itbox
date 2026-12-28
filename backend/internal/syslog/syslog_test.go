@@ -11,9 +11,11 @@ import (
 func TestListFilterPruneAndModuleWrites(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
-	sql, _ := os.ReadFile("../db/migrations/0018_system_log.sql")
-	if _, err := pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"0018_system_log.sql", "0041_log_kind.sql"} {
+		sql, _ := os.ReadFile("../db/migrations/" + name)
+		if _, err := pool.Exec(ctx, string(sql)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	s := NewService(pool)
 	Default = s
@@ -55,4 +57,17 @@ func TestListFilterPruneAndModuleWrites(t *testing.T) {
 	}
 	var nilSvc *Service
 	nilSvc.write("info", "x", "no database", nil) // must not panic
+}
+
+func TestKindHoldsNoValues(t *testing.T) {
+	for format, want := range map[string]string{
+		"backup finished with status error: %s": "backup finished with status error: …",
+		"Device removed from the VPN: %s (%s)":  "Device removed from the VPN: … (…)",
+		"disk %d%% used, %.1f GB free":          "disk …% used, … GB free",
+		"Restored %q from the backup":           "Restored … from the backup",
+	} {
+		if got := kindOf(format); got != want {
+			t.Errorf("%q: %q, want %q", format, got, want)
+		}
+	}
 }

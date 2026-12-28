@@ -13,9 +13,11 @@ import (
 func TestLogChangesWritesOnlyChanges(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
-	sql, _ := os.ReadFile("../db/migrations/0018_system_log.sql")
-	if _, err := pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"0018_system_log.sql", "0041_log_kind.sql"} {
+		sql, _ := os.ReadFile("../db/migrations/" + name)
+		if _, err := pool.Exec(ctx, string(sql)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	syslog.Default = syslog.NewService(pool)
 	defer func() { syslog.Default = nil }()
