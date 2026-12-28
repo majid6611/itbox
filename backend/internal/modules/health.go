@@ -14,9 +14,21 @@ import (
 // steps (restart: "no") allowed to have exited cleanly. detail names the
 // offenders when it's not healthy.
 func (m *Manager) Health(ctx context.Context, moduleID string) (ok bool, detail string, err error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	w, remote, err := m.placement(ctx, moduleID)
+	if err != nil {
+		return false, "", err
+	}
+	limit, engine := 15*time.Second, m.docker
+	if remote {
+		// Short: a server that is off must not hold up the pages that ask.
+		limit, engine = 5*time.Second, m.dockerOn(w)
+	}
+	check, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	containers, err := m.docker.ProjectContainers(ctx, m.projectName(moduleID))
+	containers, err := engine.ProjectContainers(check, m.projectName(moduleID))
+	if err != nil && remote && ctx.Err() == nil {
+		return false, CantReach + w.Name, nil
+	}
 	if err != nil {
 		return false, "", err
 	}

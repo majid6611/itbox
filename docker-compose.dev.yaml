@@ -23,11 +23,12 @@ services:
     build: null
     image: golang:1.26-alpine3.22  # Alpine 3.22 still packages postgresql16-client (the version of our database)
     working_dir: /app
-    command: sh -c "apk add --no-cache docker-cli docker-cli-compose postgresql16-client && go run ./cmd/server"
+    command: sh -c "apk add --no-cache docker-cli docker-cli-compose postgresql16-client openssh-client openssh-keygen && go run ./cmd/server"
     volumes:
       - ./backend:/app
       - ./modules:/app/modules:ro
       - ./data/modules:/app/data/modules
+      - ./data/link:/app/data/link
       - /var/run/docker.sock:/var/run/docker.sock
       - go_mod_cache:/go/pkg/mod
     environment:
@@ -35,6 +36,10 @@ services:
       # Don't start every installed module on each backend restart — a laptop
       # hasn't the memory. (Production does, see modules.ReconcileRunning.)
       RECONCILE_MODULES: "off"
+
+  # The link to second servers needs the built image: `--profile link` adds it.
+  link:
+    profiles: ["link"]
 
   frontend:
     mem_limit: 0

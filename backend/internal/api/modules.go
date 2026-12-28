@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 
@@ -105,7 +106,9 @@ type ModuleIDInput struct {
 type InstallModuleInput struct {
 	SessionToken string `cookie:"itp_session"`
 	ID           string `path:"id"`
-	Body         map[string]string
+	// Server is the second server to install on; 0 is this one.
+	Server int `query:"server"`
+	Body   map[string]string
 }
 
 type SetVisibilityInput struct {
@@ -120,6 +123,39 @@ type ModuleActionOutput struct {
 	Body struct {
 		Success bool `json:"success"`
 	}
+}
+
+// moduleError passes on a refusal in its own words.
+func moduleError(msg string, err error) huma.StatusError {
+	var refusal modules.UserError
+	if errors.As(err, &refusal) {
+		return huma.Error400BadRequest(refusal.Error())
+	}
+	return huma.Error400BadRequest(msg, err)
+}
+
+// offered leaves out hidden modules that aren't installed.
+func offered(catalog []*modules.Manifest, statuses []modules.Status) ([]*modules.Manifest, []modules.Status) {
+	installed := map[string]bool{}
+	for _, st := range statuses {
+		installed[st.ModuleID] = st.Status != "not_installed"
+	}
+	hidden := map[string]bool{}
+	shown := []*modules.Manifest{}
+	for _, m := range catalog {
+		if m.Hidden && !installed[m.ID] {
+			hidden[m.ID] = true
+			continue
+		}
+		shown = append(shown, m)
+	}
+	kept := []modules.Status{}
+	for _, st := range statuses {
+		if !hidden[st.ModuleID] {
+			kept = append(kept, st)
+		}
+	}
+	return shown, kept
 }
 
 func registerModules(api huma.API, s *Server) {
@@ -144,8 +180,7 @@ func registerModules(api huma.API, s *Server) {
 		s.showRealState(ctx, statuses)
 
 		out := &ListModulesOutput{}
-		out.Body.Catalog = s.Registry.List()
-		out.Body.Statuses = statuses
+		out.Body.Catalog, out.Body.Statuses = offered(s.Registry.List(), statuses)
 		out.Body.Updates = s.Modules.UpdatesSnapshot()
 		out.Body.Links = make(map[string][]ModuleLink)
 		out.Body.Fit = make(map[string]modules.Fit)
@@ -174,8 +209,8 @@ func registerModules(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
-		if err := s.Modules.Install(ctx, in.ID, in.Body); err != nil {
-			return nil, huma.Error400BadRequest("install failed", err)
+		if err := s.Modules.InstallOn(ctx, in.ID, in.Body, in.Server); err != nil {
+			return nil, moduleError("install failed", err)
 		}
 		if in.ID == "vpn-netbird" {
 			// Runs independently of the install goroutine above: waits for
@@ -239,7 +274,7 @@ func registerModules(api huma.API, s *Server) {
 			return nil, err
 		}
 		if err := s.Modules.Enable(ctx, in.ID); err != nil {
-			return nil, huma.Error400BadRequest("enable failed", err)
+			return nil, moduleError("enable failed", err)
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
@@ -256,7 +291,7 @@ func registerModules(api huma.API, s *Server) {
 			return nil, err
 		}
 		if err := s.Modules.Disable(ctx, in.ID); err != nil {
-			return nil, huma.Error400BadRequest("disable failed", err)
+			return nil, moduleError("disable failed", err)
 		}
 		out := &ModuleActionOutput{}
 		out.Body.Success = true
@@ -351,8 +386,9 @@ func (s *Server) showRealState(ctx context.Context, statuses []modules.Status) {
 		wg.Add(1)
 		go func(st *modules.Status) {
 			defer wg.Done()
-			if ok, _, err := s.Modules.Health(ctx, st.ModuleID); err == nil && !ok {
+			if ok, detail, err := s.Modules.Health(ctx, st.ModuleID); err == nil && !ok {
 				st.Status = "stopped"
+				st.ServerOffline = st.Server != "" && strings.HasPrefix(detail, modules.CantReach)
 			}
 		}(&statuses[i])
 	}

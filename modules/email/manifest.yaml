@@ -1,4 +1,6 @@
 id: email
+# Not offered yet: no real provider account has been tried.
+hidden: true
 name: Email
 description: >-
   Read, send and search your company email here. Your mailboxes stay with the

@@ -72,6 +72,10 @@ services:
       POSTGRES_DB: itplatform
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # This server only: the link service passes second servers' modules on to
+    # it, and lets them sign in with their own logins alone.
+    ports:
+      - "127.0.0.1:54329:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U itplatform"]
       interval: 5s
@@ -138,11 +142,31 @@ services:
       - ./modules:/app/modules
       - ./data/modules:/app/data/modules
       - ./data/snapshots:/app/data/snapshots
+      - ./data/link:/app/data/link
       - ./nginx/conf.d:/app/nginx/conf.d
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       postgres:
         condition: service_healthy
+
+  # The encrypted link to second servers (Servers in the panel). Idle until one
+  # is added. Kept apart from the backend and the database, so that nothing
+  # about it can stop the platform.
+  link:
+    logging: *logging
+    image: majidphp/itbox-backend:${ITBOX_VERSION:-latest}
+    command: ["link"]
+    restart: unless-stopped
+    mem_limit: 64m
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    environment:
+      LINK_DIR: /data/link
+    volumes:
+      - ./data/link:/data/link
+    depends_on:
+      - backend
 
   frontend:
     logging: *logging

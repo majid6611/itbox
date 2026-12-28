@@ -12,6 +12,8 @@ description: >-
 category: collaboration
 version: "1.1.10"
 compose_file: docker-compose.yaml
+# May be installed on a second server (see Servers in the README).
+remote: true
 needs_database: true
 # What this module's own database login may touch.
 database:

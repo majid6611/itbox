@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { t } from '../i18n'
-import { errorText } from '../api/client'
-import { onMounted, reactive } from 'vue'
+import { api, errorText } from '../api/client'
+import { onMounted, reactive, ref } from 'vue'
 import { useModulesStore } from '../stores/modules'
-import type { Manifest } from '../api/types'
+import type { Manifest, SecondServer } from '../api/types'
 import { fieldLabel, moduleDescription, moduleName, moduleNote, statusLabel, categoryLabel } from '../i18n/modules'
 
 const modules = useModulesStore()
@@ -13,7 +13,19 @@ const busy = reactive<Record<string, boolean>>({})
 
 const actionErrors = reactive<Record<string, string>>({})
 
+// Second servers a module can be installed on; most installs have none.
+const servers = ref<SecondServer[]>([])
+const runOn = reactive<Record<string, number>>({})
+
+// Only a new install chooses: an installed module stays where it is.
+function canChooseServer(m: Manifest) {
+  return !!m.remote && servers.value.length > 0 && statusFor(m.id) === 'not_installed'
+}
+
 async function load() {
+  api.get<{ servers: SecondServer[] }>('/servers')
+    .then((r) => { servers.value = r.servers.filter((s) => s.status !== 'waiting') })
+    .catch(() => { servers.value = [] })
   await modules.refreshStatus()
   if (!modules.loadFailed) await modules.checkForUpdates()
 }
@@ -93,7 +105,7 @@ function generateSecret(moduleId: string, key: string) {
 
 function submitInstall(id: string) {
   return perform(id, async () => {
-    await modules.install(id, formValues[id] ?? {})
+    await modules.install(id, formValues[id] ?? {}, runOn[id] ?? 0)
     openForms[id] = false
     delete formValues[id]
   })
@@ -139,6 +151,8 @@ function applyModuleUpdate(id: string) {
     <div v-else class="grid">
       <div v-for="m in modules.catalog" :key="m.id" class="card">
         <h2>{{ moduleName(m) }}</h2>
+        <p v-if="modules.statuses[m.id]?.server" class="category">{{ t('store.runsOn', { name: modules.statuses[m.id].server! }) }}</p>
+        <p v-if="modules.statuses[m.id]?.server_offline" class="error-message">{{ t('store.serverOffline', { name: modules.statuses[m.id].server! }) }}</p>
         <p v-if="actionErrors[m.id]" role="alert" class="error-message">{{ actionErrors[m.id] }}</p>
         <p>{{ moduleDescription(m) }}</p>
         <p class="category"><bdi>{{ categoryLabel(m.category) }} · v{{ m.version }}</bdi></p>
@@ -166,9 +180,11 @@ function applyModuleUpdate(id: string) {
           <p v-if="modules.fit[m.id]?.level === 'block'" class="error-message">{{ modules.fit[m.id].message }}</p>
           <p v-else-if="modules.fit[m.id]?.level === 'warn'" class="hint">{{ modules.fit[m.id].message }}</p>
           <p v-else-if="m.available && modules.fit[m.id]?.needs_mb" class="hint">{{ t('store.needsMemory', { mb: modules.fit[m.id].needs_mb ?? 0 }) }}</p>
-          <button :class="{ secondary: !m.available }" :disabled="!m.available || modules.fit[m.id]?.level === 'block'" @click="openInstallForm(m)">
+          <button :class="{ secondary: !m.available }" :disabled="!m.available || (modules.fit[m.id]?.level === 'block' && !canChooseServer(m))" @click="openInstallForm(m)">
             {{ !m.available ? t('store.soon') : statusFor(m.id) === 'error' ? t('store.retryInstall') : t('store.install') }}
           </button>
+          <!-- A failed install stays on its server: this is the way to move it, or to let a dead server go. -->
+          <button v-if="statusFor(m.id) === 'error' && modules.statuses[m.id]?.server" class="secondary" :disabled="pending(m.id)" @click="run(m.id, 'uninstall')">{{ t('store.uninstall') }}</button>
 
           <form v-if="openForms[m.id]" @submit.prevent="submitInstall(m.id)" class="config-form">
             <label v-for="f in visibleFields(m)" :key="f.key">
@@ -182,6 +198,13 @@ function applyModuleUpdate(id: string) {
                 <button type="button" @click="generateSecret(m.id, f.key)">{{ t('store.generate') }}</button>
               </div>
               <input v-else v-model="formValues[m.id][f.key]" type="text" />
+            </label>
+            <label v-if="canChooseServer(m)">
+              {{ t('store.runOn') }}
+              <select v-model.number="runOn[m.id]">
+                <option :value="undefined">{{ t('store.mainServer') }}</option>
+                <option v-for="s in servers" :key="s.id" :value="s.id" :disabled="s.status !== 'online'">{{ s.name }}{{ s.status === 'online' ? '' : ` (${t('servers.offline')})` }}</option>
+              </select>
             </label>
             <button type="submit" :disabled="pending(m.id)">{{ busy[m.id] ? t('store.starting') : t('store.confirmInstall') }}</button>
           </form>

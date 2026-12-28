@@ -88,7 +88,8 @@
     "transcripts": "Transcripciones",
     "tasks": "Tareas",
     "assistant": "Asistente",
-    "mail": "Correo"
+    "mail": "Correo",
+    "servers": "Servidores"
   },
   "login": {
     "welcome": "Bienvenido de nuevo",
@@ -666,7 +667,11 @@
       "security": "actualización de seguridad",
       "recommended": "actualización recomendada",
       "optional": "actualización opcional"
-    }
+    },
+    "runOn": "Ejecutar en",
+    "mainServer": "Este servidor",
+    "runsOn": "Se ejecuta en {name}",
+    "serverOffline": "No se puede contactar con {name}. Compruebe que esté encendido."
   },
   "users": {
     "loadFailed": "No se pudieron cargar usuarios y grupos. Compruebe el servicio de identidades e inténtelo de nuevo.",
@@ -1645,5 +1650,29 @@
     "copying": "Copiando…",
     "unlink": "Desconectar",
     "confirmUnlink": "¿Desconectar {address} de {name}? Se elimina la copia de este servidor; el correo permanece en el proveedor."
+  },
+  "servers": {
+    "title": "Servidores",
+    "lead": "Una segunda máquina en la red de la oficina que ejecuta algunos módulos para este ITBox. Todo se gestiona desde aquí.",
+    "name": "Nombre",
+    "namePlaceholder": "p. ej. Servidor de telefonía",
+    "add": "Añadir servidor",
+    "connectTitle": "Conectar {name}",
+    "connectSteps": "Ejecute este comando en la nueva máquina. Sirve una sola vez, durante {minutes} minutos.",
+    "connectNeeds": "La nueva máquina necesita Ubuntu o Debian, internet y una dirección fija en la red de la oficina.",
+    "empty": "Todavía no hay un segundo servidor.",
+    "status": "Estado",
+    "address": "Dirección",
+    "modules": "Módulos",
+    "freeDisk": "Disco libre",
+    "waiting": "Esperando conexión",
+    "online": "En línea",
+    "offline": "Sin conexión",
+    "reconnect": "Nuevo comando de conexión",
+    "remove": "Quitar",
+    "removeFirst": "Desinstale primero sus módulos.",
+    "confirmRemove": "¿Quitar {name}? ITBox dejará de conectarse a él.",
+    "loadFailed": "No se pudieron cargar los servidores.",
+    "failed": "No funcionó. Inténtelo de nuevo."
   }
 }

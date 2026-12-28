@@ -163,6 +163,7 @@ async function handleLogout() {
         <router-link to="/"><Icon name="dashboard" :size="16" /> {{ t('nav.dashboard') }}</router-link>
         <router-link to="/users"><Icon name="people" :size="16" /> {{ t('nav.users') }}</router-link>
         <router-link to="/modules"><Icon name="modules" :size="16" /> {{ t('nav.moduleStore') }}</router-link>
+        <router-link to="/servers"><Icon name="server" :size="16" /> {{ t('nav.servers') }}</router-link>
         <router-link to="/logs"><Icon name="logs" :size="16" /> {{ t('nav.logs') }}</router-link>
         <router-link to="/settings"><Icon name="settings" :size="16" /> {{ t('nav.settings') }}</router-link>
         <router-link to="/about"><Icon name="info" :size="16" /> {{ t('nav.about') }}</router-link>

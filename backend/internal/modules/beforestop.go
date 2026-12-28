@@ -32,9 +32,13 @@ func runBeforeStop(ctx context.Context, manifest *Manifest, container func(servi
 // and says whether it did. The module must then be stopped.
 func (m *Manager) beforeStop(ctx context.Context, moduleID string) bool {
 	manifest, _ := m.registry.Get(moduleID)
-	if manifest == nil || manifest.BeforeStop == nil || !m.docker.ContainerRunning(ctx, m.ContainerName(moduleID, manifest.BeforeStop.Service)) {
+	if manifest == nil || manifest.BeforeStop == nil {
 		return false
 	}
-	runBeforeStop(ctx, manifest, func(service string) string { return m.ContainerName(moduleID, service) }, m.docker.Exec)
+	engine, err := m.DockerFor(ctx, moduleID)
+	if err != nil || !engine.ContainerRunning(ctx, m.ContainerName(moduleID, manifest.BeforeStop.Service)) {
+		return false
+	}
+	runBeforeStop(ctx, manifest, func(service string) string { return m.ContainerName(moduleID, service) }, engine.Exec)
 	return true
 }

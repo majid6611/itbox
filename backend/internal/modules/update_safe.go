@@ -163,7 +163,11 @@ func (m *Manager) snapshotVolumes(ctx context.Context, moduleID string) error {
 	stamp := time.Now().UTC().Format("20060102-150405.000000000")
 	for key, volume := range vols {
 		archive := filepath.Join(dir, fmt.Sprintf("%s-%s-%s.tar.gz", stamp, moduleID, key))
-		if err := m.docker.TarVolumeToFile(ctx, volume, archive); err != nil {
+		engine, err := m.DockerFor(ctx, moduleID)
+		if err != nil {
+			return err
+		}
+		if err := engine.TarVolumeToFile(ctx, volume, archive); err != nil {
 			return err
 		}
 		if err := db.VerifyArchive(archive); err != nil {

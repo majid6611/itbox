@@ -37,9 +37,10 @@ else, so that's a good first install).
 - Backend: Go (Huma v2 + chi), talks to the Docker Engine via the `docker`
   CLI (shelled out from inside the backend container, socket-mounted).
 - Frontend: Vue 3 + TypeScript.
-- Database: PostgreSQL — holds only control-plane state (admin users,
-  sessions, which modules are installed and their config). Modules own
-  their own data entirely; the platform never duplicates it.
+- Database: one PostgreSQL for the platform's own state (admin users,
+  sessions, which modules are installed and their config) and for the tables
+  of modules that need it, each behind its own limited login (see
+  [Database access](#database-access)).
 - Edge proxy: nginx — see "Routing" below. The backend owns routing: it
   writes/removes per-module vhost files into a shared conf.d directory and
   tells nginx to reload, so modules become reachable at their own
@@ -113,6 +114,40 @@ time; the previous version's image stays behind so an update can roll back.
 **Bump `version` in the module's `manifest.yaml` whenever its code changes**
 — an unchanged version reuses the already-built image.
 
+### Database access
+
+All modules share the platform's one PostgreSQL, but each signs in with its own
+login (`itm_<module>`) that can read and write only what its manifest lists:
+
+```yaml
+needs_database: true
+database:
+  tables: [chat_messages]        # its own: read and write
+  read: [transcripts]            # another module's: read
+  append: [chat_messages]        # another module's: read and add
+  settings: [ldap-openldap]      # modules whose settings it may read
+  alert_webhook: true
+```
+
+- A login can create, change or drop nothing. **The platform applies the
+  module's migrations** (from `service/internal/dbx/migrations`) before
+  starting it.
+- Every login can check a session token (through database functions, so it
+  cannot read the session tables), see which users are disabled, and write to
+  the system log.
+- Permissions are set again after installs, updates, restores and at start.
+  Passwords are derived from the platform's database password, so there is
+  nothing to configure or back up.
+- A new table must be added to `tables`. `go test ./internal/moduledb` checks
+  every module's SQL statements against its own login.
+- A module version without a `database:` block keeps the platform's login, so
+  rolling back keeps working. **Update the platform before publishing module
+  versions that have the block**: an older platform lacks the functions they use.
+
+Not covered: modules that look people up still receive the directory password,
+and all modules share one Docker network. Design:
+`docs/superpowers/specs/2026-12-28-module-db-logins-design.md`.
+
 ## Routing
 
 The edge nginx (`docker-compose.yaml`, container `itplatform-nginx`) is the
@@ -171,7 +206,7 @@ Modules currently in the catalog:
 | `network-devices` | implemented — watches the office LAN (arp-scan in a host-network container, handing results to the web half through a file) and lists every device that has connected; unapproved ones show as New and alert after ten minutes |
 | `voip` | implemented — feature module, office phone system (Asterisk): extensions, a main number that rings a group, one SIP outside line, voicemail, call log — all managed from our own panel; employees get their phone setup + a directory in the portal |
 | `office` | implemented — edit Word, Excel and PowerPoint files from the portal Files page, together, via ONLYOFFICE (needs `fileshare-webdav`); saved back to the share once a minute |
-| `email` | implemented — read and send company email bought from an outside provider (Migadu, Zoho Mail, Atriomail or any IMAP/SMTP one) (needs `ldap-openldap`; see [Email](#email)). Not yet tried against a real provider account |
+| `email` | implemented — read and send company email bought from an outside provider (Migadu, Zoho Mail, Atriomail or any IMAP/SMTP one) (needs `ldap-openldap`; see [Email](#email)). Not yet tried against a real provider account, so it is **hidden** from the Module Store (`hidden: true` in its manifest) |
 
 **Why Garage, not MinIO:** MinIO was the original pick, but its
 community edition's web console was stripped out in mid-2025 and the
@@ -191,6 +226,45 @@ third-party admin UIs get replaced with ones we build ourselves, services
 get installed as-is. Image: `vegardit/openldap` — the once-dominant
 `osixia/openldap` has been unmaintained since 2021 and Bitnami's is now
 paywalled (same pattern as the MinIO situation above).
+
+## Second servers
+
+A module can run on a second machine on the office network while it is still
+installed, watched, backed up and updated from the one panel. Today that is the
+Phone System (`remote: true` in its manifest).
+
+**Adding one.** *Servers → Add server*, give it a name, and run the command
+ITBox shows on a fresh Ubuntu or Debian machine. The code in it works once, for
+15 minutes. The command installs Docker and WireGuard, links the two machines
+and lets ITBox manage the new one. Then choose it under **Run on** when
+installing the module.
+
+**Where things live.** There is still one database, on the main server. The
+second server holds only the module's own files (for Phone: voicemail,
+greetings, call log). Phones register to the second server's address. Calls
+keep working while the main server is off; the panel does not.
+
+**What can reach what.**
+
+- The two machines talk over WireGuard (UDP 51871, both ways). The main server
+  uses `10.77.0.1`, second servers `10.77.0.2` and up.
+- The `link` service passes a second server's database connections on to
+  Postgres, and only for the logins of modules installed on it. The platform's
+  own login is refused.
+- ITBox has full control of a second server (SSH, over the link only). A second
+  server has no way to control ITBox.
+
+**Good to know.**
+
+- Both machines need a fixed address on the same office network.
+- The join command trusts the office network when the panel is on plain HTTP:
+  someone listening there could use the code first. Turn on HTTPS to close that.
+- To move a module, uninstall it and install it on the other server. Its files
+  stay on the old one.
+- A server that died can still be let go: uninstall its modules, then remove it.
+- The link's keys (`data/link/`) are not part of backups. After restoring onto
+  new hardware, press **New join command** for each second server, run it
+  there, and restore again.
 
 ## VPN and the office network
 
@@ -498,7 +572,8 @@ restore. Local safety snapshots are full database dumps and include sessions.
   detector requires a C compiler. Set `TEST_DATABASE_URL` to a disposable
   PostgreSQL 16 database for backend and module integration tests. Backend
   tests create and remove individual schemas, so the test role needs
-  permission to create schemas. Module tests use temporary tables.
+  permission to create schemas, and to create roles for the module login
+  tests. Module tests use temporary tables and schemas.
 - Run `scripts/test-browser-live.sh --load` to measure portal API reads with
   10, 20 and 30 simultaneous employees in the disposable environment.
 - Run `scripts/test-browser-live.sh` with Docker to exercise the built UI,

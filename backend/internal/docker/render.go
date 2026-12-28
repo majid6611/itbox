@@ -5,14 +5,17 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
 
+const overrideFile = "docker-compose.override.yaml"
+
 // RenderCompose publishes the Compose file and its environment as a pair.
 // The caller holds the module lifecycle lock. Keep staging on the same disk
 // so a failed write or a process exit never exposes a half-written project.
-func RenderCompose(catalogDir, composeFile, dataDir string, env map[string]string) (string, error) {
+func RenderCompose(catalogDir, composeFile, dataDir string, env map[string]string, override ...string) (string, error) {
 	parent := filepath.Dir(dataDir)
 	if err := os.MkdirAll(parent, 0755); err != nil {
 		return "", fmt.Errorf("create project parent: %w", err)
@@ -25,6 +28,7 @@ func RenderCompose(catalogDir, composeFile, dataDir string, env map[string]strin
 	// recursively delete a directory that may have been modified externally.
 	defer func() {
 		os.Remove(filepath.Join(stage, "docker-compose.yaml"))
+		os.Remove(filepath.Join(stage, overrideFile))
 		os.Remove(filepath.Join(stage, ".env"))
 		os.Remove(stage)
 	}()
@@ -51,6 +55,15 @@ func RenderCompose(catalogDir, composeFile, dataDir string, env map[string]strin
 	if err != nil {
 		return "", fmt.Errorf("stage module settings: %w", err)
 	}
+	if extra := strings.Join(override, ""); extra != "" {
+		err = writeRendered(filepath.Join(stage, overrideFile), func(w io.Writer) error {
+			_, err := io.WriteString(w, extra)
+			return err
+		})
+		if err != nil {
+			return "", fmt.Errorf("stage compose additions: %w", err)
+		}
+	}
 	flags := uint(unix.RENAME_NOREPLACE)
 	entries, err := os.ReadDir(dataDir)
 	if err == nil {
@@ -62,7 +75,7 @@ func RenderCompose(catalogDir, composeFile, dataDir string, env map[string]strin
 			return "", fmt.Errorf("expected a project directory at %s", dataDir)
 		}
 		for _, e := range entries {
-			if !e.Type().IsRegular() || (e.Name() != ".env" && e.Name() != "docker-compose.yaml") {
+			if !e.Type().IsRegular() || (e.Name() != ".env" && e.Name() != "docker-compose.yaml" && e.Name() != overrideFile) {
 				return "", fmt.Errorf("unexpected file in module directory: %s. Move it outside the directory before retrying", e.Name())
 			}
 		}

@@ -257,7 +257,11 @@ func (s *Server) runBackup(ctx context.Context) error {
 	}
 	for _, id := range ids {
 		for key, volume := range s.Modules.BackupVolumes(id) {
-			if err := s.Docker.BackupVolume(ctx, volume, webdavBackupNetwork, env, root+"/platform/"+id+"/"+key+".tar.gz"); err != nil {
+			engine, err := s.Modules.DockerFor(ctx, id)
+			if err == nil {
+				err = engine.BackupVolume(ctx, volume, webdavBackupNetwork, env, root+"/platform/"+id+"/"+key+".tar.gz")
+			}
+			if err != nil {
 				fail(id+" "+key, err)
 			}
 		}
@@ -401,6 +405,12 @@ func (s *Server) runRestorePlatform(ctx context.Context) error {
 	if err := s.Modules.ReloadSettings(ctx); err != nil {
 		return fmt.Errorf("restore: reload settings: %w", err)
 	}
+	// The list of second servers came back with the database.
+	if s.Servers != nil {
+		if err := s.Servers.Publish(ctx); err != nil {
+			return fmt.Errorf("restore: reconnect the servers: %w", err)
+		}
+	}
 
 	ids, err := s.Modules.InstalledIDs(ctx)
 	if err != nil {
@@ -417,7 +427,11 @@ func (s *Server) runRestorePlatform(ctx context.Context) error {
 		}
 		err := s.Modules.RestoreModule(ctx, id, func() error {
 			for key, volume := range s.Modules.BackupVolumes(id) {
-				if err := s.Docker.RestoreVolume(ctx, volume, webdavBackupNetwork, env, root+"/platform/"+id+"/"+key+".tar.gz"); err != nil {
+				engine, err := s.Modules.DockerFor(ctx, id)
+				if err == nil {
+					err = engine.RestoreVolume(ctx, volume, webdavBackupNetwork, env, root+"/platform/"+id+"/"+key+".tar.gz")
+				}
+				if err != nil {
 					return fmt.Errorf("%s: %w", key, err)
 				}
 			}

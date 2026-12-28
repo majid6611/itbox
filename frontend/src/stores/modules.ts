@@ -58,8 +58,8 @@ export const useModulesStore = defineStore('modules', {
       // The action succeeded. A failed status read is shown separately via loadFailed.
       await this.fetchAll().catch(() => {})
     },
-    async install(id: string, config: Record<string, string>) {
-      await api.post(`/modules/${id}/install`, config)
+    async install(id: string, config: Record<string, string>, server = 0) {
+      await api.post(`/modules/${id}/install${server ? `?server=${server}` : ''}`, config)
       await this.refreshStatus()
     },
     async enable(id: string) {

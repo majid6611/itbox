@@ -22,9 +22,11 @@ import (
 	"it-platform/backend/internal/db"
 	"it-platform/backend/internal/docker"
 	"it-platform/backend/internal/employee"
+	"it-platform/backend/internal/link"
 	"it-platform/backend/internal/modules"
 	"it-platform/backend/internal/proxy"
 	"it-platform/backend/internal/registryclient"
+	"it-platform/backend/internal/servers"
 	"it-platform/backend/internal/syslog"
 	"it-platform/backend/internal/version"
 )
@@ -32,6 +34,19 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	linkDir := os.Getenv("LINK_DIR")
+	if linkDir == "" {
+		linkDir = "/app/data/link"
+	}
+	// The link to second servers runs as its own service, apart from the
+	// platform: it needs the host's network, and nothing else.
+	if len(os.Args) > 1 && os.Args[1] == "link" {
+		if err := link.Run(ctx, linkDir); err != nil {
+			log.Fatalf("link: %v", err)
+		}
+		return
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -78,6 +93,8 @@ func main() {
 	}
 
 	moduleManager.SnapshotDir = cfg.SnapshotDir
+	serverList := servers.New(pool, linkDir)
+	moduleManager.Servers = serverList
 	syslog.Default = syslog.NewService(pool)
 	syslog.Info("platform", "Platform started (version %s)", version.Version)
 	srv := &api.Server{
@@ -85,6 +102,7 @@ func main() {
 		Employee:             employeeService,
 		Docker:               dockerClient,
 		Modules:              moduleManager,
+		Servers:              serverList,
 		Registry:             registry,
 		DB:                   pool,
 		Audit:                audit.NewService(pool),
@@ -105,6 +123,15 @@ func main() {
 	moduleManager.FailInterruptedInstalls(ctx)
 	if err := moduleManager.SyncDatabaseAccess(ctx); err != nil {
 		syslog.Error("platform", "Couldn't set the modules' database permissions: %v", err)
+	}
+	// A problem here must not stop the platform: only second servers need it.
+	if home, err := os.UserHomeDir(); err != nil {
+		syslog.Error("platform", "Couldn't set up access to the other servers: %v", err)
+	} else if err := serverList.ConfigureSSH(home); err != nil {
+		syslog.Error("platform", "Couldn't set up access to the other servers: %v", err)
+	}
+	if err := serverList.Publish(ctx); err != nil {
+		syslog.Error("platform", "Couldn't set up the link to the other servers: %v", err)
 	}
 	srv.StartBackground(ctx)
 

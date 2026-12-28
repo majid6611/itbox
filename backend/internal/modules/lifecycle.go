@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +25,7 @@ import (
 	"it-platform/backend/internal/moduledb"
 	"it-platform/backend/internal/proxy"
 	"it-platform/backend/internal/registryclient"
+	"it-platform/backend/internal/servers"
 	"it-platform/backend/internal/syslog"
 )
 
@@ -37,6 +40,10 @@ type Status struct {
 	// actually been allocated (i.e. the module has been routed at least
 	// once since going private) — nil otherwise.
 	PrivatePort *int `json:"private_port,omitempty"`
+	// Server is the second server it runs on; empty on the main one.
+	Server string `json:"server,omitempty"`
+	// ServerOffline means that server doesn't answer.
+	ServerOffline bool `json:"server_offline,omitempty"`
 }
 
 type Manager struct {
@@ -56,6 +63,9 @@ type Manager struct {
 
 	// SnapshotDir is where pre-update database snapshots go.
 	SnapshotDir string
+
+	// Servers knows the second servers; nil means there are none.
+	Servers *servers.Service
 
 	// baseDomain is mutable at runtime (see SetBaseDomain) — an admin can
 	// change it from the Settings panel without a redeploy, so every
@@ -259,12 +269,14 @@ func (m *Manager) GetInstalled(ctx context.Context, moduleID string) (Status, bo
 	var s Status
 	var configJSON []byte
 	err := m.db.QueryRow(ctx, `
-		SELECT im.module_id, im.status, im.config, im.error_message, im.visibility, mpp.port
+		SELECT im.module_id, im.status, im.config, im.error_message, im.visibility, mpp.port, coalesce(s.name, '')
 		FROM installed_modules im
 		LEFT JOIN module_private_ports mpp ON mpp.module_id = im.module_id
+		LEFT JOIN module_servers ms ON ms.module_id = im.module_id
+		LEFT JOIN servers s ON s.id = ms.server_id
 		WHERE im.module_id = $1
 	`, moduleID,
-	).Scan(&s.ModuleID, &s.Status, &configJSON, &s.ErrorMessage, &s.Visibility, &s.PrivatePort)
+	).Scan(&s.ModuleID, &s.Status, &configJSON, &s.ErrorMessage, &s.Visibility, &s.PrivatePort, &s.Server)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Status{}, false, nil
@@ -320,13 +332,16 @@ var deviceModules = map[string]bool{"fileshare-webdav": true, "calendar-radicale
 // PathRoutes (see PathRoute in manifest.go) — always reachable under the
 // main domain, no public/private visibility concept the way host-routed
 // modules have, since these paths are part of the same authenticated app.
-func (m *Manager) pathRouteTargets(moduleID string, routes []PathRoute) []proxy.PathRouteTarget {
+func (m *Manager) pathRouteTargets(moduleID string, routes []PathRoute, peer ...string) []proxy.PathRouteTarget {
 	targets := make([]proxy.PathRouteTarget, 0, len(routes))
 	for _, r := range routes {
 		t := proxy.PathRouteTarget{
 			Path:        r.Path,
 			Upstream:    m.upstream(moduleID, Route{Service: r.Service, Port: r.Port}),
 			StripPrefix: r.StripPrefix,
+		}
+		if len(peer) > 0 {
+			t.Upstream = net.JoinHostPort(peer[0], strconv.Itoa(r.Port))
 		}
 		// Only the employees' paths; a module's admin paths aren't restricted.
 		if strings.HasPrefix(r.Path, "/api/portal/") && access.Governed(moduleID) {
@@ -335,6 +350,17 @@ func (m *Manager) pathRouteTargets(moduleID string, routes []PathRoute) []proxy.
 		targets = append(targets, t)
 	}
 	return targets
+}
+
+func (m *Manager) setPathRoutes(ctx context.Context, moduleID string, routes []PathRoute) error {
+	w, remote, err := m.placement(ctx, moduleID)
+	if err != nil {
+		return err
+	}
+	if remote {
+		return m.proxy.SetPathRoutes(ctx, moduleID, m.pathRouteTargets(moduleID, routes, w.LinkIP()))
+	}
+	return m.proxy.SetPathRoutes(ctx, moduleID, m.pathRouteTargets(moduleID, routes))
 }
 
 // Visibility returns "public" or "private" for a module's primary route —
@@ -442,6 +468,11 @@ func randomSecretBase64() (string, error) {
 // mid-pull and left the module stuck half-installed with nothing to show
 // for it.
 func (m *Manager) Install(ctx context.Context, moduleID string, config map[string]string) error {
+	return m.InstallOn(ctx, moduleID, config, 0)
+}
+
+// InstallOn is Install with a choice of server; 0 is this one.
+func (m *Manager) InstallOn(ctx context.Context, moduleID string, config map[string]string, serverID int) error {
 	manifest, ok := m.registry.Get(moduleID)
 	if !ok {
 		return fmt.Errorf("unknown module %q", moduleID)
@@ -471,11 +502,20 @@ func (m *Manager) Install(ctx context.Context, moduleID string, config map[strin
 		return fmt.Errorf("Install %s first.", name)
 	}
 
+	_, installed, err := m.GetInstalled(ctx, moduleID)
+	if err != nil {
+		return err
+	}
+	target, err := m.targetServer(ctx, manifest, installed, serverID)
+	if err != nil {
+		return err
+	}
+
 	// A first install must fit the server. A module that is already
 	// installed (an update, a retry) already counts in what is used.
 	var already int
 	_ = m.db.QueryRow(ctx, `SELECT count(*) FROM installed_modules WHERE module_id = $1 AND status = 'running'`, moduleID).Scan(&already)
-	if already == 0 {
+	if already == 0 && target == 0 {
 		if fit := CheckFit(manifest); fit.Level == FitBlock {
 			return errors.New(fit.Message)
 		}
@@ -519,6 +559,13 @@ func (m *Manager) Install(ctx context.Context, moduleID string, config map[strin
 		done()
 		return fmt.Errorf("record installing: %w", err)
 	}
+	// Recorded before the install starts: it decides where everything goes.
+	if !installed && m.Servers != nil {
+		if err := m.Servers.Place(ctx, moduleID, target); err != nil {
+			done()
+			return fmt.Errorf("record the module's server: %w", err)
+		}
+	}
 
 	go func() {
 		defer done()
@@ -543,15 +590,28 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 	// module's docker-compose.yaml.
 	resolved["MODULE_DIR"] = manifest.Dir
 	resolved["MODULE_VERSION"] = manifest.Version
+	worker, remote, err := m.placement(ctx, moduleID)
+	if err != nil {
+		return fmt.Errorf("find the module's server: %w", err)
+	}
+	engine := m.docker
+	if remote {
+		engine = m.dockerOn(worker)
+	}
 	if manifest.NeedsDatabase {
 		databaseURL, err := m.databaseFor(ctx, moduleID, manifest)
 		if err != nil {
 			return fmt.Errorf("set up database access: %w", err)
 		}
+		if remote {
+			if databaseURL, err = remoteDatabaseURL(databaseURL); err != nil {
+				return fmt.Errorf("set up database access: %w", err)
+			}
+		}
 		resolved["DATABASE_URL"] = databaseURL
 	}
 	if manifest.NeedsHostIP {
-		ip, err := m.docker.HostPrimaryIP(ctx)
+		ip, err := engine.HostPrimaryIP(ctx)
 		if err != nil {
 			log.Printf("module %s: %v — installing without it", moduleID, err)
 		}
@@ -584,7 +644,11 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 	}
 
 	dataDir := m.projectDir(moduleID)
-	if _, err := docker.RenderCompose(manifest.Dir, manifest.ComposeFile, dataDir, resolved); err != nil {
+	override := ""
+	if remote {
+		override = publishOnLink(manifest, worker.LinkIP())
+	}
+	if _, err := docker.RenderCompose(manifest.Dir, manifest.ComposeFile, dataDir, resolved, override); err != nil {
 		return fmt.Errorf("render compose: %w", err)
 	}
 
@@ -596,11 +660,11 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 		// An update or reinstall over a running module. Its hook leaves it
 		// shutting down, so take it down: "up" alone keeps an unchanged container.
 		if m.beforeStop(ctx, moduleID) {
-			if err := m.docker.ComposeDown(ctx, dataDir, m.projectName(moduleID)); err != nil {
+			if err := engine.ComposeDown(ctx, dataDir, m.projectName(moduleID)); err != nil {
 				return fmt.Errorf("compose down: %w", err)
 			}
 		}
-		if err := m.docker.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
+		if err := engine.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
 			return fmt.Errorf("compose up: %w", err)
 		}
 
@@ -654,6 +718,9 @@ func (m *Manager) Disable(_ context.Context, moduleID string) error {
 	if err := m.checkNoAddons(ctx, moduleID); err != nil {
 		return err
 	}
+	if err := m.mustReach(ctx, moduleID); err != nil {
+		return err
+	}
 	m.beforeStop(ctx, moduleID)
 
 	if err := m.proxy.RemoveRoutes(ctx, moduleID); err != nil {
@@ -663,7 +730,11 @@ func (m *Manager) Disable(_ context.Context, moduleID string) error {
 		return fmt.Errorf("unroute module: %w", err)
 	}
 	dataDir := m.projectDir(moduleID)
-	if err := m.docker.ComposeDown(ctx, dataDir, m.projectName(moduleID)); err != nil {
+	engine, err := m.DockerFor(ctx, moduleID)
+	if err != nil {
+		return err
+	}
+	if err := engine.ComposeDown(ctx, dataDir, m.projectName(moduleID)); err != nil {
 		return fmt.Errorf("compose down: %w", err)
 	}
 	if _, err = m.db.Exec(ctx, `UPDATE installed_modules SET status = 'stopped', updated_at = now() WHERE module_id = $1`, moduleID); err != nil {
@@ -681,6 +752,9 @@ func (m *Manager) Enable(_ context.Context, moduleID string) error {
 	defer done()
 	ctx, cancel := longOp()
 	defer cancel()
+	if err := m.mustReach(ctx, moduleID); err != nil {
+		return err
+	}
 	if err := m.enableLocked(ctx, moduleID); err != nil {
 		return err
 	}
@@ -704,7 +778,11 @@ func (m *Manager) enableLocked(ctx context.Context, moduleID string) error {
 		}
 	}
 	dataDir := m.projectDir(moduleID)
-	if err := m.docker.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
+	engine, err := m.DockerFor(ctx, moduleID)
+	if err != nil {
+		return err
+	}
+	if err := engine.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
 		return fmt.Errorf("compose up: %w", err)
 	}
 
@@ -712,7 +790,7 @@ func (m *Manager) enableLocked(ctx context.Context, moduleID string) error {
 		return err
 	}
 
-	_, err := m.db.Exec(ctx, `UPDATE installed_modules SET status = 'running', error_message = NULL, updated_at = now() WHERE module_id = $1`, moduleID)
+	_, err = m.db.Exec(ctx, `UPDATE installed_modules SET status = 'running', error_message = NULL, updated_at = now() WHERE module_id = $1`, moduleID)
 	return err
 }
 
@@ -726,7 +804,7 @@ func (m *Manager) syncRoutes(ctx context.Context, moduleID string, manifest *Man
 	if err := m.proxy.SetRoutes(ctx, moduleID, targets); err != nil {
 		return fmt.Errorf("route module: %w", err)
 	}
-	return m.proxy.SetPathRoutes(ctx, moduleID, m.pathRouteTargets(moduleID, manifest.PathRoutes))
+	return m.setPathRoutes(ctx, moduleID, manifest.PathRoutes)
 }
 
 // Uninstall stops the stack and forgets the install record. Named volumes
@@ -753,7 +831,20 @@ func (m *Manager) Uninstall(_ context.Context, moduleID string) error {
 		return fmt.Errorf("unroute module: %w", err)
 	}
 	dataDir := m.projectDir(moduleID)
-	if err := m.docker.ComposeDown(ctx, dataDir, m.projectName(moduleID)); err != nil {
+	worker, remote, err := m.placement(ctx, moduleID)
+	if err != nil {
+		return err
+	}
+	switch {
+	case !remote:
+		err = m.docker.ComposeDown(ctx, dataDir, m.projectName(moduleID))
+	case m.reachable(ctx, worker):
+		err = m.dockerOn(worker).ComposeDown(ctx, dataDir, m.projectName(moduleID))
+	default:
+		// A server that has died must not keep its modules listed for ever.
+		syslog.Warn(moduleID, "Uninstalled while %s couldn't be reached. If it comes back, stop its %s containers there.", worker.Name, m.projectName(moduleID))
+	}
+	if err != nil {
 		return fmt.Errorf("compose down: %w", err)
 	}
 	if err := os.RemoveAll(dataDir); err != nil {
@@ -773,6 +864,11 @@ func (m *Manager) Uninstall(_ context.Context, moduleID string) error {
 	if err := moduledb.Disable(ctx, m.db, moduleID); err != nil {
 		return fmt.Errorf("disable database login: %w", err)
 	}
+	if remote {
+		if err := m.Servers.Place(ctx, moduleID, 0); err != nil {
+			return fmt.Errorf("forget the module's server: %w", err)
+		}
+	}
 	go m.refreshHosts(moduleID)
 	return nil
 }
@@ -781,9 +877,11 @@ func (m *Manager) Uninstall(_ context.Context, moduleID string) error {
 // status from the database (not_installed if there's no row).
 func (m *Manager) ListStatuses(ctx context.Context) ([]Status, error) {
 	rows, err := m.db.Query(ctx, `
-		SELECT im.module_id, im.status, im.config, im.error_message, im.visibility, mpp.port
+		SELECT im.module_id, im.status, im.config, im.error_message, im.visibility, mpp.port, coalesce(s.name, '')
 		FROM installed_modules im
 		LEFT JOIN module_private_ports mpp ON mpp.module_id = im.module_id
+		LEFT JOIN module_servers ms ON ms.module_id = im.module_id
+		LEFT JOIN servers s ON s.id = ms.server_id
 	`)
 	if err != nil {
 		return nil, fmt.Errorf("query installed_modules: %w", err)
@@ -794,7 +892,7 @@ func (m *Manager) ListStatuses(ctx context.Context) ([]Status, error) {
 	for rows.Next() {
 		var s Status
 		var configJSON []byte
-		if err := rows.Scan(&s.ModuleID, &s.Status, &configJSON, &s.ErrorMessage, &s.Visibility, &s.PrivatePort); err != nil {
+		if err := rows.Scan(&s.ModuleID, &s.Status, &configJSON, &s.ErrorMessage, &s.Visibility, &s.PrivatePort, &s.Server); err != nil {
 			return nil, fmt.Errorf("scan installed_modules: %w", err)
 		}
 		if err := json.Unmarshal(configJSON, &s.Config); err != nil {

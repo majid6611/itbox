@@ -88,7 +88,8 @@
     "transcripts": "Transcripts",
     "tasks": "Tasks",
     "assistant": "Assistant",
-    "mail": "Email"
+    "mail": "Email",
+    "servers": "Servers"
   },
   "login": {
     "welcome": "Welcome back",
@@ -666,7 +667,11 @@
       "security": "security update",
       "recommended": "recommended update",
       "optional": "optional update"
-    }
+    },
+    "runOn": "Run on",
+    "mainServer": "This server",
+    "runsOn": "Runs on {name}",
+    "serverOffline": "Can’t reach {name}. Check that it is switched on."
   },
   "users": {
     "loadFailed": "Couldn’t load users and groups. Check the Identity service and try again.",
@@ -1645,5 +1650,29 @@
     "copying": "Copying…",
     "unlink": "Disconnect",
     "confirmUnlink": "Disconnect {address} from {name}? The copy on this server is removed; mail stays at the provider."
+  },
+  "servers": {
+    "title": "Servers",
+    "lead": "A second machine on the office network that runs some modules for this ITBox. You manage everything from here.",
+    "name": "Name",
+    "namePlaceholder": "e.g. Phone server",
+    "add": "Add server",
+    "connectTitle": "Connect {name}",
+    "connectSteps": "Run this command on the new machine. It works once, within {minutes} minutes.",
+    "connectNeeds": "The new machine needs Ubuntu or Debian, the internet, and a fixed address on the office network.",
+    "empty": "No second server yet.",
+    "status": "Status",
+    "address": "Address",
+    "modules": "Modules",
+    "freeDisk": "Free disk",
+    "waiting": "Waiting to connect",
+    "online": "Online",
+    "offline": "Offline",
+    "reconnect": "New join command",
+    "remove": "Remove",
+    "removeFirst": "Uninstall its modules first.",
+    "confirmRemove": "Remove {name}? ITBox will no longer connect to it.",
+    "loadFailed": "Couldn’t load the servers.",
+    "failed": "That didn’t work. Try again."
   }
 }
