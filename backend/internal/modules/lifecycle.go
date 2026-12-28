@@ -695,10 +695,13 @@ func (m *Manager) enableLocked(ctx context.Context, moduleID string) error {
 		return fmt.Errorf("unknown module %q", moduleID)
 	}
 
-	// The login it was given may need its permissions back (a restored
-	// database) or to be switched on again.
-	if err := m.SyncDatabaseAccess(ctx); err != nil {
-		return err
+	// A module with its own database login may need its permissions back (a
+	// restored database) or the login switched on again. Others must not
+	// depend on this to start.
+	if manifest.Database != nil {
+		if err := m.SyncDatabaseAccess(ctx); err != nil {
+			return err
+		}
 	}
 	dataDir := m.projectDir(moduleID)
 	if err := m.docker.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
