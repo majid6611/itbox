@@ -99,6 +99,38 @@ async function restoreOne(name: string) {
     restored.value = t('backup.restoredOne', { path })
   })
 }
+// --- the backup key ---
+const oldKey = ref('')
+const copied = ref(false)
+async function copyKey() {
+  await navigator.clipboard.writeText(backup.key!.key!)
+  copied.value = true
+}
+function downloadKey() {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([`${t('backup.keyFile')}\n\n${backup.key!.key}\n`], { type: 'text/plain' }))
+  link.download = 'itbox-backup-key.txt'
+  link.click()
+  URL.revokeObjectURL(link.href)
+}
+async function confirmKey() {
+  if (!confirm(t('backup.confirmKeySaved'))) return
+  await attempt(() => backup.confirmKeySaved())
+}
+async function useOldKey() {
+  await attempt(async () => {
+    await backup.useKey(oldKey.value)
+    oldKey.value = ''
+    // What was browsed was read with the previous key.
+    browsed.value = false
+    entries.value = []
+    browsePath.value = ''
+    browseError.value = ''
+  })
+}
+// The clipboard is only there on HTTPS and localhost.
+const canCopy = !!navigator.clipboard
+
 const form = reactive<BackupConfig>({
   destination: 'local',
   aws_access_key_id: '',
@@ -189,13 +221,33 @@ function when(iso: string) {
     <p v-if="!ready && backup.loading" role="status">{{ t('backup.loading') }}</p>
     <button v-else-if="!ready" @click="load">{{ t('common.retry') }}</button>
     <template v-else>
+      <section v-if="!backup.key?.saved" class="card key">
+        <h2>{{ t('backup.keyTitle') }}</h2>
+        <p class="hint">{{ t('backup.keyHint') }}</p>
+        <code class="key-value" dir="ltr">{{ backup.key?.key }}</code>
+        <div class="key-actions">
+          <button v-if="canCopy" type="button" class="secondary" @click="copyKey">{{ copied ? t('backup.copied') : t('backup.copy') }}</button>
+          <button type="button" class="secondary" @click="downloadKey">{{ t('backup.download') }}</button>
+          <button type="button" :disabled="busy" @click="confirmKey">{{ t('backup.keySaved') }}</button>
+        </div>
+      </section>
+      <p v-else class="hint">{{ t('backup.encrypted') }}</p>
+      <details class="old-key">
+        <summary>{{ backup.key?.saved ? t('backup.changeKey') : t('backup.haveKey') }}</summary>
+        <p class="hint">{{ backup.key?.saved ? t('backup.changeKeyHint') : t('backup.haveKeyHint') }}</p>
+        <form class="key-actions" @submit.prevent="useOldKey">
+          <input v-model="oldKey" type="text" dir="ltr" autocomplete="off" spellcheck="false" :aria-label="t('backup.keyLabel')" required />
+          <button type="submit" :disabled="busy">{{ t('backup.useKey') }}</button>
+        </form>
+      </details>
+
       <div class="status-row">
         <span v-if="!lastBackup" class="pill pill-neutral">{{ t('backup.none') }}</span>
         <span v-else class="pill" :class="lastBackup.status === 'success' ? 'pill-good' : lastBackup.status === 'error' ? 'pill-bad' : 'pill-warn'">
           {{ lastBackup.status === 'running' ? t('backup.running') : lastBackup.status === 'success' ? t('backup.succeeded') : t('backup.failed') }}
         </span>
         <span v-if="lastBackup" class="hint-inline">{{ when(lastBackup.started_at) }}</span>
-        <button :disabled="busy" @click="runNow">{{ busy ? t('users.working') : t('backup.now') }}</button>
+        <button :disabled="busy || !backup.key?.saved" @click="runNow">{{ busy ? t('users.working') : t('backup.now') }}</button>
         <button class="secondary" :disabled="busy" @click="restoreNow">{{ t('backup.restoreFiles') }}</button>
         <button class="secondary" :disabled="busy" @click="restorePlatformNow">{{ t('backup.restoreAll') }}…</button>
       </div>
@@ -405,6 +457,39 @@ h2 {
 }
 .browse-list .versions li:last-child {
   border-bottom: 0;
+}
+.key {
+  padding: 1.1rem;
+  margin-bottom: 0.75rem;
+  max-width: 40rem;
+}
+.key h2 {
+  font-size: 0.95rem;
+  margin: 0 0 0.5rem;
+}
+.key-value {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 1.1rem;
+  margin-bottom: 0.75rem;
+  user-select: all;
+}
+.key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.key-actions input {
+  flex: 1 1 18rem;
+  max-width: 26rem;
+}
+.old-key {
+  font-size: 0.9rem;
+  margin-bottom: 1.25rem;
+}
+.old-key summary {
+  cursor: pointer;
+  margin-bottom: 0.5rem;
 }
 .status-row {
   display: flex;

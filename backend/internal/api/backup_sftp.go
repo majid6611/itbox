@@ -7,6 +7,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -57,13 +58,14 @@ func fetchSFTPHostKey(ctx context.Context, host string, port int) (ssh.PublicKey
 	var key ssh.PublicKey
 	cfg := &ssh.ClientConfig{
 		User: "itbox",
+		// Stop here, before any login: a server counts a failed login against
+		// us and soon refuses to talk to this address for a while.
 		HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 			key = k
-			return nil
+			return errors.New("got the host key")
 		},
 		Timeout: 10 * time.Second,
 	}
-	// The login is expected to fail; only the key exchange matters.
 	c, _, _, err := ssh.NewClientConn(conn, addr, cfg)
 	if c != nil {
 		_ = c.Close()

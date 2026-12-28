@@ -74,13 +74,13 @@ func (s *Server) saveBackupConfig(ctx context.Context, c BackupConfig) error {
 	return err
 }
 
-// rcloneRemote resolves the currently-configured backup destination into
+// destinationRemote resolves the currently-configured backup destination into
 // the env vars rclone needs (no config file — everything via
 // RCLONE_CONFIG_BACKUP_*) and the "backup:<bucket>" remote root; callers
 // add "/webdav" or "/platform/..." beneath it. Shared by both directions since the
 // destination is the same either way — only which side of `rclone copy`
 // it lands on differs.
-func (s *Server) rcloneRemote(ctx context.Context) (env map[string]string, remotePath string, err error) {
+func (s *Server) destinationRemote(ctx context.Context) (env map[string]string, remotePath string, err error) {
 	cfg, err := s.getBackupConfig(ctx)
 	if err != nil {
 		return nil, "", fmt.Errorf("load backup config: %w", err)
@@ -285,7 +285,7 @@ func (s *Server) runRestore(ctx context.Context) error {
 	}
 	webdavVolume := s.Modules.VolumeName("fileshare-webdav", "webdav_data")
 
-	env, root, err := s.rcloneRemote(ctx)
+	env, root, err := s.readRemote(ctx)
 	if err != nil {
 		return err
 	}
@@ -367,7 +367,7 @@ func (s *Server) restoreFiles(ctx context.Context, volume, network string, env m
 func (s *Server) runRestorePlatform(ctx context.Context) error {
 	s.recoveryMu.Lock()
 	defer s.recoveryMu.Unlock()
-	env, root, err := s.rcloneRemote(ctx)
+	env, root, err := s.readRemote(ctx)
 	if err != nil {
 		return err
 	}
@@ -653,6 +653,11 @@ func registerBackup(api huma.API, s *Server) {
 		if _, err := s.requireAuth(ctx, in.SessionToken); err != nil {
 			return nil, err
 		}
+		if _, saved, err := s.backupKey(ctx); err != nil {
+			return nil, internalError("load the backup key", err)
+		} else if !saved {
+			return nil, huma.Error400BadRequest("Save your backup key first.")
+		}
 		if err := s.startRun(ctx, "backup", s.runBackup); err != nil {
 			return nil, err
 		}
@@ -708,7 +713,7 @@ func registerBackup(api huma.API, s *Server) {
 		if err != nil {
 			return nil, err
 		}
-		env, root, err := s.rcloneRemote(ctx)
+		env, root, err := s.readRemote(ctx)
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
@@ -750,7 +755,7 @@ func registerBackup(api huma.API, s *Server) {
 		if err != nil || !ok || status.Status != "running" {
 			return nil, huma.Error400BadRequest("the file share isn't running")
 		}
-		env, root, err := s.rcloneRemote(ctx)
+		env, root, err := s.readRemote(ctx)
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
@@ -769,6 +774,7 @@ func registerBackup(api huma.API, s *Server) {
 	})
 
 	s.registerBackupVersions(api)
+	s.registerBackupKey(api)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-backup-runs",

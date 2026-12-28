@@ -196,6 +196,7 @@ test('backup retries settings and the failed folder without claiming data is mis
     if (down) return route.fulfill({ status: 503, json: { detail: 'Backup storage unavailable.' } })
     if (url.pathname.endsWith('/config')) return route.fulfill({ json: { destination: 'local', schedule: 'off' } })
     if (url.pathname.endsWith('/history')) return route.fulfill({ json: { runs: [] } })
+    if (url.pathname.endsWith('/key')) return route.fulfill({ json: { saved: true } })
     const path = url.searchParams.get('path')
     return route.fulfill({ json: { path, entries: path ? [] : [{ name: 'sales', is_dir: true }] } })
   })

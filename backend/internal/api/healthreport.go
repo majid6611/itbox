@@ -76,6 +76,13 @@ func (s *Server) backupHealth(ctx context.Context) HealthCheck {
 	}
 	var status string
 	var started time.Time
+	_, saved, err := s.backupKey(ctx)
+	if err != nil {
+		return HealthCheck{Name: "Backup", Status: "warn", Detail: "Could not read backup settings"}
+	}
+	if !saved && !s.backupStorageMissing(ctx, cfg) {
+		return HealthCheck{Name: "Backup", Status: "bad", Detail: "No backups are made until you save your backup key — open the Backup page"}
+	}
 	err = s.DB.QueryRow(ctx, `SELECT status, started_at FROM backup_runs WHERE kind = 'backup' ORDER BY started_at DESC LIMIT 1`).Scan(&status, &started)
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {

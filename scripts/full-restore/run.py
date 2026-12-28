@@ -178,6 +178,26 @@ def finish_run(server, kind):
     raise RuntimeError(f'{kind} never finished')
 
 
+def refused(server, path):
+    try:
+        server.admin.call('POST', path)
+    except RuntimeError:
+        return True
+    return False
+
+
+def readable_on_storage():
+    """What someone holding the backup storage can read without the key."""
+    names = sh('docker', 'exec', SFTP, 'find', '/home/bk/backups/itbox', '-mindepth', '1').splitlines()
+    found = [n for n in names if not (n + '/').startswith('/home/bk/backups/itbox/encrypted/')]
+    found += [n for n in names if re.search(r'platform|webdav|versions|attachments|\.dump|\.tar\.gz', n)]
+    # A database dump and a gzip archive both announce themselves.
+    found += sh('docker', 'exec', SFTP, 'sh', '-c',
+                "find /home/bk/backups -type f -exec sh -c 'head -c5 \"$1\" | grep -q RCLON || echo \"$1\"' _ {} \\;").splitlines()
+    files = sh('docker', 'exec', SFTP, 'find', '/home/bk/backups', '-type', 'f').splitlines()
+    return found if files else ['the backup storage is empty']
+
+
 def facts(server, chosen):
     out = {}
     for m in chosen:
@@ -258,10 +278,18 @@ def main():
         problems += old.database_logins(chosen)
         log('backing up')
         old.admin.call('POST', '/api/backup/config', backup_config(sftp_ip))
+        if not refused(old, '/api/backup/run'):
+            problems.append('a backup started before the key was saved')
+        key = old.admin.call('GET', '/api/backup/key')['key']
+        old.admin.call('POST', '/api/backup/key/confirm')
+        if old.admin.call('GET', '/api/backup/key').get('key'):
+            problems.append('the key is still shown after it was saved')
         old.admin.call('POST', '/api/backup/run')
         run = finish_run(old, 'backup')
         if run['status'] != 'success':
             raise RuntimeError(f"backup failed: {run.get('error_message')}")
+
+        problems += [f'readable on the backup storage: {n}' for n in readable_on_storage()]
 
         log('destroying the first server; setting up an empty one')
         kept = {m.id: m.take(old) for m in chosen if m.take}
@@ -271,7 +299,14 @@ def main():
         # The same address as before: staff devices and the VPN know the server by it.
         new.start(images, 'old.test')
         new.admin.call('POST', '/api/backup/config', backup_config(sftp_ip))
+        log('trying a wrong key')
+        new.admin.call('POST', '/api/backup/key', {'key': 'A' * 26})
+        new.admin.call('POST', '/api/backup/restore-platform')
+        run = finish_run(new, 'restore-platform')
+        if "doesn't open" not in (run.get('error_message') or ''):
+            problems.append(f"a wrong key was not refused: {run.get('status')} {run.get('error_message')}")
         log('restoring everything')
+        new.admin.call('POST', '/api/backup/key', {'key': key.lower()})
         new.admin.call('POST', '/api/backup/restore-platform')
         run = finish_run(new, 'restore-platform')
         if run['status'] != 'success':

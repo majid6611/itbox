@@ -102,7 +102,8 @@ def database(email):
           "-e", "NGINX_CONTAINER_NAME="+prefix+"-none",
           "-e", "GATEWAY_CONTAINER_NAME="+prefix+"-none", server)
     wait(lambda: api("auth/me", expected=401))
-    sql("INSERT INTO backup_config(schedule) VALUES ('off')")
+    # The same key on both servers, as an admin entering it again would.
+    sql("INSERT INTO backup_config(schedule, encryption_key, key_saved) VALUES ('off', '"+"A"*26+"', true)")
     install("s3-storage", {k: settings[k] for k in (
         "access_key", "secret_key", "default_bucket", "rpc_secret", "admin_token")})
     api("auth/login", dict(email=email, password=password))
@@ -139,13 +140,18 @@ def interrupt_download(digest):
     """Drop only the disposable transfer client's network during an S3 download."""
     dest = work / "download"
     dest.mkdir()
+    obscured = docker("run", "--rm", "rclone/rclone:latest", "obscure", "A"*26)
     args = ["--network", prefix, "-v", str(dest)+":/data",
+            "-e", "RCLONE_CONFIG_VAULT_TYPE=crypt",
+            "-e", "RCLONE_CONFIG_VAULT_REMOTE=backup:fixture/encrypted",
+            "-e", "RCLONE_CONFIG_VAULT_PASSWORD="+obscured,
+            "-e", "RCLONE_CONFIG_VAULT_FILENAME_ENCODING=base64",
             "-e", "RCLONE_CONFIG_BACKUP_TYPE=s3", "-e", "RCLONE_CONFIG_BACKUP_PROVIDER=Other",
             "-e", "RCLONE_CONFIG_BACKUP_REGION=garage",
             "-e", "RCLONE_CONFIG_BACKUP_ENDPOINT=http://garage:3900",
             "-e", "RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID="+settings["access_key"],
             "-e", "RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY="+settings["secret_key"],
-            "rclone/rclone:latest", "copyto", "backup:fixture/webdav/report.bin", "/data/report.bin",
+            "rclone/rclone:latest", "copyto", "vault:webdav/report.bin", "/data/report.bin",
             "--timeout", "4s", "--contimeout", "3s", "--retries", "1", "--low-level-retries", "1"]
     ident = docker("run", "-d", *args, "--bwlimit", "512k")
     try:
@@ -198,7 +204,7 @@ def run(mixed_load, faults):
     api("portal/login", alice)
     page = dict(path="guide", title="Guide", content="<p>Recovery fixture</p>")
     api("portal/wiki/page", page, "wiki")
-    rules = [dict(groups=["sales"], access="read")]
+    rules = [dict(group="sales", access="read")]
     api("wiki/permissions", dict(path="guide", rules=rules), "wiki")
     payload = secrets.token_bytes(8*1024*1024)
     file_bytes(payload)
@@ -262,6 +268,9 @@ if __name__ == "__main__":
         for module in modules + (["chat"] if args.mixed_load else []):
             dest = work / "modules" / module
             dest.mkdir(parents=True)
+            migrations = Path("service/internal/dbx/migrations")
+            if (root / "modules" / module / migrations).is_dir():
+                shutil.copytree(root / "modules" / module / migrations, dest / migrations)
             for name in ["manifest.yaml", "docker-compose.yaml"]:
                 source = (root / "modules" / module / name).read_text()
                 if module == "fileshare-webdav" and name == "docker-compose.yaml":
