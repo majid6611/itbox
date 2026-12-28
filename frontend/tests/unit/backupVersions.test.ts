@@ -11,6 +11,7 @@ it('lists the copies of a file and restores one beside the current file', async 
   const get = vi.spyOn(api, 'get').mockImplementation(async (url: string): Promise<any> => {
     if (url === '/backup/config') return { destination: 'local', schedule: 'daily' }
     if (url === '/backup/history') return { runs: [] }
+    if (url === '/backup/key') return { saved: true }
     if (url.startsWith('/backup/files')) return { path: '', entries: [{ name: 'month end.xlsx', is_dir: false, size: 900, mod_time: '2026-12-20T10:00:00Z' }] }
     return {
       versions: [

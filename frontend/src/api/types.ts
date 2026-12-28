@@ -241,6 +241,12 @@ export interface BackupConfig {
   schedule: 'off' | 'daily' | 'weekly'
 }
 
+/** `key` is sent only until the admin confirms having saved it. */
+export interface BackupKey {
+  saved: boolean
+  key?: string
+}
+
 export interface BackupRun {
   kind: 'backup' | 'restore' | 'restore-platform'
   started_at: string

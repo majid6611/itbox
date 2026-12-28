@@ -201,7 +201,7 @@ func (s *Server) registerBackupVersions(api huma.API) {
 		if target == "" {
 			return nil, huma.Error400BadRequest("pick a file")
 		}
-		env, root, err := s.rcloneRemote(ctx)
+		env, root, err := s.readRemote(ctx)
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}
@@ -239,7 +239,7 @@ func (s *Server) registerBackupVersions(api huma.API) {
 		if err != nil || !ok || status.Status != "running" {
 			return nil, huma.Error400BadRequest("the file share isn't running")
 		}
-		env, root, err := s.rcloneRemote(ctx)
+		env, root, err := s.readRemote(ctx)
 		if err != nil {
 			return nil, huma.Error400BadRequest(err.Error())
 		}

@@ -453,6 +453,27 @@ What the platform does on its own, and what it tells people:
   automatic backups off — older than a week. The default destination is the
   Backup Storage module *on the same server*; add an SFTP or AWS destination
   to survive losing the machine.
+- **Encrypted backups:** files and their names are encrypted before they leave
+  the server, with a backup key that ITBox creates. The Backup page shows it
+  until you confirm you have saved it, and **no backup runs before that**,
+  including after an update from a version without encryption. Keep the key
+  somewhere other than the server: if both are lost, nobody can open the
+  backups. The server itself holds the key, so this protects the backup
+  storage, not a server someone has broken into. Everything is written under
+  `encrypted/` at the destination. A backup made before encryption is left
+  there unencrypted until you delete it (the `webdav`, `versions`, `platform`
+  and `attachments` folders); after the first encrypted backup the Backup page
+  no longer shows it or its older file versions. Over SFTP, file names longer
+  than about 175 bytes are too long once encrypted and are reported as failed.
+- **Opening a backup without ITBox:** with [rclone](https://rclone.org), and
+  the key typed in capitals without dashes:
+
+  ```sh
+  export RCLONE_CONFIG_B_TYPE=crypt RCLONE_CONFIG_B_FILENAME_ENCODING=base64
+  export RCLONE_CONFIG_B_REMOTE=/path/to/the/backup/encrypted
+  export RCLONE_CONFIG_B_PASSWORD="$(rclone obscure YOURBACKUPKEY)"
+  rclone copy b: ./decrypted
+  ```
 - **Module access by group:** on the Users page, **Access** sets which of
   Files (with office documents), Calendar, Contacts, Wiki, Chat, Tasks and
   Meeting transcripts each group may use. The server refuses the rest, in the
@@ -800,8 +821,9 @@ An install older than this feature needs one last update by hand:
 
 Install ITBox on the new server **under the same address** (`BASE_DOMAIN`):
 staff devices, phones and the VPN know the server by it. Open Backup, enter the
-same destination details, Save, then **Restore everything**. This needs a
-backup kept on another machine (SFTP or AWS).
+same destination details, Save, choose **I already have a key** and enter your
+backup key, then **Restore everything**. This needs a backup kept on another
+machine (SFTP or AWS).
 
 `scripts/full-restore/run.py` tests exactly this: every module is installed and
 given data, backed up to an SFTP server, destroyed, restored onto an empty
