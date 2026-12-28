@@ -103,6 +103,9 @@ func main() {
 	}
 	router := api.NewRouter(srv)
 	moduleManager.FailInterruptedInstalls(ctx)
+	if err := moduleManager.SyncDatabaseAccess(ctx); err != nil {
+		syslog.Error("platform", "Couldn't set the modules' database permissions: %v", err)
+	}
 	srv.StartBackground(ctx)
 
 	// Bring nginx in line with the saved settings at every start (the main

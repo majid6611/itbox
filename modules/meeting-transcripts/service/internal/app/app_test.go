@@ -66,6 +66,10 @@ func newFixture(t *testing.T) *fixture {
 		CREATE TABLE sessions (token text, admin_user_id int, expires_at timestamptz);
 		CREATE TABLE employee_sessions (token text, username text, expires_at timestamptz);
 		CREATE TABLE disabled_users (username text);
+		CREATE FUNCTION itp_admin_email(t text) RETURNS SETOF text LANGUAGE sql SET search_path FROM CURRENT AS
+			'SELECT a.email FROM sessions s JOIN admin_users a ON a.id = s.admin_user_id WHERE s.token = t AND s.expires_at > now()';
+		CREATE FUNCTION itp_employee_username(t text) RETURNS SETOF text LANGUAGE sql SET search_path FROM CURRENT AS
+			'SELECT lower(s.username) FROM employee_sessions s WHERE s.token = t AND s.expires_at > now() AND NOT EXISTS (SELECT FROM disabled_users d WHERE lower(d.username) = lower(s.username))';
 		CREATE TABLE chat_messages (id bigserial primary key, sender_username text, group_name text,
 			recipient_username text, custom_group_id bigint, content text, created_at timestamptz default now());
 		CREATE TABLE chat_group_members (group_id bigint, username text);

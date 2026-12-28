@@ -10,9 +10,12 @@ description: >-
   directory in the portal. Needs UDP ports 5060 and 20000-20999 free on
   this server.
 category: collaboration
-version: "1.1.9"
+version: "1.1.10"
 compose_file: docker-compose.yaml
 needs_database: true
+# What this module's own database login may touch.
+database:
+  tables: [voip_extensions, voip_settings, voip_ivr_options, voip_voicemail_heard]
 config_schema:
   # Generated once at install, never shown — the password the voip
   # service logs in to Asterisk's management port with.

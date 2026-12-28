@@ -36,7 +36,7 @@ func Snapshot(ctx context.Context, databaseURL, dir, reason string) (string, err
 	if err := f.Close(); err != nil {
 		return "", err
 	}
-	cmd := exec.CommandContext(ctx, "pg_dump", "-Fc", "--no-owner", "-f", f.Name(), databaseURL)
+	cmd := exec.CommandContext(ctx, "pg_dump", "-Fc", "--no-owner", "--no-privileges", "-f", f.Name(), databaseURL)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("pg_dump: %w: %s", err, strings.TrimSpace(string(out)))

@@ -61,7 +61,8 @@ def seed_email(s):
 
 
 def email_facts(s):
-    return s.admin.call('GET', '/api/email/settings')['settings']
+    # This provider type leaves the provider API fields blank.
+    return {k: v for k, v in s.admin.call('GET', '/api/email/settings')['settings'].items() if v != ''}
 
 
 def seed_files(s):

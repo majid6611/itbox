@@ -20,6 +20,7 @@ import (
 
 	"it-platform/backend/internal/access"
 	"it-platform/backend/internal/docker"
+	"it-platform/backend/internal/moduledb"
 	"it-platform/backend/internal/proxy"
 	"it-platform/backend/internal/registryclient"
 	"it-platform/backend/internal/syslog"
@@ -543,7 +544,11 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 	resolved["MODULE_DIR"] = manifest.Dir
 	resolved["MODULE_VERSION"] = manifest.Version
 	if manifest.NeedsDatabase {
-		resolved["DATABASE_URL"] = m.databaseURL
+		databaseURL, err := m.databaseFor(ctx, moduleID, manifest)
+		if err != nil {
+			return fmt.Errorf("set up database access: %w", err)
+		}
+		resolved["DATABASE_URL"] = databaseURL
 	}
 	if manifest.NeedsHostIP {
 		ip, err := m.docker.HostPrimaryIP(ctx)
@@ -690,6 +695,11 @@ func (m *Manager) enableLocked(ctx context.Context, moduleID string) error {
 		return fmt.Errorf("unknown module %q", moduleID)
 	}
 
+	// The login it was given may need its permissions back (a restored
+	// database) or to be switched on again.
+	if err := m.SyncDatabaseAccess(ctx); err != nil {
+		return err
+	}
 	dataDir := m.projectDir(moduleID)
 	if err := m.docker.ComposeUp(ctx, dataDir, m.projectName(moduleID)); err != nil {
 		return fmt.Errorf("compose up: %w", err)
@@ -756,6 +766,9 @@ func (m *Manager) Uninstall(_ context.Context, moduleID string) error {
 	}
 	if _, err = m.db.Exec(ctx, `DELETE FROM installed_modules WHERE module_id = $1`, moduleID); err != nil {
 		return err
+	}
+	if err := moduledb.Disable(ctx, m.db, moduleID); err != nil {
+		return fmt.Errorf("disable database login: %w", err)
 	}
 	go m.refreshHosts(moduleID)
 	return nil

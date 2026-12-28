@@ -8,9 +8,15 @@ description: >-
   members; other calls are for the admin. The audio is deleted once the text is
   made, and nothing is sent to any outside service. English only.
 category: collaboration
-version: "1.0.0"
+version: "1.0.1"
 compose_file: docker-compose.yaml
 needs_database: true
+# What this module's own database login may touch.
+database:
+  tables: [transcripts, transcript_lines, transcript_speakers]
+  read: [chat_group_members]
+  append: [chat_messages]
+  settings: [ldap-openldap]
 requires: [video-jitsi]
 # Two images, one with the speech model inside.
 needs_disk_mb: 2560

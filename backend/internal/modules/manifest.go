@@ -2,6 +2,7 @@ package modules
 
 import (
 	"fmt"
+	"it-platform/backend/internal/moduledb"
 	"os"
 	"path/filepath"
 
@@ -88,6 +89,10 @@ type Manifest struct {
 	// comment for why this exists at all despite modules normally being
 	// data-isolated from core.
 	NeedsDatabase bool `yaml:"needs_database,omitempty" json:"needs_database,omitempty"`
+
+	// Database is what the module's own database login may touch; see
+	// internal/moduledb.
+	Database *moduledb.Access `yaml:"database,omitempty" json:"-"`
 
 	// NeedsTLS means this module's routes get served over a real HTTPS/WSS
 	// listener (self-signed cert, generated and managed entirely by the

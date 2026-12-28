@@ -22,7 +22,7 @@ import (
 func clientFromDB(ctx context.Context, db *pgxpool.Pool) (addr, bindDN, password, baseDN string, available bool, err error) {
 	var status string
 	var configJSON []byte
-	err = db.QueryRow(ctx, `SELECT status, config FROM installed_modules WHERE module_id = 'ldap-openldap'`).Scan(&status, &configJSON)
+	err = db.QueryRow(ctx, `SELECT status, config FROM itp_module_setting('ldap-openldap')`).Scan(&status, &configJSON)
 	if err != nil {
 		return "", "", "", "", false, nil // not installed
 	}

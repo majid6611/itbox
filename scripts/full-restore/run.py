@@ -114,6 +114,22 @@ class Server:
         if self.state(module).split(' ')[0] in ('', 'installing'):
             raise RuntimeError('not yet')
 
+    def database_logins(self, chosen):
+        """Every module with a database must use its own limited login, and never be refused."""
+        found = []
+        for m in chosen:
+            manifest = REPO / 'modules' / m.id / 'manifest.yaml'
+            if not manifest.exists() or '\nneeds_database: true' not in manifest.read_text():
+                continue
+            urls = self.run(f'docker inspect $(docker ps -q --filter label=com.docker.compose.project=itp-{m.id}) '
+                            "--format '{{range .Config.Env}}{{println .}}{{end}}' | grep ^DATABASE_URL= || true")
+            if not urls.strip() or any(f"//itm_{m.id.replace('-', '_')}:" not in u for u in urls.split()):
+                found.append(f'{m.id} ({self.name}): not using its own database login')
+        refused = self.run("cd /itbox && docker compose logs postgres 2>&1 | grep -A3 'permission denied' | head -20 || true")
+        if refused.strip():
+            found.append(f'the database refused something on {self.name}:\n{refused}')
+        return found
+
     def volume(self, module, key):
         return f'itp-{module}_{key}'
 
@@ -239,6 +255,7 @@ def main():
         for m, v in before.items():
             log(f'  {m}: {str(v)[:200]}')
 
+        problems += old.database_logins(chosen)
         log('backing up')
         old.admin.call('POST', '/api/backup/config', backup_config(sftp_ip))
         old.admin.call('POST', '/api/backup/run')
@@ -269,6 +286,7 @@ def main():
             if not st.startswith('running'):
                 problems.append(f'{m.id}: after the restore its state is "{st}"')
         after = facts(new, chosen)
+        problems += new.database_logins(chosen)
         for module, was in before.items():
             for key, value in was.items():
                 got = after[module].get(key, after[module].get('error'))

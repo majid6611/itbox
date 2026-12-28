@@ -39,10 +39,10 @@ docker build -q -t "$id:fixture" modules/wiki/service
 pg=$(docker run -d --network "$id" --network-alias db -p 127.0.0.1::5432 \
   -e POSTGRES_PASSWORD="$id" postgres:16)
 # Use the server's own pg_dump client. The snapshot helper passes
-# -Fc --no-owner -f FILE URL, with the URL on the private Docker network.
+# -Fc --no-owner --no-privileges -f FILE URL, with the URL on the private Docker network.
 cat >"$tmp/pg_dump" <<SCRIPT
 #!/bin/sh
-exec docker exec "$pg" pg_dump "\$1" "\$2" "\$5" >"\$4"
+exec docker exec "$pg" pg_dump "\$1" "\$2" "\$3" "\$6" >"\$5"
 SCRIPT
 # Each dump is then test-restored: pg_restore --no-owner --exit-on-error -d URL FILE.
 cat >"$tmp/pg_restore" <<SCRIPT

@@ -32,14 +32,21 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 // migrations against this database) is the natural place to track this
 // module's migrations too.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, `
-		CREATE TABLE IF NOT EXISTS schema_migrations (
-			filename TEXT PRIMARY KEY,
-			applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-		)
-	`)
-	if err != nil {
-		return fmt.Errorf("create schema_migrations: %w", err)
+	// The platform applies these before it starts the module, whose own
+	// database login may not create anything — so only create what is missing.
+	var tracked bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('schema_migrations') IS NOT NULL`).Scan(&tracked); err != nil {
+		return fmt.Errorf("check schema_migrations: %w", err)
+	}
+	if !tracked {
+		if _, err := pool.Exec(ctx, `
+			CREATE TABLE schema_migrations (
+				filename TEXT PRIMARY KEY,
+				applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+			)
+		`); err != nil {
+			return fmt.Errorf("create schema_migrations: %w", err)
+		}
 	}
 
 	entries, err := fs.ReadDir(migrationFiles, "migrations")

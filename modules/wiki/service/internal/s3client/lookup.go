@@ -14,7 +14,7 @@ import (
 func FromInstalledModules(ctx context.Context, db *pgxpool.Pool) (client *Client, available bool, err error) {
 	var status string
 	var configJSON []byte
-	err = db.QueryRow(ctx, `SELECT status, config FROM installed_modules WHERE module_id = 's3-storage'`).Scan(&status, &configJSON)
+	err = db.QueryRow(ctx, `SELECT status, config FROM itp_module_setting('s3-storage')`).Scan(&status, &configJSON)
 	if err != nil {
 		return nil, false, nil // not installed
 	}

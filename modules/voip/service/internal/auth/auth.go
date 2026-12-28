@@ -21,11 +21,7 @@ func ValidateAdminSession(ctx context.Context, db *pgxpool.Pool, token string) (
 	if token == "" {
 		return "", ErrInvalidSession
 	}
-	err = db.QueryRow(ctx, `
-		SELECT admin_users.email FROM sessions
-		JOIN admin_users ON admin_users.id = sessions.admin_user_id
-		WHERE sessions.token = $1 AND sessions.expires_at > now()
-	`, token).Scan(&email)
+	err = db.QueryRow(ctx, `SELECT * FROM itp_admin_email($1)`, token).Scan(&email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrInvalidSession
 	}
@@ -38,10 +34,7 @@ func ValidateEmployeeSession(ctx context.Context, db *pgxpool.Pool, token string
 	if token == "" {
 		return "", ErrInvalidSession
 	}
-	err = db.QueryRow(ctx, `
-		SELECT lower(s.username) FROM employee_sessions s WHERE s.token = $1 AND s.expires_at > now()
-		AND NOT EXISTS (SELECT FROM disabled_users d WHERE lower(d.username)=lower(s.username))
-	`, token).Scan(&username)
+	err = db.QueryRow(ctx, `SELECT * FROM itp_employee_username($1)`, token).Scan(&username)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrInvalidSession
 	}
