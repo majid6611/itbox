@@ -3,7 +3,7 @@ import { t, formatTime } from '../i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, errorText } from '../api/client'
 
-type Access = { available: boolean; active: boolean; expires_at: string; code: string; claimed: boolean }
+type Access = { available: boolean; active: boolean; expires_at: string; code: string; claimed: boolean; technician?: string }
 
 const state = ref<Access | null>(null)
 const busy = ref(false)
@@ -65,7 +65,7 @@ onUnmounted(() => clearInterval(timer))
         <span class="hint">{{ t('access.tellCode') }}</span>
         <span class="code" dir="ltr" data-testid="access-code">{{ state.code }}</span>
       </div>
-      <p v-else-if="state.claimed" class="hint">{{ t('access.claimed') }}</p>
+      <p v-else-if="state.claimed" class="hint">{{ state.technician ? t('access.claimedBy', { name: state.technician }) : t('access.claimed') }}</p>
       <p class="hint">{{ t('access.onHint') }}</p>
       <div class="actions"><button type="button" class="stop" :disabled="busy" @click="stop">{{ busy ? t('access.stopping') : t('access.stop') }}</button></div>
     </template>

@@ -149,3 +149,10 @@ it('billing: a failed load says so instead of showing nothing', async () => {
   await flushPromises()
   expect(w.text()).toContain('Could not load your invoices')
 })
+
+it('support access: says who from support has used the code', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ ...on, code: '', claimed: true, technician: 'Sara Ahmadi' })
+  const w = mount(SettingsSupportAccess)
+  await flushPromises()
+  expect(w.text()).toContain('Sara Ahmadi from support has used the code and can connect.')
+})

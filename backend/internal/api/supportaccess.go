@@ -58,8 +58,20 @@ func accessImage() string {
 // accessMemory is what the platform knows about the live session. The code is
 // kept only here, never in the database.
 type accessMemory struct {
-	mu   sync.Mutex
-	code string
+	mu    sync.Mutex
+	code  string
+	noted int64 // the session whose technician is already in the log
+}
+
+// note reports whether this session still needs recording, and marks it.
+func (m *accessMemory) note(session int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.noted == session {
+		return false
+	}
+	m.noted = session
+	return true
 }
 
 func (m *accessMemory) set(c string) { m.mu.Lock(); m.code = c; m.mu.Unlock() }
@@ -80,9 +92,11 @@ type vendorSession struct {
 }
 
 type vendorState struct {
-	Active    bool   `json:"active"`
-	ExpiresAt string `json:"expires_at"`
-	Claimed   bool   `json:"claimed"`
+	Active     bool   `json:"active"`
+	ExpiresAt  string `json:"expires_at"`
+	Claimed    bool   `json:"claimed"`
+	SessionID  int64  `json:"session_id"`
+	Technician string `json:"technician"` // set once someone has used the code
 }
 
 // accessCall makes one call to the vendor's access endpoints and turns its
@@ -129,6 +143,24 @@ type AccessStatus struct {
 	ExpiresAt string `json:"expires_at"`
 	Code      string `json:"code"` // shown until support has used it
 	Claimed   bool   `json:"claimed"`
+	// Technician is the person at the vendor who used the code.
+	Technician string `json:"technician"`
+}
+
+// askVendor reads the session's state. Whoever it names is put in the activity
+// log, once, including for a session that has already ended.
+func (s *Server) askVendor(ctx context.Context, l licenceRow) (vendorState, error) {
+	var v vendorState
+	err := s.accessCall(ctx, l, "GET", "/api/access", &v)
+	if err == nil && v.Technician != "" && s.code.note(v.SessionID) {
+		record := s.Audit.Record
+		if s.accessAudit != nil {
+			record = s.accessAudit
+		}
+		record(audit.Entry{Actor: v.Technician, ActorKind: "support", Action: "support-connected", Status: 200, Detail: "used the support code for this server"})
+		syslog.Info("support", "%s from support connected", v.Technician)
+	}
+	return v, err
 }
 
 func (s *Server) accessAvailable(l licenceRow) bool {
@@ -142,14 +174,13 @@ func (s *Server) accessStatus(ctx context.Context, l licenceRow) AccessStatus {
 		return st
 	}
 	st.Active = true
-	var v vendorState
-	if err := s.accessCall(ctx, l, "GET", "/api/access", &v); err == nil {
+	if v, err := s.askVendor(ctx, l); err == nil {
 		if !v.Active { // the vendor says it is over: do not leave the door open
 			s.endAccess(ctx, l, false)
 			st.Active = false
 			return st
 		}
-		st.ExpiresAt, st.Claimed = v.ExpiresAt, v.Claimed
+		st.ExpiresAt, st.Claimed, st.Technician = v.ExpiresAt, v.Claimed, v.Technician
 	}
 	if !st.Claimed {
 		st.Code = s.code.get()
@@ -161,6 +192,10 @@ func (s *Server) openAccess(ctx context.Context, l licenceRow) (AccessStatus, er
 	if !s.accessAvailable(l) {
 		return AccessStatus{}, errors.New("Support access needs a licence. Enter your licence key in About first.")
 	}
+	run := s.accessRunner()
+	if run.ContainerRunning(ctx, supportAccessName) {
+		_, _ = s.askVendor(ctx, l) // the session about to be replaced may have been used
+	}
 	var v vendorSession
 	if err := s.accessCall(ctx, l, "POST", "/api/access/open", &v); err != nil {
 		return AccessStatus{}, err
@@ -170,7 +205,6 @@ func (s *Server) openAccess(ctx context.Context, l licenceRow) (AccessStatus, er
 		_ = s.accessCall(ctx, l, "POST", "/api/access/close", nil)
 		return AccessStatus{}, errors.New("the support server sent an unexpected answer")
 	}
-	run := s.accessRunner()
 	_ = run.RemoveContainer(ctx, supportAccessName) // opening again replaces a live session
 	err = run.StartSupportAccess(ctx, docker.SupportAccessSpec{
 		Name: supportAccessName, Image: accessImage(),
@@ -198,6 +232,7 @@ func (s *Server) endAccess(ctx context.Context, l licenceRow, tellVendor bool) e
 	err := s.accessRunner().RemoveContainer(ctx, supportAccessName)
 	s.code.set("")
 	if tellVendor && s.accessAvailable(l) {
+		_, _ = s.askVendor(ctx, l) // last chance to learn who was on it
 		_ = s.accessCall(ctx, l, "POST", "/api/access/close", nil)
 	}
 	syslog.Info("support", "Support access ended")
@@ -220,8 +255,7 @@ func (s *Server) watchAccess(ctx context.Context, l licenceRow) {
 		s.code.set("")
 		return
 	}
-	var v vendorState
-	if err := s.accessCall(ctx, l, "GET", "/api/access", &v); err == nil && !v.Active {
+	if v, err := s.askVendor(ctx, l); err == nil && !v.Active {
 		_ = s.endAccess(ctx, l, false)
 	}
 }

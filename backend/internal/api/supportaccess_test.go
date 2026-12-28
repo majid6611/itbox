@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"it-platform/backend/internal/audit"
 	"it-platform/backend/internal/docker"
 )
 
@@ -50,6 +51,7 @@ type vendor struct {
 	active   bool
 	claimed  bool
 	openCode int // status for /open when not 200
+	tech     string
 	retry    string
 	calls    []string
 }
@@ -70,10 +72,10 @@ func (v *vendor) handler() http.Handler {
 				w.WriteHeader(v.openCode)
 				return
 			}
-			v.active = true
+			v.active, v.claimed, v.tech = true, false, ""
 			w.Write([]byte(`{"session_id":7,"code":"ABC-DEFG","expires_at":"2026-12-16T14:00:00Z","public_key":"ssh-ed25519 AAAA test","tunnel":{"user":"s7","secret":"sec","port":20003}}`))
 		case "GET /api/access":
-			json.NewEncoder(w).Encode(map[string]any{"active": v.active, "expires_at": "2026-12-16T14:00:00Z", "claimed": v.claimed})
+			json.NewEncoder(w).Encode(map[string]any{"active": v.active, "expires_at": "2026-12-16T14:00:00Z", "claimed": v.claimed, "session_id": 7, "technician": v.tech})
 		case "POST /api/access/close":
 			v.active = false
 			w.Write([]byte(`{"ok":true}`))
@@ -216,5 +218,58 @@ func TestAccessHelperGoneMeansNotActive(t *testing.T) {
 	f.running = false // rebooted, or timed out
 	if st := s.accessStatus(context.Background(), l); st.Active || st.Code != "" {
 		t.Errorf("%+v", st)
+	}
+}
+
+// connected collects what would go into the customer's activity log.
+func connected(s *Server) *[]audit.Entry {
+	var got []audit.Entry
+	s.accessAudit = func(e audit.Entry) { got = append(got, e) }
+	return &got
+}
+
+func TestAccessNamesTheTechnicianAndRecordsThemOnce(t *testing.T) {
+	s, _, v, l := newAccess(t)
+	got := connected(s)
+	s.openAccess(context.Background(), l)
+	s.watchAccess(context.Background(), l)
+	if len(*got) != 0 {
+		t.Fatalf("recorded before anyone connected: %+v", *got)
+	}
+	v.claimed, v.tech = true, "Sara Ahmadi"
+	s.watchAccess(context.Background(), l)
+	s.watchAccess(context.Background(), l)
+	if st := s.accessStatus(context.Background(), l); st.Technician != "Sara Ahmadi" {
+		t.Errorf("status %+v", st)
+	}
+	if len(*got) != 1 {
+		t.Fatalf("entries: %+v", *got)
+	}
+	if e := (*got)[0]; e.Actor != "Sara Ahmadi" || e.ActorKind != "support" || e.Action != "support-connected" {
+		t.Errorf("entry %+v", e)
+	}
+}
+
+// Support may connect between two of the platform's checks, so the name is
+// also collected whenever a session ends or is replaced.
+func TestAccessRecordsATechnicianSeenOnlyAtTheEnd(t *testing.T) {
+	for name, end := range map[string]func(*Server, *vendor, licenceRow){
+		"support closed it": func(s *Server, v *vendor, l licenceRow) {
+			v.active = false
+			s.watchAccess(context.Background(), l)
+		},
+		"the admin stopped it": func(s *Server, _ *vendor, l licenceRow) { s.endAccess(context.Background(), l, true) },
+		"the admin opened a new one": func(s *Server, _ *vendor, l licenceRow) {
+			s.openAccess(context.Background(), l)
+		},
+	} {
+		s, _, v, l := newAccess(t)
+		got := connected(s)
+		s.openAccess(context.Background(), l)
+		v.claimed, v.tech = true, "Sara"
+		end(s, v, l)
+		if len(*got) != 1 || (*got)[0].Actor != "Sara" {
+			t.Errorf("%s: %+v", name, *got)
+		}
 	}
 }

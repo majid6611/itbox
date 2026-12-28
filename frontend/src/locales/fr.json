@@ -1269,6 +1269,7 @@
     "until": "jusqu’à {time}",
     "tellCode": "Donnez ce code au support :",
     "claimed": "Le support a utilisé le code et peut se connecter.",
+    "claimedBy": "{name}, de l’assistance, a utilisé le code et peut se connecter.",
     "onHint": "Tant que l’accès est activé, le support peut voir les journaux de ce serveur et gérer ses services. Chaque utilisation est enregistrée.",
     "stopping": "Arrêt…",
     "stop": "Couper l’accès du support",

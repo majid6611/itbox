@@ -1269,6 +1269,7 @@
     "until": "until {time}",
     "tellCode": "Tell support this code:",
     "claimed": "Support has used the code and can connect.",
+    "claimedBy": "{name} from support has used the code and can connect.",
     "onHint": "Support can see this server's logs and manage its services while this is on. Every use is recorded.",
     "stopping": "Stopping…",
     "stop": "Stop support access",
