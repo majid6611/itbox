@@ -1,0 +1,33 @@
+# Cap each container's log (Docker keeps them forever otherwise, and a chatty
+# container can fill a small disk): 3 files of 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  edge:
+    external: true
+    name: it-platform-edge
+
+# Neither volume is backed up: the mail comes back from the provider, and
+# without the key a stolen backup opens no mailbox.
+volumes:
+  messages: {}
+  keys: {}
+
+services:
+  app:
+    logging: *logging
+    build: ${MODULE_DIR}/service
+    image: majidphp/itbox-email:${MODULE_VERSION}
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    volumes:
+      - messages:/messages
+      - keys:/keys
+    networks:
+      - edge

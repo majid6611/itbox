@@ -18,6 +18,8 @@ const WikiPermissions = () => import('../views/WikiPermissions.vue')
 const ComputeMesh = () => import('../views/ComputeMesh.vue')
 const CalendarSettings = () => import('../views/CalendarSettings.vue')
 const Assets = () => import('../views/Assets.vue')
+const EmailAdmin = () => import('../views/EmailAdmin.vue')
+const Mail = () => import('../views/portal/Mail.vue')
 const TasksAdmin = () => import('../views/TasksAdmin.vue')
 const Devices = () => import('../views/Devices.vue')
 const Voip = () => import('../views/Voip.vue')
@@ -54,11 +56,13 @@ const router = createRouter({
     { path: '/compute-mesh', name: 'compute-mesh', component: ComputeMesh },
     { path: '/calendar-settings', name: 'calendar-settings', component: CalendarSettings },
     { path: '/assets', name: 'assets', component: Assets },
+    { path: '/email-admin', name: 'email-admin', component: EmailAdmin },
     { path: '/tasks-admin', name: 'tasks-admin', component: TasksAdmin },
     { path: '/devices', name: 'devices', component: Devices },
     { path: '/voip', name: 'voip', component: Voip },
     { path: '/transcripts/:id?', name: 'transcripts', component: Transcripts, props: (to) => ({ id: to.params.id || undefined, admin: true }) },
     { path: '/portal/transcripts/:id?', name: 'portal-transcripts', meta: { module: 'meeting-transcripts' }, component: Transcripts, props: (to) => ({ id: to.params.id || undefined }) },
+    { path: '/portal/mail', name: 'portal-mail', meta: { module: 'email' }, component: Mail },
     { path: '/portal/tasks', name: 'portal-tasks', meta: { module: 'tasks' }, component: TaskBoards },
     { path: '/portal/tasks/:id(\\d+)', name: 'portal-task-board', meta: { module: 'tasks' }, component: TaskBoard },
     { path: '/portal/login', name: 'portal-login', component: PortalLogin },

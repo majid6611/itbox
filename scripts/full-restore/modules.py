@@ -52,6 +52,18 @@ def users_facts(s):
     return {'accounts': sorted((u['username'], u['name'], u['email'], sorted(u['groups'])) for u in users)}
 
 
+# There is no mail server here: this covers the provider settings. Copied mail
+# is deliberately not in a backup.
+def seed_email(s):
+    server = {'host': 'mail.example.com', 'port': 993, 'security': 'tls'}
+    s.admin.call('PUT', '/api/email/settings', {'provider': 'other', 'imap': server, 'smtp': {**server, 'port': 465},
+                                                'api_url': '', 'api_user': '', 'api_key': ''})
+
+
+def email_facts(s):
+    return s.admin.call('GET', '/api/email/settings')['settings']
+
+
 def seed_files(s):
     put_file(s, s.volume('fileshare-webdav', 'webdav_data'), 'company/restore-test.txt', 'the quarterly figures\n')
 
@@ -286,6 +298,7 @@ ALL = [
     Module('calendar-radicale', seed_calendar, calendar_facts, USERS),
     Module('contacts-radicale', seed_contacts, contacts_facts, USERS),
     Module('assets', seed_assets, assets_facts),
+    Module('email', seed_email, email_facts, USERS),
     Module('voip', seed_voip, voip_facts, USERS),
     Module('vpn-netbird', seed_vpn, vpn_facts, needs=USERS, before_backup=join_laptop, take=take_laptop, bring=bring_laptop),
     Module('compute-mesh', seed_mesh, mesh_facts),

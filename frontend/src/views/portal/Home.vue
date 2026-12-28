@@ -110,6 +110,9 @@ const cards = computed(() => {
       badge: chat.totalUnread ? tn('home.unreadCount', chat.totalUnread) : undefined,
     })
   }
+  if (portalModules.modules.email) {
+    list.push({ to: { name: 'portal-mail' }, icon: 'mail', title: t('nav.mail'), text: t('home.mailText') })
+  }
   if (portalModules.calendarAvailable) {
     list.push({ to: { name: 'portal-calendar' }, icon: 'calendar', title: t('nav.calendar'), text: t('home.calendarText') })
   }

@@ -1,0 +1,29 @@
+id: email
+name: Email
+description: >-
+  Read, send and search your company email here. Your mailboxes stay with the
+  mail provider you buy them from (Migadu, Zoho Mail, Atriomail or any other
+  with IMAP); this server keeps a copy for fast reading and searching. With the
+  AI Assistant it can summarise messages and suggest replies.
+category: collaboration
+version: "1.0.0"
+compose_file: docker-compose.yaml
+needs_database: true
+requires: [ldap-openldap]
+internal_panel: /email-admin
+# Room for the copy of people's mail.
+needs_disk_mb: 2048
+soft_dependencies:
+  - id: ldap-openldap
+    integration: directory
+  - id: fileshare-webdav
+    integration: attachments
+  - id: contacts-radicale
+    integration: contacts
+path_routes:
+  - path: /api/portal/email
+    service: app
+    port: 8080
+  - path: /api/email
+    service: app
+    port: 8080

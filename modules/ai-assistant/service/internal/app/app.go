@@ -17,9 +17,9 @@ import (
 
 type App struct {
 	DB *pgxpool.Pool
-	// Base URLs of the model engine, the platform, and the two modules.
-	Engine, Platform, Wiki, Transcripts string
-	Hardware                            func() Hardware
+	// Base URLs of the model engine, the platform, and the modules it reads.
+	Engine, Platform, Wiki, Transcripts, Mail string
+	Hardware                                  func() Hardware
 
 	turn chan struct{} // held while the model is working
 	wake chan struct{} // the chosen model changed
