@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,12 +20,17 @@ func fixtureBundle(t *testing.T, manifest string) []byte {
 	return fixtureComposeBundle(t, manifest, "services: {}")
 }
 
-func fixtureComposeBundle(t *testing.T, manifest, compose string) []byte {
+// extra adds further files, by path inside the bundle.
+func fixtureComposeBundle(t *testing.T, manifest, compose string, extra ...map[string]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	for name, body := range map[string]string{"manifest.yaml": manifest, "compose.yaml": compose, "new.txt": "new"} {
+	files := map[string]string{"manifest.yaml": manifest, "compose.yaml": compose, "new.txt": "new"}
+	for _, more := range extra {
+		maps.Copy(files, more)
+	}
+	for name, body := range files {
 		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0644, Size: int64(len(body))}); err != nil {
 			t.Fatal(err)
 		}

@@ -75,6 +75,7 @@ withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
       <line x1="3.5" y1="7" x2="3.5" y2="11" />
       <line x1="20.5" y1="7" x2="20.5" y2="11" />
     </template>
+    <template v-else-if="name === 'mail'"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></template>
     <template v-else-if="name === 'phone'">
       <rect x="7" y="2.5" width="10" height="19" rx="2" />
       <line x1="11" y1="18" x2="13" y2="18" />

@@ -236,7 +236,10 @@ func (c *Client) run(ctx context.Context, dir string, args ...string) error {
 var backupKeepTables = []string{"backup_runs", "backup_runs_id_seq", "backup_config", "audit_log", "audit_log_id_seq"}
 
 func databaseDumpScript() string {
-	script := `exec pg_dump -Fc --no-owner --exclude-table-data=public.sessions --exclude-table-data=public.employee_sessions`
+	script := `exec pg_dump -Fc --no-owner --no-privileges --exclude-table-data=public.sessions --exclude-table-data=public.employee_sessions`
+	// A copy of mail the provider holds: left out, so no backup carries
+	// anyone's mail. The Email module fills it again.
+	script += ` --exclude-table-data=public.mail_folders --exclude-table-data=public.mail_messages`
 	for _, t := range backupKeepTables {
 		script += " --exclude-table=" + t
 	}

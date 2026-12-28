@@ -8,9 +8,13 @@ description: >-
   platform's own database rather than running one of its own; creates its
   tables on install if they don't already exist.
 category: collaboration
-version: "1.0.12"
+version: "1.0.13"
 compose_file: docker-compose.yaml
 needs_database: true
+# What this module's own database login may touch.
+database:
+  tables: [chat_messages, chat_attachments, chat_custom_groups, chat_group_members, chat_read_state, chat_read_baseline, chat_reactions, chat_muted]
+  settings: [ldap-openldap, s3-storage]
 soft_dependencies:
   - id: ldap-openldap
     integration: directory

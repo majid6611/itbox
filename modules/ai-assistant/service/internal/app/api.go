@@ -31,6 +31,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/portal/ai/status", a.employee(a.portalStatus))
 	mux.HandleFunc("POST /api/portal/ai/ask", a.employee(a.ask))
 	mux.HandleFunc("POST /api/portal/ai/file-ask", a.employee(a.askFile))
+	mux.HandleFunc("POST /api/portal/ai/email", a.employee(a.email))
+	mux.HandleFunc("POST /api/portal/ai/email-search", a.employee(a.emailSearch))
 	for _, method := range []string{"GET", "POST", "PUT"} {
 		mux.HandleFunc(method+" /api/portal/ai/summaries/{id}", a.employee(a.portalSummary))
 		mux.HandleFunc(method+" /api/ai/summaries/{id}", a.admin(a.adminSummary))

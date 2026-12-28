@@ -16,8 +16,8 @@ func TestSnapshotPublication(t *testing.T) {
 	t.Setenv("PATH", bin)
 	// pg_dump writes to the -f argument. Simulate a dump that fails mid-write.
 	if err := os.WriteFile(filepath.Join(bin, "pg_dump"), []byte(`#!/bin/sh
-printf '%s' "$5" > "$4"
-test "$5" != broken
+printf '%s' "$6" > "$5"
+test "$6" != broken
 `), 0700); err != nil {
 		t.Fatal(err)
 	}

@@ -21,6 +21,7 @@ import (
 
 	"it-platform/backend/internal/db"
 	"it-platform/backend/internal/docker"
+	"it-platform/backend/internal/moduledb"
 	"it-platform/backend/internal/proxy"
 )
 
@@ -93,8 +94,26 @@ func TestStatefulUpdates(t *testing.T) {
 			if kind == "wiki" {
 				app["image"] = network + ":fixture"
 			}
+			database := manifest.Database
+			migrations := map[string]string{}
+			if database != nil {
+				files, err := filepath.Glob(filepath.Join(dir, "service/internal/dbx/migrations/*.sql"))
+				must(err)
+				for _, f := range files {
+					body, err := os.ReadFile(f)
+					must(err)
+					migrations["service/internal/dbx/migrations/"+filepath.Base(f)] = string(body)
+				}
+			}
 			bundle := func(version string) []byte {
 				manifest.Version = version
+				// The old Chat builds predate the module's own database login;
+				// updating to this checkout moves it onto one, and rolling
+				// back moves it off again.
+				manifest.Database = database
+				if kind == "chat" && version != next {
+					manifest.Database = nil
+				}
 				app["labels"] = map[string]string{"fixture.version": version}
 				if kind == "chat" {
 					app["image"] = network + ":chat-" + version
@@ -113,7 +132,7 @@ func TestStatefulUpdates(t *testing.T) {
 				must(err)
 				spec, err := yaml.Marshal(compose)
 				must(err)
-				return fixtureComposeBundle(t, string(body), string(spec))
+				return fixtureComposeBundle(t, string(body), string(spec), migrations)
 			}
 			must(m.applyBundle(ctx, id, first, bundle(first)))
 			t.Cleanup(func() {
@@ -297,6 +316,18 @@ func TestStatefulUpdates(t *testing.T) {
 			checkSchema(next)
 			write(3)
 			verify(3)
+			// The version under test is on its own limited login by now.
+			ownLogin := func(want bool) {
+				t.Helper()
+				env, err := exec.CommandContext(ctx, "docker", "inspect", "-f", `{{range .Config.Env}}{{println .}}{{end}}`, container).Output()
+				must(err)
+				if got := strings.Contains(string(env), "//"+moduledb.Login(id)+":"); got != want {
+					t.Fatalf("own database login: %v, want %v", got, want)
+				}
+			}
+			if database != nil {
+				ownLogin(true)
+			}
 			if kind != "chat" {
 				cancel()
 			} // Chat exercises the full production readiness timeout.
@@ -308,6 +339,9 @@ func TestStatefulUpdates(t *testing.T) {
 			must(err)
 			if strings.TrimSpace(string(label)) != stable {
 				t.Fatalf("unexpected version after rollback: %s", label)
+			}
+			if database != nil {
+				ownLogin(kind != "chat") // the old Chat is back on the shared one
 			}
 			verify(3)
 			write(4)

@@ -5,9 +5,13 @@ description: >-
   who each one is assigned to and when it is due. Everyone signed in can make
   a board and choose who is on it. Kept in this platform's own database.
 category: collaboration
-version: "1.0.0"
+version: "1.0.1"
 compose_file: docker-compose.yaml
 needs_database: true
+# What this module's own database login may touch.
+database:
+  tables: [task_boards, task_members, task_columns, task_cards]
+  settings: [ldap-openldap]
 requires: [ldap-openldap]
 internal_panel: /tasks-admin
 soft_dependencies:

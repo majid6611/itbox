@@ -117,6 +117,9 @@ async function handleLogout() {
         <router-link v-if="portalModules.fileshareHostname" :to="{ name: 'portal-files' }">
           <Icon name="folder" :size="16" /> {{ t('nav.files') }}
         </router-link>
+        <router-link v-if="portalModules.modules.email" :to="{ name: 'portal-mail' }">
+          <Icon name="mail" :size="16" /> {{ t('nav.mail') }}
+        </router-link>
         <router-link v-if="portalModules.modules.chat" :to="{ name: 'portal-chat' }">
           <Icon name="chat" :size="16" /> {{ t('nav.chat') }}
           <span v-if="chat.hasUnread" class="nav-badge" :aria-label="t('nav.unread')"></span>

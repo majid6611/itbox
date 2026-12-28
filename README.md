@@ -171,6 +171,7 @@ Modules currently in the catalog:
 | `network-devices` | implemented — watches the office LAN (arp-scan in a host-network container, handing results to the web half through a file) and lists every device that has connected; unapproved ones show as New and alert after ten minutes |
 | `voip` | implemented — feature module, office phone system (Asterisk): extensions, a main number that rings a group, one SIP outside line, voicemail, call log — all managed from our own panel; employees get their phone setup + a directory in the portal |
 | `office` | implemented — edit Word, Excel and PowerPoint files from the portal Files page, together, via ONLYOFFICE (needs `fileshare-webdav`); saved back to the share once a minute |
+| `email` | implemented — read and send company email bought from an outside provider (Migadu, Zoho Mail, Atriomail or any IMAP/SMTP one) (needs `ldap-openldap`; see [Email](#email)). Not yet tried against a real provider account |
 
 **Why Garage, not MinIO:** MinIO was the original pick, but its
 community edition's web console was stripped out in mid-2025 and the
@@ -914,6 +915,43 @@ answers link their sources and summaries are marked as drafts.
 
 The engine image holds only Ollama's processor libraries (about 230 MB). Not
 covered yet: installing a model on a server without internet.
+
+## Email
+
+The company buys its mailboxes from a provider and pays it directly. ITBox runs
+no mail server: the Email module (`modules/email`) is a mail program with a copy
+of each connected mailbox on this server.
+
+- **Admin (`/email-admin`, "Manage" in the Module Store)** chooses the provider
+  and sees which mailboxes are connected, never anyone's mail. With a Migadu or
+  Atriomail API key, mailboxes, passwords and aliases can also be managed here
+  and given to people. Domains are added on the provider's website.
+- **Staff (`/portal/mail`)** connect their mailbox with its address and
+  password, then read, write, search and sort mail, keep drafts, and move
+  attachments to and from Files. Messages are plain text when written here.
+- **AI Assistant** (optional) summarises a message, suggests a reply, lists key
+  facts and turns a question into search words. It only writes text; a person
+  sends. With the light model, summaries have been good but replies and facts
+  are sometimes wrong, more so in Persian.
+
+| Provider | Manage from ITBox | Note |
+|---|---|---|
+| Migadu | yes | list answers in their API are assumed, not yet checked |
+| Zoho Mail | no | IMAP must be switched on in Zoho; needs a paid plan |
+| Atriomail | yes | app passwords, so ITBox never needs the person's own |
+| Other | no | any provider with IMAP and SMTP over TLS or STARTTLS |
+
+Another provider is a preset in `service/internal/provider/provider.go`; one with
+an admin API also implements `Admin` in the same folder.
+
+**What is stored.** Mail passwords and the API key are encrypted; the key is in
+its own volume on this server. Copied mail and attachments are not encrypted.
+Neither is backed up, and database backups leave mail out: after restoring onto
+a new server, people enter their mail password again (and the admin the API
+key), and the mail is copied from the provider again.
+
+Google and Microsoft mailboxes (they need OAuth), shared mailboxes, mail rules
+and conversation threading are not supported.
 
 ## Licence
 
