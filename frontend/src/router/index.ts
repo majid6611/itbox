@@ -9,6 +9,7 @@ const Login = () => import('../views/Login.vue')
 const Dashboard = () => import('../views/Dashboard.vue')
 const ModuleStore = () => import('../views/ModuleStore.vue')
 const Users = () => import('../views/Users.vue')
+const Servers = () => import('../views/Servers.vue')
 const Logs = () => import('../views/Logs.vue')
 const Vpn = () => import('../views/Vpn.vue')
 const Settings = () => import('../views/Settings.vue')
@@ -46,6 +47,7 @@ const router = createRouter({
     { path: '/', name: 'dashboard', component: Dashboard },
     { path: '/modules', name: 'modules', component: ModuleStore },
     { path: '/users', name: 'users', component: Users },
+    { path: '/servers', name: 'servers', component: Servers },
     { path: '/logs', name: 'logs', component: Logs },
     { path: '/vpn', name: 'vpn', component: Vpn },
     { path: '/settings', name: 'settings', component: Settings },

@@ -57,7 +57,11 @@ func registerModuleLogs(api huma.API, s *Server) {
 			if _, ok := s.Registry.Get(in.ID); !ok {
 				return nil, huma.Error404NotFound("no such module")
 			}
-			text, err = s.Docker.ProjectLogs(ctx, s.Modules.ProjectName(in.ID), lines)
+			engine, derr := s.Modules.DockerFor(ctx, in.ID)
+			if derr != nil {
+				return nil, huma.Error500InternalServerError("find the module's server", derr)
+			}
+			text, err = engine.ProjectLogs(ctx, s.Modules.ProjectName(in.ID), lines)
 		}
 		if err != nil {
 			return nil, internalError("read module logs", err)

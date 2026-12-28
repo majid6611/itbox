@@ -1,6 +1,7 @@
 .env
 data/modules/*
 data/snapshots/
+data/link/
 !data/modules/.gitkeep
 nginx/conf.d/*
 !nginx/conf.d/.gitkeep

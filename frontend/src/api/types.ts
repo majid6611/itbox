@@ -36,6 +36,8 @@ export interface Manifest {
   connect_note?: string
   address_kind?: string
   needs_tls?: boolean
+  // May be installed on a second server.
+  remote?: boolean
 }
 
 export type ModuleStatusValue = 'not_installed' | 'installing' | 'running' | 'stopped' | 'error'
@@ -48,6 +50,24 @@ export interface ModuleStatus {
   error_message?: string
   visibility: 'public' | 'private'
   private_port?: number
+  // The second server it runs on; absent on the main one.
+  server?: string
+  server_offline?: boolean
+}
+
+export interface SecondServer {
+  id: number
+  name: string
+  address: string
+  status: 'waiting' | 'online' | 'offline'
+  modules: string[]
+  free_disk_gb: number
+}
+
+export interface JoinCommand {
+  id: number
+  command: string
+  minutes: number
 }
 
 export type UpdateSeverity = 'security' | 'recommended' | 'optional'

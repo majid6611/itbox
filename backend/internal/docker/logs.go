@@ -31,7 +31,7 @@ func (c *Client) logsOf(ctx context.Context, containers []string, tail int) (str
 	for _, id := range containers {
 		// stdout and stderr both: that is where programs write errors.
 		cmd := exec.CommandContext(ctx, "docker", "logs", "--timestamps", "--tail", fmt.Sprint(tail), id)
-		cmd.Env = safeEnv()
+		cmd.Env = c.env()
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			return "", fmt.Errorf("docker logs: %w", err)

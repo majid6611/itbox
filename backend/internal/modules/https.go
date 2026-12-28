@@ -242,7 +242,7 @@ func (m *Manager) ApplyHTTPS(ctx context.Context) error {
 		// Module paths are rewritten too, so an upgrade brings an installed
 		// module's addresses up to date without reinstalling.
 		if len(manifest.PathRoutes) > 0 {
-			if err := m.proxy.SetPathRoutes(ctx, id, m.pathRouteTargets(id, manifest.PathRoutes)); err != nil {
+			if err := m.setPathRoutes(ctx, id, manifest.PathRoutes); err != nil {
 				failures = append(failures, fmt.Errorf("route %s paths: %w", id, err))
 			}
 		}

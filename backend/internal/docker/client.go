@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,10 +38,22 @@ func safeEnv() []string {
 	return env
 }
 
-type Client struct{}
+// Client runs docker on this server, or, with Host set, on another one.
+type Client struct{ Host string }
 
 func NewClient() *Client {
 	return &Client{}
+}
+
+// On returns a client for the Docker on another server, e.g. ssh://root@10.0.0.2.
+func (c *Client) On(host string) *Client { return &Client{Host: host} }
+
+func (c *Client) env() []string {
+	env := safeEnv()
+	if c.Host != "" {
+		env = append(env, "DOCKER_HOST="+c.Host) // the last value wins
+	}
+	return env
 }
 
 // Ping verifies the docker CLI can reach the daemon.
@@ -64,7 +77,7 @@ func (c *Client) ComposeStatus(ctx context.Context, dir, project string) (string
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, "docker", "compose", "-p", project, "ps", "--status", "running", "-q")
 	cmd.Dir = dir
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
 		return "unknown", fmt.Errorf("compose ps: %w", err)
@@ -90,7 +103,7 @@ func (c *Client) ReadVolumeFile(ctx context.Context, volume, path string) (strin
 	var out bytes.Buffer
 	var stderr diagnosticTail
 	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-v", volume+":/target:ro", "busybox", "cat", "/target/"+path)
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -104,7 +117,7 @@ func (c *Client) ReadVolumeFile(ctx context.Context, volume, path string) (strin
 func (c *Client) WriteVolumeFile(ctx context.Context, volume, path, content string) error {
 	var stderr diagnosticTail
 	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-i", "-v", volume+":/target", "busybox", "sh", "-c", "cat > /target/"+path)
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	cmd.Stdin = strings.NewReader(content)
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -120,7 +133,7 @@ func (c *Client) WriteVolumeFile(ctx context.Context, volume, path, content stri
 func (c *Client) HostRoutes(ctx context.Context) (string, error) {
 	var out, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "--network", "host", "busybox", "ip", "-4", "route")
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -137,7 +150,7 @@ func (c *Client) HostRoutes(ctx context.Context) (string, error) {
 func (c *Client) HostPrimaryIP(ctx context.Context) (string, error) {
 	run := func(args ...string) string {
 		cmd := exec.CommandContext(ctx, "docker", append([]string{"run", "--rm", "--network", "host", "busybox", "ip", "-4", "route"}, args...)...)
-		cmd.Env = safeEnv()
+		cmd.Env = c.env()
 		out, _ := cmd.Output()
 		return string(out)
 	}
@@ -194,7 +207,7 @@ func (c *Client) runRcloneOnVolume(ctx context.Context, verb, volume string, vol
 	args = append(args, extra...)
 
 	cmd := exec.CommandContext(ctx, "docker", args...)
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	var output diagnosticTail
 	cmd.Stdout, cmd.Stderr = &output, &output
 	if err := cmd.Run(); err != nil {
@@ -208,7 +221,7 @@ func (c *Client) runRcloneOnVolume(ctx context.Context, verb, volume string, vol
 // where there's no other API to drive it.
 func (c *Client) Exec(ctx context.Context, containerName string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "docker", append([]string{"exec", containerName}, args...)...)
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("docker exec %s %v: %w: %s", containerName, args, err, string(out))
@@ -221,7 +234,7 @@ func (c *Client) run(ctx context.Context, dir string, args ...string) error {
 	if dir != "" {
 		cmd.Dir = dir
 	}
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	var stderr diagnosticTail
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -277,7 +290,7 @@ func (c *Client) Rclone(ctx context.Context, network string, env map[string]stri
 	run = append(run, "rclone/rclone:latest")
 	run = append(run, args...)
 	cmd := exec.CommandContext(ctx, "docker", run...)
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	var stdout rcloneOutput
 	var stderr diagnosticTail
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -328,9 +341,14 @@ func rcloneArgs(network string, env map[string]string, sub, path string) []strin
 // pipe runs `docker <from>` | `docker <to>`, returning the first failure
 // with the failing side's stderr.
 func (c *Client) pipe(ctx context.Context, from, to []string) error {
+	return c.pipeInto(ctx, from, c, to)
+}
+
+// pipeInto is pipe with the receiving side on another server.
+func (c *Client) pipeInto(ctx context.Context, from []string, receiver *Client, to []string) error {
 	src := exec.CommandContext(ctx, "docker", from...)
 	dst := exec.CommandContext(ctx, "docker", to...)
-	src.Env, dst.Env = safeEnv(), safeEnv()
+	src.Env, dst.Env = c.env(), receiver.env()
 	var srcErr, dstErr diagnosticTail
 	src.Stderr, dst.Stderr = &srcErr, &dstErr
 
@@ -370,6 +388,16 @@ func (c *Client) pipe(ctx context.Context, from, to []string) error {
 // some modules refuse to start without them (OpenLDAP wants its data
 // owned by its own user).
 func (c *Client) BackupVolume(ctx context.Context, volume, network string, env map[string]string, dst string) error {
+	if c.Host != "" {
+		// Another server can't reach the backup destination: stream through here.
+		here := &Client{}
+		tar := []string{"run", "--rm", "-v", volume + ":/data:ro", "busybox", "tar", "czf", "-", "-C", "/data", "."}
+		if err := c.pipeInto(ctx, tar, here, rcloneArgs(network, env, "rcat", dst+".new")); err != nil {
+			return fmt.Errorf("volume %s: %w", volume, err)
+		}
+		_, err := here.Rclone(ctx, network, env, "moveto", dst+".new", dst)
+		return err
+	}
 	return c.volumeTar(ctx, volume, ":ro", network, env,
 		// Same reason as the database dump: a tar that fails half-way must not
 		// replace the last good archive, so it goes to a temporary name first
@@ -380,6 +408,14 @@ func (c *Client) BackupVolume(ctx context.Context, volume, network string, env m
 // RestoreVolume unpacks a BackupVolume archive into volume (created if it
 // doesn't exist yet), keeping the archived owners and modes.
 func (c *Client) RestoreVolume(ctx context.Context, volume, network string, env map[string]string, src string) error {
+	if c.Host != "" {
+		untar := []string{"run", "--rm", "-i", "-v", volume + ":/data", "--entrypoint", "tar", "rclone/rclone:latest",
+			"xzpf", "-", "--numeric-owner", "-C", "/data"}
+		if err := (&Client{}).pipeInto(ctx, rcloneArgs(network, env, "cat", src), c, untar); err != nil {
+			return fmt.Errorf("volume %s: %w", volume, err)
+		}
+		return nil
+	}
 	return c.volumeTar(ctx, volume, "", network, env,
 		`rclone cat "$REMOTE" | tar xzpf - --numeric-owner -C /data`, src)
 }
@@ -391,7 +427,7 @@ func (c *Client) volumeTar(ctx context.Context, volume, mode, network string, en
 	}
 	args = append(args, "--entrypoint", "sh", "rclone/rclone:latest", "-c", "set -o pipefail 2>/dev/null; "+script)
 	cmd := exec.CommandContext(ctx, "docker", args...)
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	var output diagnosticTail
 	cmd.Stdout, cmd.Stderr = &output, &output
 	if err := cmd.Run(); err != nil {
@@ -445,12 +481,27 @@ func (c *Client) ProjectContainers(ctx context.Context, project string) ([]Conta
 
 func (c *Client) output(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "docker", args...)
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("docker %s: %w", args[0], err)
 	}
 	return string(out), nil
+}
+
+// FreeDiskGB is the free space where Docker keeps its data.
+func (c *Client) FreeDiskGB(ctx context.Context) (float64, error) {
+	out, err := c.output(ctx, "run", "--rm", "busybox", "df", "-Pk", "/")
+	if err != nil {
+		return 0, err
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	fields := strings.Fields(lines[len(lines)-1])
+	if len(fields) < 4 {
+		return 0, fmt.Errorf("unexpected df output")
+	}
+	kb, err := strconv.ParseFloat(fields[3], 64)
+	return math.Round(kb/1024/1024*10) / 10, err
 }
 
 // TarVolumeToFile writes a gzip tar of a volume to a file (owners and modes
@@ -466,7 +517,7 @@ func (c *Client) TarVolumeToFile(ctx context.Context, volume, path string) error
 	}
 	defer os.Remove(f.Name())
 	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "-v", volume+":/data:ro", "busybox", "tar", "czf", "-", "-C", "/data", ".")
-	cmd.Env = safeEnv()
+	cmd.Env = c.env()
 	cmd.Stdout = f
 	var stderr diagnosticTail
 	cmd.Stderr = &stderr

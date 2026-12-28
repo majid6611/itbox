@@ -104,7 +104,12 @@ func (s *Server) buildDiagnostics(ctx context.Context) string {
 	}
 	for _, id := range installed {
 		section("Module log: " + id + " (last 60 lines)")
-		if text, err := s.Docker.ProjectLogs(ctx, s.Modules.ProjectName(id), 60); err != nil {
+		engine, err := s.Modules.DockerFor(ctx, id)
+		if err != nil {
+			line("(couldn't read: %v)", err)
+			continue
+		}
+		if text, err := engine.ProjectLogs(ctx, s.Modules.ProjectName(id), 60); err != nil {
 			line("(couldn't read: %v)", err)
 		} else if strings.TrimSpace(text) == "" {
 			line("(nothing logged)")

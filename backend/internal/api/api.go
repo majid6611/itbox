@@ -22,6 +22,7 @@ import (
 	"it-platform/backend/internal/filebrowser"
 	"it-platform/backend/internal/modules"
 	"it-platform/backend/internal/ratelimit"
+	"it-platform/backend/internal/servers"
 	"it-platform/backend/internal/syslog"
 )
 
@@ -67,10 +68,12 @@ type Server struct {
 	restartChat            func(context.Context) error
 	Docker                 *docker.Client
 	Modules                *modules.Manager
-	Registry               *modules.Registry
-	DB                     *pgxpool.Pool
-	Audit                  *audit.Service
-	SystemLog              *syslog.Service
+	// Servers are the second servers some modules can run on.
+	Servers   *servers.Service
+	Registry  *modules.Registry
+	DB        *pgxpool.Pool
+	Audit     *audit.Service
+	SystemLog *syslog.Service
 
 	// DatabaseURL is handed to the throwaway containers that dump and
 	// restore the platform database for backups.
@@ -149,6 +152,9 @@ func NewRouter(s *Server) http.Handler {
 	registerDarkMode(api, s)
 	registerPlatformUpdate(api, s)
 	registerModules(api, s)
+	registerServers(api, s)
+	router.Get("/api/join/script", s.serveJoinScript)
+	router.Post("/api/join", s.handleJoin)
 	registerUsers(api, s)
 	registerGroups(api, s)
 	registerAccess(api, s)

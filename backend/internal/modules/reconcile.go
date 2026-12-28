@@ -64,7 +64,11 @@ func (m *Manager) ReconcileRunning(ctx context.Context) {
 		func(id string) (bool, error) {
 			check, cancel := context.WithTimeout(ctx, 15*time.Second)
 			defer cancel()
-			containers, err := m.docker.ProjectContainers(check, m.projectName(id))
+			engine, err := m.DockerFor(check, id)
+			if err != nil {
+				return false, err
+			}
+			containers, err := engine.ProjectContainers(check, m.projectName(id))
 			return !needsRecovery(containers), err
 		},
 		func(id string) error { return m.recoverModule(ctx, id) },

@@ -87,7 +87,11 @@ func (m *Manager) RestoreModule(ctx context.Context, moduleID string, restoreDat
 	// files being restored. Volumes survive "down"; where nothing is
 	// running (a fresh machine, with no module files yet) there is nothing to stop.
 	if _, serr := os.Stat(m.projectDir(moduleID)); !stopped && serr == nil {
-		if derr := m.docker.ComposeDown(ctx, m.projectDir(moduleID), m.projectName(moduleID)); derr != nil {
+		engine, derr := m.DockerFor(ctx, moduleID)
+		if derr == nil {
+			derr = engine.ComposeDown(ctx, m.projectDir(moduleID), m.projectName(moduleID))
+		}
+		if derr != nil {
 			log.Printf("restore %s: stop before restoring data: %v", moduleID, derr)
 		}
 	}

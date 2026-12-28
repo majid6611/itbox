@@ -31,6 +31,7 @@ withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
       <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8" />
       <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.8" />
     </template>
+    <template v-else-if="name === 'server'"><rect x="3" y="4" width="18" height="7" rx="1.8" /><rect x="3" y="13" width="18" height="7" rx="1.8" /><path d="M7 7.5h.01M7 16.5h.01" /></template>
     <template v-else-if="name === 'modules'">
       <rect x="3.5" y="7.5" width="17" height="13" rx="1.8" />
       <path d="M3.5 7.5L12 3.5l8.5 4" />

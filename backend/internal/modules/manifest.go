@@ -94,6 +94,14 @@ type Manifest struct {
 	// internal/moduledb.
 	Database *moduledb.Access `yaml:"database,omitempty" json:"-"`
 
+	// Remote modules may be installed on a second server. Only set it after
+	// trying the module there for real.
+	Remote bool `yaml:"remote,omitempty" json:"remote,omitempty"`
+
+	// Hidden keeps a module that isn't ready to be offered out of the admin's
+	// module lists. An installed one still shows, so it can be managed.
+	Hidden bool `yaml:"hidden,omitempty" json:"-"`
+
 	// NeedsTLS means this module's routes get served over a real HTTPS/WSS
 	// listener (self-signed cert, generated and managed entirely by the
 	// edge proxy — see proxy.Manager's ensureSelfSignedCert) instead of
