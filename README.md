@@ -1,9 +1,11 @@
-# IT Platform
+# ITBOX
 
 Self-hosted, web-based, dockerized IT platform for small companies. Services
 (VPN, LDAP, fileshare, S3, wiki, chat, video calls, call transcripts,
 office phone system, calendar, task boards, remote power management) are installed as independent modules
-from a built-in Module Store, so a company only runs what it needs.
+from a built-in Module Store, so a company only runs what it needs. The
+phone system can also run on a [second server](#second-servers), managed from
+the same panel.
 
 ## Installation
 
@@ -45,6 +47,8 @@ else, so that's a good first install).
   writes/removes per-module vhost files into a shared conf.d directory and
   tells nginx to reload, so modules become reachable at their own
   hostname on install without any manual proxy config.
+- Second servers: the backend drives their Docker over SSH, inside a WireGuard
+  link kept by the `link` service (see [Second servers](#second-servers)).
 
 ## Running (development)
 
@@ -74,6 +78,9 @@ Dev mode talks to the Vite dev server directly at http://localhost:5173
 (bypassing the edge nginx, to avoid routing HMR websockets through it);
 the edge nginx still runs and will route to any installed module normally.
 
+The `link` service for second servers is off in the development stack. To work
+on it, run the built stack (`docker compose up --build`), which includes it.
+
 ## Module system
 
 Each module lives under `modules/<id>/` as:
@@ -82,6 +89,9 @@ Each module lives under `modules/<id>/` as:
   install form in the frontend, and optional `soft_dependencies` on other
   modules (e.g. VPN offering SSO if the identity module is installed).
   A module with no `compose_file` is a catalog stub ("coming soon").
+  `remote: true` lets it be installed on a second server; set it only after
+  trying the module there, and only for one with no hostnames of its own
+  (`routes`) and no `requires`.
 - `docker-compose.yaml` — the module's stack. `${VAR}` placeholders are
   filled from the resolved config at install time.
 
@@ -695,6 +705,9 @@ registering to it first (IP-authenticated) is blocked too — add its address
 to `internal4`, or open 5060/udp and the RTP range, if a customer needs
 that.
 
+A second server's link (UDP 51871) comes from an office-network address, so it
+needs no opening.
+
 ## File Share uploads
 
 File Share 1.0.5 builds the pinned hacdias/webdav v5.15.0 source with an
@@ -886,7 +899,7 @@ version can't open the previous version's data directory.
 backend/    Go control-plane API
 frontend/   Vue 3 admin UI
 modules/    module catalog (manifest + compose fragment per module)
-data/       per-install rendered compose files (gitignored)
+data/       per-install rendered compose files and the link's keys (gitignored)
 nginx/      edge nginx: static template (platform UI) + conf.d (module vhosts, gitignored)
 ```
 

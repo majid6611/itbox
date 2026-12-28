@@ -10,7 +10,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT"
 
-echo "== IT Platform installer =="
+echo "== ITBOX installer =="
 echo
 
 # --- 1. Docker -------------------------------------------------------------

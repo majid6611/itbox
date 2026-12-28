@@ -95,7 +95,7 @@ const SUPPORT_EMAIL = 'support@yycit.net'
 
     <section class="card introduction" aria-labelledby="intro-title">
       <div class="product-mark"><Icon name="mark" :size="34" /></div>
-      <div class="intro-copy"><div class="product-title"><h2 id="intro-title">IT Platform</h2><span v-if="settings.platformVersion" class="version">v{{ settings.platformVersion }}</span></div><p>{{ t('about.intro') }}</p>
+      <div class="intro-copy"><div class="product-title"><h2 id="intro-title">ITBOX</h2><span v-if="settings.platformVersion" class="version">v{{ settings.platformVersion }}</span></div><p>{{ t('about.intro') }}</p>
       <div class="traits"><span>{{ t('about.selfHosted') }}</span><span>{{ t('about.openSource') }}</span><span>{{ t('about.noSeatFees') }}</span></div></div>
       <a class="source-link" href="https://github.com/majid6611/itbox" target="_blank" rel="noopener noreferrer">{{ t('about.viewSource') }} <Icon name="arrow" :size="16" /></a>
     </section>

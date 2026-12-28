@@ -73,7 +73,7 @@ watch(
   },
 )
 
-// Unread chat count in the browser tab's title, e.g. "(3) IT Platform" — the
+// Unread chat count in the browser tab's title, e.g. "(3) ITBOX" — the
 // one place you can see it while working in another tab.
 watch(
   [() => chat.totalUnread, () => themeStore.name],

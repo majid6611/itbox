@@ -102,7 +102,7 @@ func newCA() (certPEM, keyPEM []byte, err error) {
 	}
 	template := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "IT Platform local CA", Organization: []string{"IT Platform"}},
+		Subject:               pkix.Name{CommonName: "ITBOX local CA", Organization: []string{"ITBOX"}},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(caValidity),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,

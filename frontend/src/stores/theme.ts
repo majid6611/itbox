@@ -11,7 +11,7 @@ export const useThemeStore = defineStore('theme', {
   state: () => ({
     theme: 'slate' as ThemeName,
     // What this install is called (set in Settings); shown in the header, login and tab title.
-    name: 'IT Platform',
+    name: 'ITBOX',
     // The company's default UI language; each person can override it.
     language: 'en',
   }),

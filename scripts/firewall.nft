@@ -1,4 +1,4 @@
-# Host firewall for the IT platform. Loaded by install-firewall.sh.
+# Host firewall for ITBOX. Loaded by install-firewall.sh.
 #
 # The idea in one line: anything from the office network or the VPN is
 # trusted; anything from the internet may only reach the few ports that

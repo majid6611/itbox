@@ -23,5 +23,5 @@ it('the public theme call sets the name, and keeps the default when it is missin
   vi.spyOn(api, 'get').mockResolvedValueOnce({ theme: 'stone' })
   const t2 = useThemeStore()
   await t2.fetch()
-  expect(t2.name).toBe('IT Platform')
+  expect(t2.name).toBe('ITBOX')
 })

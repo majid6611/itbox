@@ -22,7 +22,7 @@ install -m 0644 "$HERE/firewall.nft" /etc/itbox/firewall.nft
 
 cat > /etc/systemd/system/itbox-firewall.service <<'UNIT'
 [Unit]
-Description=IT platform host firewall
+Description=ITBOX host firewall
 After=docker.service network-online.target
 Wants=network-online.target
 

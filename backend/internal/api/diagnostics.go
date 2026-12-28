@@ -30,7 +30,7 @@ func (s *Server) buildDiagnostics(ctx context.Context) string {
 	section := func(title string) { line("\n===== %s =====", title) }
 
 	host, _ := os.Hostname()
-	line("IT platform diagnostics")
+	line("ITBOX diagnostics")
 	line("Created:    %s", time.Now().UTC().Format(time.RFC3339))
 	line("Version:    %s", version.Version)
 	line("Domain:     %s", s.Modules.BaseDomain())

@@ -113,7 +113,7 @@ const sessionCookieName = "itp_session"
 // audience for this platform, so dropping it outright is simpler than
 // trying to out-guess the scheme correctly in every deployment shape.
 func apiConfig() huma.Config {
-	config := huma.DefaultConfig("IT Platform API", "0.1.0")
+	config := huma.DefaultConfig("ITBOX API", "0.1.0")
 	config.CreateHooks = nil
 	config.Transformers = append(config.Transformers, emptyLists)
 	return config

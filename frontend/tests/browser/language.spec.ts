@@ -8,7 +8,7 @@ async function platform(page: Page, company: string) {
     const path = new URL(req.url()).pathname.slice(4)
     const reply = (json: unknown, status = 200) => route.fulfill({ status, json })
     const me = () => ({ email: 'admin@example.test', language: state.personal })
-    if (path === '/theme') return reply({ theme: 'slate', name: 'IT Platform', language: state.company })
+    if (path === '/theme') return reply({ theme: 'slate', name: 'ITBOX', language: state.company })
     if (path === '/auth/me') return state.admin ? reply(me()) : reply({ detail: 'not authenticated' }, 401)
     if (path === '/auth/me/language') { state.personal = req.postDataJSON().language; return reply({ success: true }) }
     if (path === '/settings') {
