@@ -25,6 +25,6 @@ func main() {
 	dbx.EnableSystemLog(pool, "tasks")
 	a := &app.App{DB: pool, People: func(ctx context.Context) ([]string, error) { return directory.Users(ctx, pool) }}
 	dbx.SystemLog("info", "Started")
-	s := &http.Server{Addr: ":8080", Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
+	s := &http.Server{Addr: ":8080", Handler: http.NewCrossOriginProtection().Handler(a.Handler()), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
 	log.Fatal(s.ListenAndServe())
 }

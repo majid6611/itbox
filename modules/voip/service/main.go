@@ -79,7 +79,7 @@ func main() {
 	go s.Reconcile(ctx)
 
 	log.Printf("voip module listening on %s", listenAddr)
-	if err := http.ListenAndServe(listenAddr, api.NewRouter(s)); err != nil {
+	if err := http.ListenAndServe(listenAddr, http.NewCrossOriginProtection().Handler(api.NewRouter(s))); err != nil {
 		log.Fatalf("server: %v", err)
 	}
 }

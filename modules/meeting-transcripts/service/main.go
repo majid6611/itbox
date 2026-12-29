@@ -36,6 +36,6 @@ func main() {
 }
 
 func serve(addr string, h http.Handler) {
-	s := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	s := &http.Server{Addr: addr, Handler: http.NewCrossOriginProtection().Handler(h), ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(s.ListenAndServe())
 }

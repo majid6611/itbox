@@ -184,7 +184,10 @@ func NewRouter(s *Server) http.Handler {
 	registerModuleLogs(api, s)
 	registerDiagnostics(api, s)
 
-	return router
+	// A login cookie is also sent by other "same site" pages, which at a
+	// nip.io address means anyone's. Browsers may change things only from the
+	// platform's own pages; programs that send no Origin are unaffected.
+	return http.NewCrossOriginProtection().Handler(router)
 }
 
 // StartBackground starts maintenance once, before the listener accepts

@@ -9,7 +9,7 @@ description: >-
   Talks straight to this platform's own database rather than running one of
   its own; creates its table on install if it doesn't already exist.
 category: management
-version: "1.0.2"
+version: "1.0.3"
 compose_file: docker-compose.yaml
 needs_database: true
 # What this module's own database login may touch.

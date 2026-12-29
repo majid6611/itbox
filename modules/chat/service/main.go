@@ -40,7 +40,7 @@ func main() {
 	go server.ListenForExternalMessages(ctx)
 
 	log.Printf("chat module listening on %s", listenAddr)
-	if err := http.ListenAndServe(listenAddr, router); err != nil {
+	if err := http.ListenAndServe(listenAddr, http.NewCrossOriginProtection().Handler(router)); err != nil {
 		log.Fatalf("server: %v", err)
 	}
 }

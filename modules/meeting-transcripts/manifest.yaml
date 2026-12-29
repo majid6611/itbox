@@ -8,7 +8,7 @@ description: >-
   members; other calls are for the admin. The audio is deleted once the text is
   made, and nothing is sent to any outside service. English only.
 category: collaboration
-version: "1.0.1"
+version: "1.0.2"
 compose_file: docker-compose.yaml
 needs_database: true
 # What this module's own database login may touch.

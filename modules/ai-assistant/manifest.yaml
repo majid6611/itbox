@@ -8,7 +8,7 @@ description: >-
   model after installing; downloading it needs the internet once. Needs about
   4 GB of free memory.
 category: collaboration
-version: "1.1.1"
+version: "1.1.2"
 compose_file: docker-compose.yaml
 needs_database: true
 # What this module's own database login may touch.

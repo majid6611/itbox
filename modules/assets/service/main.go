@@ -37,7 +37,7 @@ func main() {
 	router := api.NewRouter(&api.Server{DB: pool})
 
 	log.Printf("assets module listening on %s", listenAddr)
-	if err := http.ListenAndServe(listenAddr, router); err != nil {
+	if err := http.ListenAndServe(listenAddr, http.NewCrossOriginProtection().Handler(router)); err != nil {
 		log.Fatalf("server: %v", err)
 	}
 }

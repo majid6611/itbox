@@ -36,6 +36,6 @@ func main() {
 	go a.Run(ctx)
 	dbx.SystemLog("info", "Started")
 	// Long timeouts: sending attachments over a slow office line takes a while.
-	s := &http.Server{Addr: ":8080", Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 5 * time.Minute, IdleTimeout: 2 * time.Minute}
+	s := &http.Server{Addr: ":8080", Handler: http.NewCrossOriginProtection().Handler(a.Handler()), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 5 * time.Minute, IdleTimeout: 2 * time.Minute}
 	log.Fatal(s.ListenAndServe())
 }
