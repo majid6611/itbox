@@ -1086,6 +1086,10 @@
     "restartConfirm": "Restart this computer now?"
   },
   "settings": {
+    "timeZone": "Time zone",
+    "timeZoneServer": "Same as the server — {time} now",
+    "timeZoneHint": "Used for what the server writes, such as notices, voicemail times and warranty dates. Everyone's screen still shows their own local time.",
+    "timeZoneConfirm": "Change the time zone? Phone, chat and other modules restart and are unavailable for a moment.",
     "title": "Settings",
     "loading": "Loading settings…",
     "domain": "Domain name",

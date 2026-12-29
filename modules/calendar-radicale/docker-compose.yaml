@@ -114,6 +114,8 @@ services:
     # takes effect without a manual restart. Bump it when the config changes.
     labels:
       com.itbox.config-revision: "2"
+    environment:
+      TZ: ${ITBOX_TZ:-:/etc/localtime}
     volumes:
       # Clock times follow the Linux machine's time zone.
       - /etc/localtime:/etc/localtime:ro

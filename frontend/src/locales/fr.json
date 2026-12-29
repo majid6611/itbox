@@ -1086,6 +1086,10 @@
     "restartConfirm": "Redémarrer cet ordinateur maintenant ?"
   },
   "settings": {
+    "timeZone": "Fuseau horaire",
+    "timeZoneServer": "Celui du serveur — {time} actuellement",
+    "timeZoneHint": "Utilisé pour ce que le serveur écrit : avis, heures des messages vocaux, dates de garantie. L’écran de chacun affiche toujours son heure locale.",
+    "timeZoneConfirm": "Changer le fuseau horaire ? Le téléphone, la messagerie et d’autres modules redémarrent et sont indisponibles un instant.",
     "title": "Paramètres",
     "loading": "Chargement des paramètres…",
     "domain": "Nom de domaine",

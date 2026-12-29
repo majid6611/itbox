@@ -1,6 +1,8 @@
 package api
 
 import (
+	"it-platform/backend/internal/zone"
+
 	"context"
 	"log"
 	"net/url"
@@ -701,10 +703,10 @@ func firstNonEmpty(a, b string) string {
 }
 
 // eventZone is the zone to show an event's times in: the one its author
-// worked in, or the server's own when none was recorded.
+// worked in, or the office's when none was recorded.
 func eventZone(name string) *time.Location {
 	if loc, err := time.LoadLocation(name); err == nil && name != "" {
 		return loc
 	}
-	return time.Local
+	return zone.Location()
 }

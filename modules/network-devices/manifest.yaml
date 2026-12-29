@@ -10,7 +10,7 @@ description: >-
   phone using a private Wi-Fi address can look new each time it joins. Needs
   to run on a machine that is plugged into the office network itself.
 category: management
-version: "1.0.3"
+version: "1.0.4"
 compose_file: docker-compose.yaml
 needs_database: true
 # What this module's own database login may touch.

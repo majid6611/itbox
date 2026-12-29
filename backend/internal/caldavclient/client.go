@@ -15,6 +15,8 @@
 package caldavclient
 
 import (
+	"it-platform/backend/internal/zone"
+
 	"context"
 	"fmt"
 	"net/http"
@@ -111,13 +113,12 @@ func recurrenceProps(c *ical.Component) (props []ical.Prop, repeat string) {
 }
 
 // parseICalTime reads a date or date-time value (as used in EXDATE).
-// floating is the zone for a time written without one: the server's own (the
-// Linux machine's). A date with no time of day has no zone to apply.
+// floating is the zone for a time written without one: the office's. A date with no time of day has no zone to apply.
 func floating(p *ical.Prop) *time.Location {
 	if p == nil || p.ValueType() == ical.ValueDate {
 		return time.UTC
 	}
-	return time.Local
+	return zone.Location()
 }
 
 // parseICalTime reads one date or time value; one that isn't marked UTC is in
