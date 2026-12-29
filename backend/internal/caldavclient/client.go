@@ -306,6 +306,31 @@ func ListEvents(ctx context.Context, baseURL, authUser, authPass, calendarPath s
 	return events, nil
 }
 
+// readEvent reads one VEVENT as it is stored.
+func readEvent(child *ical.Component) Event {
+	ev := Event{}
+	ev.UID, _ = child.Props.Text(ical.PropUID)
+	ev.Title, _ = child.Props.Text(ical.PropSummary)
+	ev.Description, _ = child.Props.Text(ical.PropDescription)
+	ev.CreatedBy, _ = child.Props.Text(propCreatedBy)
+	ev.VideoCallURL, _ = child.Props.Text(ical.PropURL)
+	for _, att := range child.Props.Values(ical.PropAttendee) {
+		if cn := att.Params.Get(ical.ParamCommonName); cn != "" {
+			ev.Attendees = append(ev.Attendees, cn)
+		}
+	}
+	if dtStart := child.Props.Get(ical.PropDateTimeStart); dtStart != nil {
+		ev.AllDay = dtStart.Params.Get(ical.ParamValue) == string(ical.ValueDate)
+	}
+	ev.Start, _ = child.Props.DateTime(ical.PropDateTimeStart, time.UTC)
+	// DTEND, or DTSTART plus DURATION: apps write either.
+	ev.End, _ = (&ical.Event{Component: child}).DateTimeEnd(time.UTC)
+	ev.Recurrence, ev.Repeat = recurrenceProps(child)
+	ev.TZ, _ = child.Props.Text(propTZ)
+	ev.ChangedDate = child.Props.Get(ical.PropRecurrenceID) != nil
+	return ev
+}
+
 // eventsIn lists what one stored calendar entry shows between start and end.
 func eventsIn(cal *ical.Calendar, start, end time.Time) []Event {
 	// Dates changed on their own are listed from their own entry, so the
@@ -323,28 +348,11 @@ func eventsIn(cal *ical.Calendar, start, end time.Time) []Event {
 		if child.Name != ical.CompEvent {
 			continue
 		}
-		ev := Event{}
-		ev.UID, _ = child.Props.Text(ical.PropUID)
-		ev.Title, _ = child.Props.Text(ical.PropSummary)
-		ev.Description, _ = child.Props.Text(ical.PropDescription)
-		ev.CreatedBy, _ = child.Props.Text(propCreatedBy)
-		ev.VideoCallURL, _ = child.Props.Text(ical.PropURL)
-		for _, att := range child.Props.Values(ical.PropAttendee) {
-			if cn := att.Params.Get(ical.ParamCommonName); cn != "" {
-				ev.Attendees = append(ev.Attendees, cn)
-			}
-		}
-		if dtStart := child.Props.Get(ical.PropDateTimeStart); dtStart != nil {
-			ev.AllDay = dtStart.Params.Get(ical.ParamValue) == string(ical.ValueDate)
-		}
-		ev.Start, _ = child.Props.DateTime(ical.PropDateTimeStart, time.UTC)
-		ev.End, _ = child.Props.DateTime(ical.PropDateTimeEnd, time.UTC)
+		ev := readEvent(child)
 		if ev.UID == "" {
 			continue
 		}
-		ev.Recurrence, ev.Repeat = recurrenceProps(child)
-		ev.TZ, _ = child.Props.Text(propTZ)
-		if ev.ChangedDate = child.Props.Get(ical.PropRecurrenceID) != nil; ev.ChangedDate {
+		if ev.ChangedDate {
 			status, _ := child.Props.Text(ical.PropStatus)
 			if !strings.EqualFold(status, "CANCELLED") && ev.Start.Before(end) && ev.End.After(start) {
 				events = append(events, ev)

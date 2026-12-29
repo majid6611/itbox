@@ -53,6 +53,10 @@ export const useCalendarStore = defineStore('calendar', {
         this.loading = false
       }
     },
+    async search(q: string) {
+      const res = await api.get<CalendarEventsResponse>(`/portal/calendar/search?q=${encodeURIComponent(q)}`)
+      return res.events
+    },
     async createEvent(input: EventInput) {
       const res = await api.post<{ uid: string }>('/portal/calendar/events', input)
       return res.uid

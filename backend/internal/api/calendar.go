@@ -346,6 +346,11 @@ type CalendarEventOut struct {
 	ChangedDate bool `json:"changed_date,omitempty"`
 }
 
+type SearchCalendarEventsInput struct {
+	SessionToken string `cookie:"itp_employee_session"`
+	Q            string `query:"q" required:"true" minLength:"1" maxLength:"100"`
+}
+
 type ListCalendarEventsInput struct {
 	SessionToken string `cookie:"itp_employee_session"`
 	Start        string `query:"start"`
@@ -413,6 +418,34 @@ type ListDirectoryUsersOutput struct {
 	}
 }
 
+// calendarEventOut is one event as the portal gets it.
+func calendarEventOut(ev caldavclient.Event, kind string) CalendarEventOut {
+	// Our own create/update handlers already reject anything but a plain
+	// http(s) URL here — but the company calendar is also writable directly
+	// via CalDAV (any employee's own Radicale login, see radicalefs.SyncUser),
+	// which has no idea this field exists let alone that it should be
+	// scheme-restricted. Re-checking on the way out is what actually closes
+	// the javascript:-URI stored-XSS path, not the write-side check alone.
+	videoCallURL := ev.VideoCallURL
+	if !validVideoCallURL(videoCallURL) {
+		videoCallURL = ""
+	}
+	row := CalendarEventOut{
+		UID: ev.UID, Calendar: kind, Title: ev.Title, Description: ev.Description,
+		Start: ev.Start, End: ev.End, AllDay: ev.AllDay, CreatedBy: ev.CreatedBy,
+		Attendees: ev.Attendees, VideoCallURL: videoCallURL, Repeat: ev.Repeat,
+		ChangedDate: ev.ChangedDate,
+	}
+	if ev.Repeat != "" && !ev.SeriesStart.IsZero() {
+		ss, se := ev.SeriesStart, ev.SeriesEnd
+		row.SeriesStart, row.SeriesEnd = &ss, &se
+	}
+	return row
+}
+
+// maxSearchResults keeps a one-letter search from returning years of events.
+const maxSearchResults = 50
+
 func registerCalendar(api huma.API, s *Server) {
 	registerCalendarChanged(api, s)
 	huma.Register(api, huma.Operation{
@@ -477,33 +510,50 @@ func registerCalendar(api huma.API, s *Server) {
 				return nil, internalError("list "+kind+" calendar events", err)
 			}
 			for _, ev := range events {
-				// Our own create/update handlers already reject anything
-				// but a plain http(s) URL here — but the company calendar
-				// is also writable directly via CalDAV (any employee's own
-				// Radicale login, see radicalefs.SyncUser), which has no
-				// idea this field exists let alone that it should be
-				// scheme-restricted. Re-checking on the way out is what
-				// actually closes the javascript:-URI stored-XSS path,
-				// not the write-side check alone.
-				videoCallURL := ev.VideoCallURL
-				if !validVideoCallURL(videoCallURL) {
-					videoCallURL = ""
-				}
-				row := CalendarEventOut{
-					UID: ev.UID, Calendar: kind, Title: ev.Title, Description: ev.Description,
-					Start: ev.Start, End: ev.End, AllDay: ev.AllDay, CreatedBy: ev.CreatedBy,
-					Attendees: ev.Attendees, VideoCallURL: videoCallURL, Repeat: ev.Repeat,
-					ChangedDate: ev.ChangedDate,
-				}
+				row := calendarEventOut(ev, kind)
 				if kind == "personal" {
 					row.Declined = declined[ev.UID]
 				}
-				if ev.Repeat != "" {
-					ss, se := ev.SeriesStart, ev.SeriesEnd
-					row.SeriesStart, row.SeriesEnd = &ss, &se
-				}
 				out.Body.Events = append(out.Body.Events, row)
 			}
+		}
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "search-calendar-events",
+		Method:      "GET",
+		Path:        "/api/portal/calendar/search",
+		Summary:     "Search company + own personal calendar events at any date",
+	}, func(ctx context.Context, in *SearchCalendarEventsInput) (*ListCalendarEventsOutput, error) {
+		username, err := s.requireEmployeeAuth(ctx, in.SessionToken)
+		if err != nil {
+			return nil, err
+		}
+		out := &ListCalendarEventsOutput{}
+		out.Body.Events = []CalendarEventOut{}
+		baseURL, password, available, err := s.calendarAccess(ctx)
+		if err != nil {
+			return nil, internalError("check calendar module", err)
+		}
+		out.Body.Available = available
+		if !available {
+			return out, nil
+		}
+		now := time.Now()
+		for _, kind := range []string{"company", "personal"} {
+			path, _ := calendarPathFor(kind, username)
+			events, err := caldavclient.Search(ctx, baseURL, radicalefs.ServiceAccount, password, path, in.Q, now)
+			if err != nil {
+				return nil, internalError("search "+kind+" calendar", err)
+			}
+			for _, ev := range events {
+				out.Body.Events = append(out.Body.Events, calendarEventOut(ev, kind))
+			}
+		}
+		caldavclient.SortForSearch(out.Body.Events, now, func(e CalendarEventOut) (time.Time, time.Time) { return e.Start, e.End })
+		if len(out.Body.Events) > maxSearchResults {
+			out.Body.Events = out.Body.Events[:maxSearchResults]
 		}
 		return out, nil
 	})

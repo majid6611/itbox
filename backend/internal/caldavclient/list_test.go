@@ -67,3 +67,16 @@ func TestChangedDateIsMarked(t *testing.T) {
 		}
 	}
 }
+
+// Some apps store how long an event lasts instead of when it ends.
+func TestAnEventWithADurationHasAnEnd(t *testing.T) {
+	from := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	cal, err := ical.NewDecoder(strings.NewReader(fromPhone)).Decode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs := eventsIn(cal, from, from.AddDate(0, 0, 1))
+	if len(evs) != 1 || evs[0].End.Sub(evs[0].Start) != time.Hour {
+		t.Errorf("got %+v", evs)
+	}
+}
