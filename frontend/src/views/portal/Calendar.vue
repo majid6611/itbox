@@ -21,13 +21,48 @@ import type { EventResizeDoneArg } from '@fullcalendar/interaction'
 import { useCalendarStore } from '../../stores/calendar'
 import { usePortalModulesStore } from '../../stores/portalModules'
 import { usePortalStore } from '../../stores/portal'
-import type { CalendarKind } from '../../api/types'
+import type { CalendarEvent, CalendarKind } from '../../api/types'
 
 const calendar = useCalendarStore()
 const portalModules = usePortalModulesStore()
 const portal = usePortalStore()
 
 const showSubscribeInfo = ref(false)
+
+// Search covers every date, so it asks the server rather than filtering what
+// the grid happens to show.
+const fullCalendar = ref<InstanceType<typeof FullCalendar>>()
+const query = ref('')
+const results = ref<CalendarEvent[] | null>(null)
+const searchFailed = ref(false)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+function onSearchInput() {
+  clearTimeout(searchTimer)
+  searchFailed.value = false
+  results.value = null
+  const q = query.value.trim()
+  if (!q) return
+  searchTimer = setTimeout(async () => {
+    try {
+      const found = await calendar.search(q)
+      if (q === query.value.trim()) results.value = found // a later keystroke wins
+    } catch {
+      searchFailed.value = true
+    }
+  }, 300)
+}
+// An all-day event is a calendar date: read it without a time zone.
+function dayOf(e: CalendarEvent) {
+  return e.all_day ? fromDateLocal(e.start.slice(0, 10)) : new Date(e.start)
+}
+function resultWhen(e: CalendarEvent) {
+  return formatDateTime(dayOf(e), e.all_day ? { dateStyle: 'medium' } : { dateStyle: 'medium', timeStyle: 'short' })
+}
+function showResult(e: CalendarEvent) {
+  fullCalendar.value?.getApi().changeView('dayGridMonth', dayOf(e))
+  query.value = ''
+  results.value = null
+}
 
 // Same path convention as the backend's own radicalefs.CompanyCalendarPath
 // / PersonalCalendarPath — these are the exact URLs a phone or desktop
@@ -54,7 +89,10 @@ const isInvitation = computed(
 const isOthersCompanyEvent = computed(
   () => !!editingUID.value && editingCalendar.value === 'company' && !!editingOrganizer.value && editingOrganizer.value !== portal.username,
 )
-const readOnly = computed(() => isInvitation.value || isOthersCompanyEvent.value)
+// One date changed on its own in another app: saving the form would write it
+// over every date of the series.
+const isChangedDate = ref(false)
+const readOnly = computed(() => isInvitation.value || isOthersCompanyEvent.value || isChangedDate.value)
 const form = reactive({
   calendar: 'company' as CalendarKind,
   title: '',
@@ -100,7 +138,7 @@ function colorFor(kind: CalendarKind, createdBy?: string) {
 const fcEvents = computed<FCEventInput[]>(() =>
   calendar.events.map((e) => ({
     // A repeating event is one stored event listed once per date; each date needs its own id.
-    id: e.repeat ? `${e.calendar}:${e.uid}:${e.start}` : `${e.calendar}:${e.uid}`,
+    id: e.repeat || e.changed_date ? `${e.calendar}:${e.uid}:${e.start}` : `${e.calendar}:${e.uid}`,
     title: e.title,
     // An all-day event is a calendar date. The server sends it as
     // midnight UTC ("2026-12-04T00:00:00Z"); handed over like that,
@@ -113,12 +151,13 @@ const fcEvents = computed<FCEventInput[]>(() =>
     borderColor: colorFor(e.calendar, e.created_by),
     // Not draggable or resizable when it isn't yours to change.
     // (A repeating event is changed through its form, as a whole — dragging one date would move the lot.)
-    editable: !e.repeat && (!e.created_by || e.created_by === portal.username),
+    editable: !e.repeat && !e.changed_date && (!e.created_by || e.created_by === portal.username),
     extendedProps: {
       createdBy: e.created_by ?? '',
       calendar: e.calendar,
       uid: e.uid,
       repeat: e.repeat ?? '',
+      changedDate: !!e.changed_date,
       seriesStart: e.series_start ?? '',
       seriesEnd: e.series_end ?? '',
       description: e.description,
@@ -156,6 +195,7 @@ function addDays(d: Date, n: number) {
 }
 
 function resetForm(kind: CalendarKind, start: Date, end: Date, allDay: boolean) {
+  isChangedDate.value = false
   editingOrganizer.value = ''
   form.calendar = kind
   form.title = ''
@@ -231,6 +271,7 @@ function handleEventClick(arg: EventClickArg) {
   const end = arg.event.allDay ? addDays(rawEnd, -1) : rawEnd
   resetForm(kind, start, end, arg.event.allDay)
   form.repeat = repeat as typeof form.repeat
+  isChangedDate.value = !!arg.event.extendedProps.changedDate
   form.title = arg.event.title
   form.description = (arg.event.extendedProps.description as string) ?? ''
   form.attendees = [...((arg.event.extendedProps.attendees as string[]) ?? [])]
@@ -448,6 +489,29 @@ function toggleAttendee(username: string) {
         </button>
       </div>
 
+      <div class="search">
+        <input
+          v-model="query"
+          type="search"
+          dir="auto"
+          :placeholder="t('calendar.search')"
+          :aria-label="t('calendar.search')"
+          @input="onSearchInput"
+          @keydown.esc="query = ''; onSearchInput()"
+        />
+        <p v-if="searchFailed" class="error-message">{{ t('calendar.searchFailed') }}</p>
+        <p v-else-if="results && !results.length" class="hint">{{ t('calendar.noResults') }}</p>
+        <ul v-else-if="results" class="card results">
+          <li v-for="e in results" :key="`${e.calendar}:${e.uid}:${e.start}`">
+            <button type="button" @click="showResult(e)">
+              <span class="dot" :style="{ background: colorFor(e.calendar, e.created_by) }"></span>
+              <span class="when">{{ resultWhen(e) }}</span>
+              <span dir="auto">{{ e.title }}</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+
       <div v-if="showSubscribeInfo" class="card subscribe-card">
         <i18n-t keypath="calendar.subscribeHint" tag="p" class="hint">
           <template #username><strong dir="ltr">{{ portal.username }}</strong></template>
@@ -466,14 +530,15 @@ function toggleAttendee(username: string) {
       </div>
 
       <div class="card calendar-card">
-        <FullCalendar v-if="calendar.settings" :options="calendarOptions" />
+        <FullCalendar v-if="calendar.settings" ref="fullCalendar" :options="calendarOptions" />
         <p v-else class="hint">{{ t('common.loading') }}</p>
       </div>
 
       <div v-if="showForm" class="modal-backdrop" @click.self="showForm = false">
         <form class="modal card" @submit.prevent="submitForm">
           <h2>{{ readOnly ? t('calendar.event') : editingUID ? t('calendar.editEvent') : t('calendar.newEvent') }}</h2>
-          <p v-if="isInvitation" class="hint">
+          <p v-if="isChangedDate" class="hint">{{ t('calendar.changedDate') }}</p>
+          <p v-else-if="isInvitation" class="hint">
             {{ t('calendar.invitedBy', { name: editingOrganizer }) }}
           </p>
           <p v-else-if="isOthersCompanyEvent" class="hint">{{ t('calendar.createdBy', { name: editingOrganizer }) }}</p>
@@ -542,7 +607,7 @@ function toggleAttendee(username: string) {
           <div class="modal-actions">
             <button v-if="!readOnly" type="submit" :disabled="saving">{{ saving ? t('common.saving') : t('common.save') }}</button>
             <button type="button" class="secondary" @click="showForm = false">{{ readOnly ? t('common.close') : t('common.cancel') }}</button>
-            <button v-if="editingUID && !isOthersCompanyEvent" type="button" class="danger" :disabled="saving" @click="deleteEvent">
+            <button v-if="editingUID && !isOthersCompanyEvent && !isChangedDate" type="button" class="danger" :disabled="saving" @click="deleteEvent">
               {{ isInvitation ? t('calendar.removeMine') : t('common.delete') }}
             </button>
           </div>
@@ -623,6 +688,40 @@ h1 {
 }
 .calendar-card {
   padding: 1.1rem;
+}
+.search {
+  margin-bottom: 0.85rem;
+  max-width: 34rem;
+}
+.search input {
+  width: 100%;
+}
+.results {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0.3rem;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+.results button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0.4rem 0.5rem;
+}
+.results button:hover,
+.results button:focus-visible {
+  background: var(--border);
+}
+.results .when {
+  color: var(--text-dim);
+  font-size: 0.82rem;
+  white-space: nowrap;
 }
 .modal-backdrop {
   position: fixed;

@@ -78,6 +78,9 @@ type Event struct {
 	// when listed, the start and end of the whole series (its first
 	// occurrence) — what an edit form has to show and save.
 	SeriesStart, SeriesEnd time.Time
+	// ChangedDate marks one date of a repeating event that was changed on
+	// its own (in another calendar app).
+	ChangedDate bool
 }
 
 // simpleRepeats are the repeats the portal offers; the value is the RRULE.
@@ -108,10 +111,12 @@ func recurrenceProps(c *ical.Component) (props []ical.Prop, repeat string) {
 }
 
 // parseICalTime reads a date or date-time value (as used in EXDATE).
-func parseICalTime(v string) (time.Time, bool) {
+// parseICalTime reads one date or time value; one that isn't marked UTC is in
+// loc, the zone its line named.
+func parseICalTime(v string, loc *time.Location) (time.Time, bool) {
 	v = strings.TrimSpace(v)
 	for _, layout := range []string{"20060102T150405Z", "20060102T150405", "20060102"} {
-		if t, err := time.ParseInLocation(layout, v, time.UTC); err == nil {
+		if t, err := time.ParseInLocation(layout, v, loc); err == nil {
 			return t, true
 		}
 	}
@@ -127,6 +132,10 @@ func occurrences(start time.Time, dur time.Duration, props []ical.Prop, from, to
 	}
 	set := &rrule.Set{}
 	for _, p := range props {
+		zone := time.UTC
+		if name := p.Params.Get(ical.PropTimezoneID); validZone(name) {
+			zone, _ = time.LoadLocation(name)
+		}
 		switch p.Name {
 		case ical.PropRecurrenceRule:
 			opt, err := rrule.StrToROption(p.Value)
@@ -141,13 +150,13 @@ func occurrences(start time.Time, dur time.Duration, props []ical.Prop, from, to
 			set.RRule(r)
 		case ical.PropExceptionDates:
 			for _, v := range strings.Split(p.Value, ",") {
-				if t, ok := parseICalTime(v); ok {
+				if t, ok := parseICalTime(v, zone); ok {
 					set.ExDate(t)
 				}
 			}
 		case ical.PropRecurrenceDates:
 			for _, v := range strings.Split(p.Value, ",") {
-				if t, ok := parseICalTime(v); ok {
+				if t, ok := parseICalTime(v, zone); ok {
 					set.RDate(t)
 				}
 			}
@@ -262,7 +271,7 @@ func ListEvents(ctx context.Context, baseURL, authUser, authPass, calendarPath s
 			Name: "VCALENDAR",
 			Comps: []caldav.CalendarCompRequest{{
 				Name:  "VEVENT",
-				Props: []string{"UID", "SUMMARY", "DESCRIPTION", "DTSTART", "DTEND", propCreatedBy, "ATTENDEE", "URL", "RRULE", "EXDATE", "RDATE"},
+				Props: []string{"UID", "SUMMARY", "DESCRIPTION", "DTSTART", "DTEND", propCreatedBy, "ATTENDEE", "URL", "RRULE", "EXDATE", "RDATE", "RECURRENCE-ID", "STATUS"},
 			}},
 		},
 		CompFilter: caldav.CompFilter{
@@ -292,47 +301,79 @@ func ListEvents(ctx context.Context, baseURL, authUser, authPass, calendarPath s
 		if obj.Data == nil {
 			continue
 		}
-		for _, child := range obj.Data.Children {
-			if child.Name != ical.CompEvent {
-				continue
-			}
-			ev := Event{}
-			ev.UID, _ = child.Props.Text(ical.PropUID)
-			ev.Title, _ = child.Props.Text(ical.PropSummary)
-			ev.Description, _ = child.Props.Text(ical.PropDescription)
-			ev.CreatedBy, _ = child.Props.Text(propCreatedBy)
-			ev.VideoCallURL, _ = child.Props.Text(ical.PropURL)
-			for _, att := range child.Props.Values(ical.PropAttendee) {
-				if cn := att.Params.Get(ical.ParamCommonName); cn != "" {
-					ev.Attendees = append(ev.Attendees, cn)
-				}
-			}
-			if dtStart := child.Props.Get(ical.PropDateTimeStart); dtStart != nil {
-				ev.AllDay = dtStart.Params.Get(ical.ParamValue) == string(ical.ValueDate)
-			}
-			ev.Start, _ = child.Props.DateTime(ical.PropDateTimeStart, time.UTC)
-			ev.End, _ = child.Props.DateTime(ical.PropDateTimeEnd, time.UTC)
-			if ev.UID == "" {
-				continue
-			}
-			ev.Recurrence, ev.Repeat = recurrenceProps(child)
-			ev.TZ, _ = child.Props.Text(propTZ)
-			if ev.Repeat == "" {
-				events = append(events, ev)
-				continue
-			}
-			// A repeating event is one stored event that happens many
-			// times: list each time it happens in the window.
-			dur := ev.End.Sub(ev.Start)
-			for _, at := range occurrences(ev.Start, dur, ev.Recurrence, start, end, eventLocation(ev)) {
-				one := ev
-				one.SeriesStart, one.SeriesEnd = ev.Start, ev.End
-				one.Start, one.End = at, at.Add(dur)
-				events = append(events, one)
-			}
-		}
+		events = append(events, eventsIn(obj.Data, start, end)...)
 	}
 	return events, nil
+}
+
+// readEvent reads one VEVENT as it is stored.
+func readEvent(child *ical.Component) Event {
+	ev := Event{}
+	ev.UID, _ = child.Props.Text(ical.PropUID)
+	ev.Title, _ = child.Props.Text(ical.PropSummary)
+	ev.Description, _ = child.Props.Text(ical.PropDescription)
+	ev.CreatedBy, _ = child.Props.Text(propCreatedBy)
+	ev.VideoCallURL, _ = child.Props.Text(ical.PropURL)
+	for _, att := range child.Props.Values(ical.PropAttendee) {
+		if cn := att.Params.Get(ical.ParamCommonName); cn != "" {
+			ev.Attendees = append(ev.Attendees, cn)
+		}
+	}
+	if dtStart := child.Props.Get(ical.PropDateTimeStart); dtStart != nil {
+		ev.AllDay = dtStart.Params.Get(ical.ParamValue) == string(ical.ValueDate)
+	}
+	ev.Start, _ = child.Props.DateTime(ical.PropDateTimeStart, time.UTC)
+	// DTEND, or DTSTART plus DURATION: apps write either.
+	ev.End, _ = (&ical.Event{Component: child}).DateTimeEnd(time.UTC)
+	ev.Recurrence, ev.Repeat = recurrenceProps(child)
+	ev.TZ, _ = child.Props.Text(propTZ)
+	ev.ChangedDate = child.Props.Get(ical.PropRecurrenceID) != nil
+	return ev
+}
+
+// eventsIn lists what one stored calendar entry shows between start and end.
+func eventsIn(cal *ical.Calendar, start, end time.Time) []Event {
+	// Dates changed on their own are listed from their own entry, so the
+	// repeat rule must not list them a second time.
+	var changed []ical.Prop
+	for _, child := range cal.Children {
+		if p := child.Props.Get(ical.PropRecurrenceID); child.Name == ical.CompEvent && p != nil {
+			skip := *p
+			skip.Name = ical.PropExceptionDates
+			changed = append(changed, skip)
+		}
+	}
+	var events []Event
+	for _, child := range cal.Children {
+		if child.Name != ical.CompEvent {
+			continue
+		}
+		ev := readEvent(child)
+		if ev.UID == "" {
+			continue
+		}
+		if ev.ChangedDate {
+			status, _ := child.Props.Text(ical.PropStatus)
+			if !strings.EqualFold(status, "CANCELLED") && ev.Start.Before(end) && ev.End.After(start) {
+				events = append(events, ev)
+			}
+			continue
+		}
+		if ev.Repeat == "" {
+			events = append(events, ev)
+			continue
+		}
+		// A repeating event is one stored event that happens many
+		// times: list each time it happens in the window.
+		dur := ev.End.Sub(ev.Start)
+		for _, at := range occurrences(ev.Start, dur, append(changed, ev.Recurrence...), start, end, eventLocation(ev)) {
+			one := ev
+			one.SeriesStart, one.SeriesEnd = ev.Start, ev.End
+			one.Start, one.End = at, at.Add(dur)
+			events = append(events, one)
+		}
+	}
+	return events
 }
 
 // GetEvent fetches one event by UID, or (nil, nil) if it doesn't exist —
@@ -354,10 +395,7 @@ func GetEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath, ui
 	if obj.Data == nil {
 		return nil, nil
 	}
-	for _, child := range obj.Data.Children {
-		if child.Name != ical.CompEvent {
-			continue
-		}
+	if child := mainEvent(obj.Data); child != nil {
 		ev := &Event{}
 		ev.UID, _ = child.Props.Text(ical.PropUID)
 		ev.CreatedBy, _ = child.Props.Text(propCreatedBy)
@@ -373,89 +411,213 @@ func GetEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath, ui
 	return nil, nil
 }
 
-// PutEvent creates a new event (ev.UID freshly generated by the caller)
-// or overwrites an existing one at the same UID — CalDAV's PUT is the
-// same verb for both, keyed by the resource's path.
+// PutEvent creates a new event (ev.UID freshly generated by the caller).
+// To change an event that already exists use UpdateEvent: a CalDAV PUT
+// replaces the whole resource.
 func PutEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath string, ev Event) error {
-	client, err := newCalDAVClient(baseURL, authUser, authPass)
-	if err != nil {
-		return err
-	}
-
 	cal := ical.NewCalendar()
 	cal.Props.SetText(ical.PropVersion, "2.0")
 	cal.Props.SetText(ical.PropProductID, "-//itbox//calendar//EN")
-	event := ical.NewEvent()
-	event.Props.SetText(ical.PropUID, ev.UID)
-	// DTSTAMP is mandatory on every VEVENT (RFC 5545) — go-ical refuses
-	// to encode one without it, confirmed live, not assumed from the
-	// spec text alone.
-	dtstamp := ical.NewProp(ical.PropDateTimeStamp)
-	dtstamp.SetDateTime(time.Now().UTC())
-	event.Props.Set(dtstamp)
-	event.Props.SetText(ical.PropSummary, ev.Title)
-	if ev.Description != "" {
-		event.Props.SetText(ical.PropDescription, ev.Description)
-	}
-	if ev.CreatedBy != "" {
-		event.Props.SetText(propCreatedBy, ev.CreatedBy)
-	}
-	if ev.VideoCallURL != "" {
-		event.Props.SetText(ical.PropURL, ev.VideoCallURL)
-	}
-	for _, username := range ev.Attendees {
-		att := ical.NewProp(ical.PropAttendee)
-		att.Params.Set(ical.ParamCommonName, username)
-		att.SetText("mailto:" + username + "@attendee.invalid")
-		event.Props.Add(att)
-	}
-	if ev.AllDay {
-		startProp := ical.NewProp(ical.PropDateTimeStart)
-		startProp.SetDate(ev.Start)
-		event.Props.Set(startProp)
-		endProp := ical.NewProp(ical.PropDateTimeEnd)
-		// DTEND must be strictly after DTSTART for an all-day event — it's
-		// the day *after* the last day it covers, not the last day itself
-		// (confirmed live: Radicale silently accepts DTEND == DTSTART, but
-		// then never matches it against any day-range query at all — a
-		// month/week view still drew a bar for it, day view just never
-		// found it). Callers are expected to already pass a proper
-		// exclusive End; this only guards the degenerate case where it
-		// isn't actually after Start.
-		end := ev.End
-		if !end.After(ev.Start) {
-			end = ev.Start.AddDate(0, 0, 1)
-		}
-		endProp.SetDate(end)
-		event.Props.Set(endProp)
-	} else {
-		startProp := ical.NewProp(ical.PropDateTimeStart)
-		startProp.SetDateTime(ev.Start.UTC())
-		event.Props.Set(startProp)
-		endProp := ical.NewProp(ical.PropDateTimeEnd)
-		endProp.SetDateTime(ev.End.UTC())
-		event.Props.Set(endProp)
-	}
-	if _, ok := simpleRepeats[ev.Repeat]; (ok || ev.Repeat == "custom") && !ev.AllDay && validZone(ev.TZ) {
-		event.Props.SetText(propTZ, ev.TZ)
-	}
-	if rule, ok := simpleRepeats[ev.Repeat]; ok {
-		r := ical.NewProp(ical.PropRecurrenceRule)
-		r.Value = rule
-		event.Props.Set(r)
-	} else if ev.Repeat == "custom" {
-		for _, p := range ev.Recurrence {
-			pp := p
-			event.Props.Add(&pp)
-		}
-	}
-	cal.Children = append(cal.Children, event.Component)
+	applyEvent(cal, ev)
+	return PutRaw(ctx, baseURL, authUser, authPass, calendarPath, ev.UID, cal)
+}
 
-	path := calendarPath + ev.UID + ".ics"
-	if _, err := client.PutCalendarObject(ctx, path, cal); err != nil {
-		return fmt.Errorf("put event %s: %w", path, err)
+// UpdateEvent saves the portal's changes into the event as it is stored, so
+// what another calendar app put there (reminders, location, ...) survives.
+// An event that doesn't exist yet is created.
+func UpdateEvent(ctx context.Context, baseURL, authUser, authPass, calendarPath string, ev Event) error {
+	cal, err := ListRawOne(ctx, baseURL, authUser, authPass, calendarPath, ev.UID)
+	if err != nil {
+		return err
+	}
+	if cal == nil {
+		return PutEvent(ctx, baseURL, authUser, authPass, calendarPath, ev)
+	}
+	applyEvent(cal, ev)
+	return PutRaw(ctx, baseURL, authUser, authPass, calendarPath, ev.UID, cal)
+}
+
+// mainEvent is the event itself, as opposed to the extra entries a repeating
+// event has for single dates that were changed (those have a RECURRENCE-ID).
+func mainEvent(cal *ical.Calendar) *ical.Component {
+	for _, c := range cal.Children {
+		if c.Name == ical.CompEvent && c.Props.Get(ical.PropRecurrenceID) == nil {
+			return c
+		}
 	}
 	return nil
+}
+
+// applyEvent writes the fields the portal edits into cal and leaves
+// everything else as it was.
+func applyEvent(cal *ical.Calendar, ev Event) {
+	c := mainEvent(cal)
+	if c == nil {
+		c = ical.NewEvent().Component
+		cal.Children = append(cal.Children, c)
+	}
+	existed := c.Props.Get(ical.PropDateTimeStart) != nil
+	c.Props.SetText(ical.PropUID, ev.UID)
+	// DTSTAMP is mandatory on every VEVENT (RFC 5545) — go-ical refuses
+	// to encode one without it.
+	c.Props.SetDateTime(ical.PropDateTimeStamp, time.Now().UTC())
+	c.Props.SetText(ical.PropSummary, ev.Title)
+	setText := func(name, value string) {
+		if value == "" {
+			c.Props.Del(name)
+		} else {
+			c.Props.SetText(name, value)
+		}
+	}
+	setText(ical.PropDescription, ev.Description)
+	setText(propCreatedBy, ev.CreatedBy)
+	// A link the portal can't show (not http) was never offered for
+	// editing, so an empty field doesn't mean "remove it".
+	old, _ := c.Props.Text(ical.PropURL)
+	if ev.VideoCallURL != "" {
+		c.Props.SetText(ical.PropURL, ev.VideoCallURL)
+	} else if strings.HasPrefix(old, "http://") || strings.HasPrefix(old, "https://") {
+		c.Props.Del(ical.PropURL)
+	}
+	setAttendees(c, ev.Attendees)
+
+	timesChanged := setTimes(c, ev)
+	repeatChanged := setRepeat(c, ev) && existed
+	// Changed single dates are tied to the old times; they no longer fit.
+	if timesChanged || repeatChanged {
+		kept := cal.Children[:0]
+		for _, child := range cal.Children {
+			if child.Name != ical.CompEvent || child.Props.Get(ical.PropRecurrenceID) == nil {
+				kept = append(kept, child)
+			}
+		}
+		cal.Children = kept
+	}
+
+	// The zone a repeating event keeps its clock time in.
+	zone := ev.TZ
+	if p := c.Props.Get(ical.PropDateTimeStart); p != nil && validZone(p.Params.Get(ical.PropTimezoneID)) {
+		zone = p.Params.Get(ical.PropTimezoneID)
+	}
+	if c.Props.Get(ical.PropRecurrenceRule) != nil && !ev.AllDay && validZone(zone) {
+		c.Props.SetText(propTZ, zone)
+	} else {
+		c.Props.Del(propTZ)
+	}
+}
+
+// setAttendees keeps the stored line of everyone still invited (it may hold
+// their email and answer), drops the unticked and adds the new ones.
+func setAttendees(c *ical.Component, usernames []string) {
+	want := map[string]bool{}
+	for _, u := range usernames {
+		want[u] = true
+	}
+	var lines []ical.Prop
+	for _, p := range c.Props.Values(ical.PropAttendee) {
+		// A line with no name isn't shown on the form, so it stays.
+		cn := p.Params.Get(ical.ParamCommonName)
+		if cn == "" || want[cn] {
+			lines = append(lines, p)
+			delete(want, cn)
+		}
+	}
+	for _, u := range usernames {
+		if !want[u] {
+			continue
+		}
+		att := ical.NewProp(ical.PropAttendee)
+		att.Params.Set(ical.ParamCommonName, u)
+		att.Value = "mailto:" + u + "@attendee.invalid"
+		lines = append(lines, *att)
+	}
+	c.Props.Del(ical.PropAttendee)
+	for i := range lines {
+		c.Props.Add(&lines[i])
+	}
+}
+
+// setTimes writes start and end only when they differ from what is stored,
+// and reports whether an existing event moved.
+func setTimes(c *ical.Component, ev Event) bool {
+	end := ev.End
+	// An all-day event's DTEND is the day after its last day; Radicale
+	// accepts DTEND == DTSTART but then never matches it in any range query.
+	if ev.AllDay && !end.After(ev.Start) {
+		end = ev.Start.AddDate(0, 0, 1)
+	}
+	oldStart := c.Props.Get(ical.PropDateTimeStart)
+	if oldStart != nil {
+		event := ical.Event{Component: c}
+		from, err1 := event.DateTimeStart(time.UTC)
+		to, err2 := event.DateTimeEnd(time.UTC)
+		allDay := oldStart.ValueType() == ical.ValueDate
+		if err1 == nil && err2 == nil && allDay == ev.AllDay && from.Equal(ev.Start) && to.Equal(end) {
+			return false
+		}
+	}
+	// Stay in the zone the event was written in, if it named one.
+	loc := time.UTC
+	if oldStart != nil {
+		if name := oldStart.Params.Get(ical.PropTimezoneID); validZone(name) {
+			loc, _ = time.LoadLocation(name)
+		}
+	}
+	c.Props.Del(ical.PropDuration)
+	for name, t := range map[string]time.Time{ical.PropDateTimeStart: ev.Start, ical.PropDateTimeEnd: end} {
+		p := ical.NewProp(name)
+		if ev.AllDay {
+			p.SetDate(t)
+		} else {
+			p.SetDateTime(t.In(loc))
+		}
+		c.Props.Set(p)
+	}
+	return oldStart != nil
+}
+
+// setRepeat changes the repeat rule only when a different repeat was chosen,
+// so skipped dates survive an edit. It reports whether it changed.
+func setRepeat(c *ical.Component, ev Event) bool {
+	rule := c.Props.Get(ical.PropRecurrenceRule)
+	was := ""
+	if rule != nil {
+		was = repeatName(rule.Value)
+	}
+	if was == ev.Repeat {
+		return false
+	}
+	c.Props.Del(ical.PropRecurrenceRule)
+	c.Props.Del(ical.PropExceptionDates)
+	c.Props.Del(ical.PropRecurrenceDates)
+	if value, ok := simpleRepeats[ev.Repeat]; ok {
+		r := ical.NewProp(ical.PropRecurrenceRule)
+		r.Value = value
+		c.Props.Set(r)
+	} else if ev.Repeat == "custom" {
+		for i := range ev.Recurrence {
+			c.Props.Add(&ev.Recurrence[i])
+		}
+	}
+	return true
+}
+
+// CopyEvent puts a whole event into another calendar, marked as made by
+// organizer, so the guest gets everything in it and not only what the portal
+// shows.
+func CopyEvent(ctx context.Context, baseURL, authUser, authPass, fromPath, toPath, uid, organizer string) error {
+	cal, err := ListRawOne(ctx, baseURL, authUser, authPass, fromPath, uid)
+	if err != nil {
+		return err
+	}
+	if cal == nil {
+		return fmt.Errorf("copy event %s: not found in %s", uid, fromPath)
+	}
+	cp, err := RawCopyFor(cal, organizer)
+	if err != nil {
+		return err
+	}
+	return PutRaw(ctx, baseURL, authUser, authPass, toPath, uid, cp)
 }
 
 // DeleteEvent removes one event by UID.
