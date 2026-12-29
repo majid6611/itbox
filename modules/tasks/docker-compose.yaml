@@ -22,3 +22,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
     networks:
       - edge
+    volumes:
+      # Clock times follow the Linux machine's time zone.
+      - /etc/localtime:/etc/localtime:ro
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro

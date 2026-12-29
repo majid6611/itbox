@@ -42,6 +42,9 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       AMI_SECRET: ${ami_secret}
     volumes:
+      # Clock times follow the Linux machine's time zone.
+      - /etc/localtime:/etc/localtime:ro
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - asterisk_itp:/asterisk/itp
       - asterisk_cdr:/asterisk/cdr:ro
       - asterisk_sounds:/sounds
@@ -67,6 +70,9 @@ services:
     environment:
       AMI_SECRET: ${ami_secret}
     volumes:
+      # Clock times follow the Linux machine's time zone.
+      - /etc/localtime:/etc/localtime:ro
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - asterisk_itp:/etc/asterisk/itp:ro
       - asterisk_cdr:/var/log/asterisk/cdr-csv
       - asterisk_sounds:/var/lib/itp-sounds

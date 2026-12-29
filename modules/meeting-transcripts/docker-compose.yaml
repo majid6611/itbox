@@ -31,6 +31,9 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL}
     volumes:
+      # Clock times follow the Linux machine's time zone.
+      - /etc/localtime:/etc/localtime:ro
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - spool:/spool
     networks:
       edge: {}

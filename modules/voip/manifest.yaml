@@ -10,7 +10,7 @@ description: >-
   directory in the portal. Needs UDP ports 5060 and 20000-20999 free on
   this server.
 category: collaboration
-version: "1.1.11"
+version: "1.1.12"
 compose_file: docker-compose.yaml
 # May be installed on a second server (see Servers in the README).
 remote: true

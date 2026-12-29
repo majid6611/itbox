@@ -8,7 +8,7 @@ description: >-
   with IMAP); this server keeps a copy for fast reading and searching. With the
   AI Assistant it can summarise messages and suggest replies.
 category: collaboration
-version: "1.0.2"
+version: "1.0.3"
 compose_file: docker-compose.yaml
 needs_database: true
 # What this module's own database login may touch.

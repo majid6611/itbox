@@ -5,7 +5,7 @@ description: >-
   who each one is assigned to and when it is due. Everyone signed in can make
   a board and choose who is on it. Kept in this platform's own database.
 category: collaboration
-version: "1.0.2"
+version: "1.0.3"
 compose_file: docker-compose.yaml
 needs_database: true
 # What this module's own database login may touch.
