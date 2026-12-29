@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PhoneQr from '../../components/PhoneQr.vue'
 import { t, tn, formatDateTime } from '../../i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { ApiError } from '../../api/client'
@@ -92,6 +93,7 @@ onMounted(() => phone.fetchAll())
           </span>
           <span>{{ t('phone.transport') }}</span><code>UDP</code>
         </div>
+        <PhoneQr :server="serverAddress" :number="phone.mine.number" :password="phone.mine.password" :name="phone.mine.name" />
         <p class="hint small">
           {{ t('phone.away') }}
           <i18n-t keypath="phone.echoTest" tag="span"><template #code><code dir="ltr">*43</code></template></i18n-t>

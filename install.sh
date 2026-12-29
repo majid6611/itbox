@@ -90,9 +90,16 @@ if [ -z "${SKIP_CONFIG:-}" ]; then
   lan_ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") {print $(i+1); exit}}')
   default_domain="localhost"
   [ -n "$lan_ip" ] && default_domain="${lan_ip}.nip.io"
+  # A cloud server usually sees only a private address, which nobody outside
+  # can reach; its provider knows the public one.
+  public_ip=$("$REPO_ROOT/scripts/cloud-ip.sh")
+  [ -n "$public_ip" ] && default_domain="${public_ip}.nip.io"
   echo "Every module gets its own subdomain under this name. If you already have a"
   echo "real domain pointed at this server, enter it (e.g. it.yourcompany.com)."
-  if [ "$default_domain" != "localhost" ]; then
+  if [ -n "$public_ip" ]; then
+    echo "This looks like a cloud server with the public address ${public_ip}."
+    echo "Otherwise press Enter to use ${default_domain}, which works from anywhere."
+  elif [ "$default_domain" != "localhost" ]; then
     echo "Otherwise press Enter to use ${default_domain}, which works from any"
     echo "computer on your network. Enter 'localhost' only to try it on this machine."
   else
@@ -192,6 +199,20 @@ if [ "$ready" -eq 1 ]; then
   echo "== Ready =="
   echo "Open http://${base_domain} (or just http://localhost on this machine) and log in with the admin email/password you just set."
   echo "Settings has a switch for HTTPS when you want encrypted connections."
+  # A server reached over the internet sits behind the provider's own firewall,
+  # which this script can't change. Say what to open there.
+  lan_ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src") {print $(i+1); exit}}')
+  private='^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'
+  if [ -n "$("$REPO_ROOT/scripts/cloud-ip.sh")" ] || { [ -n "$lan_ip" ] && ! [[ "$lan_ip" =~ $private ]]; }; then
+    echo
+    echo "-- Cloud or internet server: open these in your provider's firewall --"
+    echo "  TCP 80, 443   the web panel"
+    echo "  TCP 8090      VPN"
+    echo "  UDP 3478      VPN"
+    echo "  UDP 10000     video calls"
+    echo "Keep the phone system closed (UDP 5060 and 20000-20999):"
+    echo "phones outside the office connect through the VPN."
+  fi
 else
   echo "Still starting — 'docker compose logs -f backend' to watch it, or 'docker compose ps' to check container status."
 fi

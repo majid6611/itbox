@@ -60,6 +60,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/test-acme.sh
+      - run: scripts/test-cloud-ip.sh
+      - run: scripts/test-gateway-stun.sh
 
   modules:
     runs-on: ubuntu-latest
