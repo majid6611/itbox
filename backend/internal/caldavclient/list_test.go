@@ -9,17 +9,17 @@ import (
 	"github.com/emersion/go-ical"
 )
 
-// Mondays at 10:00 in Edmonton from 19 October 2026. The clocks change on
+// Mondays at 10:00 in Denver from 19 October 2026. The clocks change on
 // 1 November. On the phone, the 9th was deleted, the 16th was moved to the
 // 17th and the 23rd was cancelled.
 const phoneSeries = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Phone//EN\r\n" +
 	"BEGIN:VEVENT\r\nUID:s1\r\nDTSTAMP:20261001T000000Z\r\nSUMMARY:Standup\r\n" +
-	"DTSTART;TZID=America/Edmonton:20261019T100000\r\nDTEND;TZID=America/Edmonton:20261019T103000\r\n" +
-	"RRULE:FREQ=WEEKLY\r\nEXDATE;TZID=America/Edmonton:20261109T100000\r\nEND:VEVENT\r\n" +
-	"BEGIN:VEVENT\r\nUID:s1\r\nDTSTAMP:20261001T000000Z\r\nSUMMARY:Standup (Tuesday)\r\nRECURRENCE-ID;TZID=America/Edmonton:20261116T100000\r\n" +
-	"DTSTART;TZID=America/Edmonton:20261117T100000\r\nDTEND;TZID=America/Edmonton:20261117T103000\r\nEND:VEVENT\r\n" +
-	"BEGIN:VEVENT\r\nUID:s1\r\nDTSTAMP:20261001T000000Z\r\nSUMMARY:Standup\r\nSTATUS:CANCELLED\r\nRECURRENCE-ID;TZID=America/Edmonton:20261123T100000\r\n" +
-	"DTSTART;TZID=America/Edmonton:20261123T100000\r\nDTEND;TZID=America/Edmonton:20261123T103000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	"DTSTART;TZID=America/Denver:20261019T100000\r\nDTEND;TZID=America/Denver:20261019T103000\r\n" +
+	"RRULE:FREQ=WEEKLY\r\nEXDATE;TZID=America/Denver:20261109T100000\r\nEND:VEVENT\r\n" +
+	"BEGIN:VEVENT\r\nUID:s1\r\nDTSTAMP:20261001T000000Z\r\nSUMMARY:Standup (Tuesday)\r\nRECURRENCE-ID;TZID=America/Denver:20261116T100000\r\n" +
+	"DTSTART;TZID=America/Denver:20261117T100000\r\nDTEND;TZID=America/Denver:20261117T103000\r\nEND:VEVENT\r\n" +
+	"BEGIN:VEVENT\r\nUID:s1\r\nDTSTAMP:20261001T000000Z\r\nSUMMARY:Standup\r\nSTATUS:CANCELLED\r\nRECURRENCE-ID;TZID=America/Denver:20261123T100000\r\n" +
+	"DTSTART;TZID=America/Denver:20261123T100000\r\nDTEND;TZID=America/Denver:20261123T103000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
 
 // listed is what the web calendar gets for a window, as "day hour:minuteZ title".
 func listed(t *testing.T, ics, from, to string) []string {

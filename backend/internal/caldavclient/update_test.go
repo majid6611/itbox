@@ -13,15 +13,15 @@ import (
 // zone, one date skipped, one date moved, and guests invited by email.
 const fromPhone = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Phone//EN\r\n" +
 	"BEGIN:VEVENT\r\nUID:p1\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Dentist\r\nDESCRIPTION:bring card\r\nLOCATION:Room 4\r\n" +
-	"DTSTART;TZID=America/Edmonton:20261210T100000\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY\r\nEXDATE;TZID=America/Edmonton:20261217T100000\r\n" +
+	"DTSTART;TZID=America/Denver:20261210T100000\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY\r\nEXDATE;TZID=America/Denver:20261217T100000\r\n" +
 	"URL:geo:51.0,-114.0\r\nATTENDEE;CN=Bob;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\n" +
 	"BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\n" +
-	"BEGIN:VEVENT\r\nUID:p1\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Dentist (moved)\r\nRECURRENCE-ID;TZID=America/Edmonton:20261224T100000\r\n" +
-	"DTSTART;TZID=America/Edmonton:20261223T100000\r\nDTEND;TZID=America/Edmonton:20261223T110000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	"BEGIN:VEVENT\r\nUID:p1\r\nDTSTAMP:20261201T000000Z\r\nSUMMARY:Dentist (moved)\r\nRECURRENCE-ID;TZID=America/Denver:20261224T100000\r\n" +
+	"DTSTART;TZID=America/Denver:20261223T100000\r\nDTEND;TZID=America/Denver:20261223T110000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
 
 // asShown is the event the portal sends back when nothing was changed.
 func asShown() Event {
-	start := time.Date(2026, 12, 10, 17, 0, 0, 0, time.UTC) // 10:00 in Edmonton
+	start := time.Date(2026, 12, 10, 17, 0, 0, 0, time.UTC) // 10:00 in Denver
 	return Event{
 		UID: "p1", Title: "Dentist", Description: "bring card", Start: start, End: start.Add(time.Hour),
 		Attendees: []string{"Bob"}, Repeat: "weekly", TZ: "America/Toronto",
@@ -61,9 +61,9 @@ func TestRenamingKeepsWhatTheFormDoesNotShow(t *testing.T) {
 	ev.Title = "Dentist renamed"
 	check(t, updated(t, ev), []string{
 		"SUMMARY:Dentist renamed", "BEGIN:VALARM", "TRIGGER:-PT15M", "LOCATION:Room 4",
-		"DTSTART;TZID=America/Edmonton:20261210T100000", "DURATION:PT1H", "EXDATE;TZID=America/Edmonton:20261217T100000",
+		"DTSTART;TZID=America/Denver:20261210T100000", "DURATION:PT1H", "EXDATE;TZID=America/Denver:20261217T100000",
 		"SUMMARY:Dentist (moved)", "URL:geo:51.0", "PARTSTAT=ACCEPTED", "mailto:bob@example.com",
-		"X-ITBOX-TZ;VALUE=TEXT:America/Edmonton",
+		"X-ITBOX-TZ;VALUE=TEXT:America/Denver",
 	}, []string{"attendee.invalid"})
 }
 
@@ -71,7 +71,7 @@ func TestNewTimeStaysInTheEventsZone(t *testing.T) {
 	ev := asShown()
 	ev.Start, ev.End = ev.Start.Add(2*time.Hour), ev.End.Add(2*time.Hour)
 	check(t, updated(t, ev),
-		[]string{"DTSTART;TZID=America/Edmonton:20261210T120000", "DTEND;TZID=America/Edmonton:20261210T130000", "BEGIN:VALARM", "LOCATION:Room 4"},
+		[]string{"DTSTART;TZID=America/Denver:20261210T120000", "DTEND;TZID=America/Denver:20261210T130000", "BEGIN:VALARM", "LOCATION:Room 4"},
 		// the moved date belonged to the old time
 		[]string{"DURATION", "Dentist (moved)"})
 }
