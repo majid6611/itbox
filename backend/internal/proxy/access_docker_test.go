@@ -132,6 +132,13 @@ func TestDockerAccessThroughNginx(t *testing.T) {
 		}
 		return got
 	}
+	// nginx answers 500 until the stand-in backend is listening.
+	for range 40 {
+		if !strings.HasPrefix(ask("files.test", "GET", "/", "dana", "0"), "500") {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 	want("403", "files.test", "GET", "/", "dana", "0")
 	want("403", "files.test", "PROPFIND", "/", "dana", "0")
 	want("403", "files.test", "PUT", "/big", "dana", "5000000")
