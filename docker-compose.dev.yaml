@@ -23,7 +23,7 @@ services:
     build: null
     image: golang:1.26-alpine3.22  # Alpine 3.22 still packages postgresql16-client (the version of our database)
     working_dir: /app
-    command: sh -c "apk add --no-cache docker-cli docker-cli-compose postgresql16-client openssh-client openssh-keygen && go run ./cmd/server"
+    command: sh -c "apk add --no-cache tzdata docker-cli docker-cli-compose postgresql16-client openssh-client openssh-keygen && go run ./cmd/server"
     volumes:
       - ./backend:/app
       - ./modules:/app/modules:ro
