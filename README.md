@@ -734,6 +734,11 @@ registering to it first (IP-authenticated) is blocked too — add its address
 to `internal4`, or open 5060/udp and the RTP range, if a customer needs
 that.
 
+A cloud server also has its provider's own firewall (an AWS security group,
+for example). Open TCP 80, 443 and 8090 and UDP 3478 and 10000 there; leave the
+phone system closed. On AWS, Google Cloud and Azure the installer finds the
+public address by itself and prints this list.
+
 A second server's link (UDP 51871) comes from an office-network address, so it
 needs no opening.
 
