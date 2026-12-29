@@ -271,6 +271,12 @@
     "colModified": "Modifié",
     "ask": "Interroger"
   },
+  "phoneQr": {
+    "show": "Afficher le code QR pour Sipnetic",
+    "hide": "Masquer le code QR",
+    "alt": "Code QR de configuration du téléphone",
+    "scan": "Dans Sipnetic (Android), choisissez la configuration par code QR et visez ce code. Il contient le mot de passe du téléphone : ne le partagez pas."
+  },
   "phone": {
     "saveFailed": "Enregistrement impossible.",
     "confirmDelete": "Supprimer ce message vocal ?",

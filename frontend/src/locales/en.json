@@ -271,6 +271,12 @@
     "colModified": "Modified",
     "ask": "Ask"
   },
+  "phoneQr": {
+    "show": "Show QR code for Sipnetic",
+    "hide": "Hide QR code",
+    "alt": "QR code for phone setup",
+    "scan": "In Sipnetic (Android), choose to set up from a QR code and point it here. The code contains the phone password, so don’t share it."
+  },
   "phone": {
     "saveFailed": "Could not save.",
     "confirmDelete": "Delete this voicemail?",

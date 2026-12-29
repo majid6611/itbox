@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PhoneQr from '../components/PhoneQr.vue'
 import { t, formatDateTime } from '../i18n'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useVoipStore } from '../stores/voip'
@@ -173,12 +174,15 @@ function duration(s: number) {
     </p>
 
     <div v-if="setupFor" class="revealed">
+      <div>
       <div class="setup-grid">
         <strong class="setup-title">{{ t('voip.setupFor', { number: String(setupFor.number), name: setupFor.name }) }}</strong>
         <span>{{ t('phone.server') }}</span><code dir="ltr">{{ serverAddress }}</code>
         <span>{{ t('common.username') }}</span><code>{{ setupFor.number }}</code>
         <span>{{ t('common.password') }}</span><code dir="ltr">{{ setupFor.password }}</code>
         <span>{{ t('phone.transport') }}</span><code dir="ltr">UDP, port 5060</code>
+      </div>
+      <PhoneQr :server="serverAddress" :number="setupFor.number" :password="setupFor.password" :name="setupFor.name" />
       </div>
       <button type="button" class="secondary" @click="setupFor = null">{{ t('common.close') }}</button>
     </div>
