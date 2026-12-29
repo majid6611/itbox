@@ -20,6 +20,10 @@ const domain = ref('')
 const theme = ref<ThemeName>('slate')
 const brand = ref('')
 const lang = ref('en')
+const timeZone = ref('')
+// The browser's own list; a zone saved earlier stays selectable even if this
+// browser doesn't list it.
+const zones = computed(() => [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...(timeZone.value ? [timeZone.value] : [])])])
 const busy = ref(false)
 const saved = ref(false)
 const error = ref('')
@@ -30,9 +34,9 @@ const THEMES: { id: ThemeName; name: string; blurb: string; swatches: string[] }
 ]
 
 const ready = ref(false)
-const dirty = computed(() => ready.value && (domain.value !== settings.baseDomain || theme.value !== settings.theme || brand.value.trim() !== settings.brandName || lang.value !== settings.language))
+const dirty = computed(() => ready.value && (domain.value !== settings.baseDomain || theme.value !== settings.theme || brand.value.trim() !== settings.brandName || lang.value !== settings.language || timeZone.value !== settings.timeZone))
 useUnsavedChanges(dirty, busy)
-watch([domain, theme, brand, lang], () => {
+watch([domain, theme, brand, lang, timeZone], () => {
   saved.value = false
   error.value = ''
 }, { flush: 'sync' })
@@ -45,6 +49,7 @@ async function load() {
     theme.value = settings.theme
     brand.value = settings.brandName
     lang.value = settings.language
+    timeZone.value = settings.timeZone
     ready.value = true
   } catch {
     error.value = t('settings.loadFailed')
@@ -54,15 +59,17 @@ onMounted(load)
 
 async function save() {
   if (!ready.value || busy.value || !dirty.value) return
+  if (timeZone.value !== settings.timeZone && !confirm(t('settings.timeZoneConfirm'))) return
   busy.value = true
   saved.value = false
   error.value = ''
   try {
-    await settings.save(domain.value, theme.value, brand.value, lang.value)
+    await settings.save(domain.value, theme.value, brand.value, lang.value, timeZone.value)
     domain.value = settings.baseDomain
     theme.value = settings.theme
     brand.value = settings.brandName
     lang.value = settings.language
+    timeZone.value = settings.timeZone
     saved.value = true
   } catch (e) {
     error.value = e instanceof ApiError && e.status === 400
@@ -111,6 +118,15 @@ async function save() {
             <option v-for="l in LANGUAGES" :key="l.code" :value="l.code" :lang="l.code">{{ l.name }}</option>
           </select>
           <p class="hint">{{ t('settings.languageHint') }}</p>
+        </section>
+
+        <section class="field-group">
+          <label class="field-label" for="time-zone">{{ t('settings.timeZone') }}</label>
+          <select id="time-zone" v-model="timeZone" dir="ltr" :disabled="busy">
+            <option value="">{{ t('settings.timeZoneServer', { time: settings.serverTime }) }}</option>
+            <option v-for="z in zones" :key="z" :value="z">{{ z }}</option>
+          </select>
+          <p class="hint">{{ t('settings.timeZoneHint') }}</p>
         </section>
 
         <section class="field-group">

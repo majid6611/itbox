@@ -19,6 +19,7 @@ services:
     restart: unless-stopped
     mem_limit: 64m
     environment:
+      TZ: ${ITBOX_TZ:-:/etc/localtime}
       DATABASE_URL: ${DATABASE_URL}
     networks:
       - edge

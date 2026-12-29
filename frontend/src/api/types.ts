@@ -178,6 +178,8 @@ export interface SettingsResponse {
   base_domain: string
   theme: ThemeName
   platform_version: string
+  time_zone: string
+  server_time: string
   https: boolean
   alert_webhook: string
   brand_name: string

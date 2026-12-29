@@ -35,6 +35,7 @@ services:
     # (the restart policy above brings it back if it is killed for it).
     mem_limit: 128m
     environment:
+      TZ: ${ITBOX_TZ:-:/etc/localtime}
       DATABASE_URL: ${DATABASE_URL}
     volumes:
       # Clock times follow the Linux machine's time zone.
@@ -59,6 +60,8 @@ services:
       - ALL
     cap_add:
       - NET_RAW
+    environment:
+      TZ: ${ITBOX_TZ:-:/etc/localtime}
     volumes:
       # Clock times follow the Linux machine's time zone.
       - /etc/localtime:/etc/localtime:ro

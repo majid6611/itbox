@@ -1086,6 +1086,10 @@
     "restartConfirm": "¿Reiniciar este ordenador ahora?"
   },
   "settings": {
+    "timeZone": "Zona horaria",
+    "timeZoneServer": "La del servidor — ahora {time}",
+    "timeZoneHint": "Se usa para lo que escribe el servidor: avisos, horas del buzón de voz y fechas de garantía. La pantalla de cada persona sigue mostrando su hora local.",
+    "timeZoneConfirm": "¿Cambiar la zona horaria? El teléfono, el chat y otros módulos se reinician y no estarán disponibles un momento.",
     "title": "Ajustes",
     "loading": "Cargando ajustes…",
     "domain": "Nombre de dominio",

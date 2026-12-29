@@ -37,6 +37,14 @@ func TestServicesFollowTheLinuxTimeZone(t *testing.T) {
 			t.Fatalf("%s: %v", file, err)
 		}
 		for _, name := range services {
+			// A zone chosen in Settings overrides the machine's, in modules.
+			if file != "../../../docker-compose.yaml" {
+				env, _ := doc.Services[name].Environment.(map[string]any)
+				list, _ := doc.Services[name].Environment.([]any)
+				if env["TZ"] != "${ITBOX_TZ:-:/etc/localtime}" && !slices.Contains(list, any("TZ=${ITBOX_TZ:-:/etc/localtime}")) {
+					t.Errorf("%s: %s does not take the chosen zone", file, name)
+				}
+			}
 			for _, mount := range []string{"/etc/localtime:/etc/localtime:ro", "/usr/share/zoneinfo:/usr/share/zoneinfo:ro"} {
 				if !slices.Contains(doc.Services[name].Volumes, mount) {
 					t.Errorf("%s: %s does not mount %s", file, name, mount)

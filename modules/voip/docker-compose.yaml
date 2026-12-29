@@ -39,6 +39,7 @@ services:
     # (the restart policy above brings it back if it is killed for it).
     mem_limit: 256m
     environment:
+      TZ: ${ITBOX_TZ:-:/etc/localtime}
       DATABASE_URL: ${DATABASE_URL}
       AMI_SECRET: ${ami_secret}
     volumes:
@@ -68,6 +69,7 @@ services:
     # configuration. It also avoids publishing 1000 RTP ports one by one.
     network_mode: host
     environment:
+      TZ: ${ITBOX_TZ:-:/etc/localtime}
       AMI_SECRET: ${ami_secret}
     volumes:
       # Clock times follow the Linux machine's time zone.

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -25,6 +26,10 @@ type GetSettingsOutput struct {
 		AlertWebhook    string `json:"alert_webhook"`
 		BrandName       string `json:"brand_name" doc:"the name shown in the header and login screens"`
 		Language        string `json:"language" doc:"the company's UI language"`
+		// TimeZone is the chosen zone ("" = the server's); ServerTime is the
+		// server's own clock, so the admin can see what that default means.
+		TimeZone   string `json:"time_zone"`
+		ServerTime string `json:"server_time"`
 		// CertMode is where HTTPS certificates come from: "local" (the
 		// platform's own authority) or "upload". Cert describes the uploaded
 		// one (absent for "local").
@@ -68,7 +73,14 @@ type UpdateSettingsInput struct {
 		BrandName *string `json:"brand_name,omitempty"`
 		// Optional too: the company's UI language.
 		Language *string `json:"language,omitempty"`
+		// Optional too: the office's time zone ("" = the server's).
+		TimeZone *string `json:"time_zone,omitempty"`
 	}
+}
+
+func (s *Server) fillTimeZone(out *GetSettingsOutput) {
+	out.Body.TimeZone = s.Modules.TimeZone()
+	out.Body.ServerTime = time.Now().Format("15:04 (UTC-07:00)")
 }
 
 // fillCert adds the certificate source and, for an uploaded one, what it is.
@@ -113,6 +125,7 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.AlertWebhook = s.alertWebhook(ctx)
 		out.Body.BrandName = s.brandName(ctx)
 		out.Body.Language = s.companyLanguage(ctx)
+		s.fillTimeZone(out)
 		s.fillCert(ctx, out)
 		return out, nil
 	})
@@ -168,6 +181,11 @@ func registerSettings(api huma.API, s *Server) {
 				return nil, internalError("save language", err)
 			}
 		}
+		if tz := in.Body.TimeZone; tz != nil && *tz != s.Modules.TimeZone() {
+			if err := s.Modules.SetTimeZone(ctx, *tz); err != nil {
+				return nil, huma.Error400BadRequest(err.Error())
+			}
+		}
 		if in.Body.HTTPS != nil && *in.Body.HTTPS != s.Modules.HTTPS() {
 			if err := s.Modules.SetHTTPS(ctx, *in.Body.HTTPS); err != nil {
 				return nil, internalError("switch https", err)
@@ -181,6 +199,7 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.AlertWebhook = s.alertWebhook(ctx)
 		out.Body.BrandName = s.brandName(ctx)
 		out.Body.Language = s.companyLanguage(ctx)
+		s.fillTimeZone(out)
 		s.fillCert(ctx, out)
 		return out, nil
 	})
@@ -226,6 +245,7 @@ func registerSettings(api huma.API, s *Server) {
 		out.Body.AlertWebhook = s.alertWebhook(ctx)
 		out.Body.BrandName = s.brandName(ctx)
 		out.Body.Language = s.companyLanguage(ctx)
+		s.fillTimeZone(out)
 		s.fillCert(ctx, out)
 		return out, nil
 	})

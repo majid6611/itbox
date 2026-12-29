@@ -1,6 +1,7 @@
 package caldavclient
 
 import (
+	"it-platform/backend/internal/zone"
 	"strings"
 	"testing"
 	"time"
@@ -61,5 +62,17 @@ func TestANoticeAboutAUTCEventUsesTheServersTime(t *testing.T) {
 	_, start, _, _, _ := RawSummary(event(t, "DTSTART:20261207T100000Z\r\nDTEND:20261207T110000Z\r\n"))
 	if got := start.Format("15:04 MST"); got != "19:00 JST" {
 		t.Errorf("got %s", got)
+	}
+}
+
+func TestAChosenZoneReplacesTheServersZone(t *testing.T) {
+	withServerZone(t, "Asia/Tokyo")
+	if err := zone.Set("Europe/Berlin"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { zone.Set("") })
+	got := readEvent(mainEvent(event(t, "DTSTART:20261207T100000\r\nDTEND:20261207T110000\r\n")))
+	if s := got.Start.UTC().Format("15:04"); s != "09:00" {
+		t.Errorf("got %s", s)
 	}
 }

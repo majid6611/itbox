@@ -9,6 +9,8 @@ export const useSettingsStore = defineStore('settings', {
     baseDomain: '',
     theme: 'slate' as ThemeName,
     platformVersion: '',
+    timeZone: '',
+    serverTime: '',
     https: false,
     alertWebhook: '',
     brandName: '',
@@ -24,6 +26,8 @@ export const useSettingsStore = defineStore('settings', {
       this.loading = true
       try {
         const res = await api.get<SettingsResponse>('/settings')
+        this.timeZone = res.time_zone
+        this.serverTime = res.server_time
         this.baseDomain = res.base_domain
         this.theme = res.theme
         this.platformVersion = res.platform_version
@@ -36,8 +40,10 @@ export const useSettingsStore = defineStore('settings', {
         this.loading = false
       }
     },
-    async save(baseDomain: string, theme: ThemeName, brandName: string, language?: string) {
-      const res = await api.post<SettingsResponse>('/settings', { base_domain: baseDomain, theme, brand_name: brandName, language })
+    async save(baseDomain: string, theme: ThemeName, brandName: string, language?: string, timeZone?: string) {
+      const res = await api.post<SettingsResponse>('/settings', { base_domain: baseDomain, theme, brand_name: brandName, language, time_zone: timeZone })
+      this.timeZone = res.time_zone
+      this.serverTime = res.server_time
       this.baseDomain = res.base_domain
       this.theme = res.theme
       this.brandName = res.brand_name

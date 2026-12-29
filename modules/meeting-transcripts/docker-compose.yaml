@@ -29,6 +29,7 @@ services:
     restart: unless-stopped
     mem_limit: 256m
     environment:
+      TZ: ${ITBOX_TZ:-:/etc/localtime}
       DATABASE_URL: ${DATABASE_URL}
     volumes:
       # Clock times follow the Linux machine's time zone.

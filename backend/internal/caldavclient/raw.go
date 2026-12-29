@@ -1,6 +1,8 @@
 package caldavclient
 
 import (
+	"it-platform/backend/internal/zone"
+
 	"bytes"
 	"context"
 	"fmt"
@@ -163,9 +165,9 @@ func RawSummary(cal *ical.Calendar) (title string, start, end time.Time, allDay,
 		if p := c.Props.Get(ical.PropDateTimeStart); p != nil {
 			allDay = p.Params.Get(ical.ParamValue) == string(ical.ValueDate)
 		}
-		// A time stored as UTC names no place: tell it in the server's time.
+		// A time stored as UTC names no place: tell it in the office's time.
 		if !allDay && start.Location() == time.UTC {
-			start, end = start.In(time.Local), end.In(time.Local)
+			start, end = start.In(zone.Location()), end.In(zone.Location())
 		}
 		repeats = c.Props.Get(ical.PropRecurrenceRule) != nil
 		return

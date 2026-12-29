@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -79,6 +81,9 @@ type Manager struct {
 	themeMu sync.RWMutex
 	theme   string
 
+	// timeZone is the zone chosen in Settings (see timezone.go).
+	timeZone atomic.Pointer[string]
+
 	// certMode says where HTTPS certificates come from (see https.go).
 	certMu   sync.RWMutex
 	certMode string
@@ -133,6 +138,9 @@ func NewManager(ctx context.Context, registry *Registry, dockerClient *docker.Cl
 	}
 
 	mgr := &Manager{registry: registry, docker: dockerClient, proxy: proxyManager, db: db, dataDir: dataDir, baseDomain: baseDomain, theme: theme, databaseURL: databaseURL, registryClient: registryClient}
+	if err := mgr.initTimeZone(ctx); err != nil {
+		return nil, err
+	}
 	if err := mgr.initHTTPS(ctx); err != nil {
 		return nil, err
 	}
@@ -643,12 +651,18 @@ func (m *Manager) doInstall(ctx context.Context, moduleID string, manifest *Mani
 		resolved[k] = v
 	}
 
+	// Not part of the module's saved settings: it follows the Settings page.
+	env := maps.Clone(resolved)
+	if tz := m.TimeZone(); tz != "" {
+		env[zoneKey] = tz
+	}
+
 	dataDir := m.projectDir(moduleID)
 	override := ""
 	if remote {
 		override = publishOnLink(manifest, worker.LinkIP())
 	}
-	if _, err := docker.RenderCompose(manifest.Dir, manifest.ComposeFile, dataDir, resolved, override); err != nil {
+	if _, err := docker.RenderCompose(manifest.Dir, manifest.ComposeFile, dataDir, env, override); err != nil {
 		return fmt.Errorf("render compose: %w", err)
 	}
 

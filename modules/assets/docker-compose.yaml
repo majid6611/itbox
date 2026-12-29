@@ -27,6 +27,7 @@ services:
     # (the restart policy above brings it back if it is killed for it).
     mem_limit: 128m
     environment:
+      TZ: ${ITBOX_TZ:-:/etc/localtime}
       DATABASE_URL: ${DATABASE_URL}
     networks:
       - edge
