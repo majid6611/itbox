@@ -255,7 +255,7 @@ func (s *Server) inviteAttendees(ctx context.Context, baseURL, password string, 
 			continue
 		}
 		if copy, err := caldavclient.GetEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev.UID); err == nil && copy != nil {
-			if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
+			if err := caldavclient.UpdateEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
 				log.Printf("update %s's copy of %s: %v", a, ev.UID, err)
 			}
 		}
@@ -585,7 +585,7 @@ func registerCalendar(api huma.API, s *Server) {
 			Repeat: keptRepeat(in.Body.Repeat, existing), Recurrence: existing.Recurrence,
 			TZ: firstNonEmpty(in.Body.TimeZone, existing.TZ),
 		}
-		if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
+		if err := caldavclient.UpdateEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
 			return nil, internalError("update event", err)
 		}
 		if in.Calendar == "personal" {
