@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -181,6 +182,100 @@ func (o *officeService) create(ctx context.Context, user, dir, kind, name string
 		return "", fileError(err)
 	}
 	return strings.TrimPrefix(saved, "/"), nil
+}
+
+// The old formats ONLYOFFICE can read but we don't edit, and what each becomes.
+var officeOld = map[string]string{"doc": "docx", "xls": "xlsx", "ppt": "pptx"}
+
+var errCantConvert = huma.Error422UnprocessableEntity("This file couldn't be converted. It may be damaged or protected with a password.")
+
+// convert puts a copy in the current format beside an old Office file, and
+// returns the copy's path. The original is left as it is.
+func (o *officeService) convert(ctx context.Context, user, p string) (string, error) {
+	secret, err := o.secret(ctx, true)
+	if err != nil {
+		return "", err
+	}
+	ext := strings.ToLower(strings.TrimPrefix(path.Ext(p), "."))
+	newExt, ok := officeOld[ext]
+	if !ok {
+		return "", huma.Error400BadRequest("This kind of file can't be converted.")
+	}
+	b, _, err := o.who(ctx, user)
+	if err != nil {
+		return "", err
+	}
+	clean, _, err := b.Stat(ctx, p)
+	if err != nil {
+		return "", fileError(err)
+	}
+	// A new key every time: ONLYOFFICE caches conversions by it.
+	key := rand.Text()
+	fileURL, err := officeURL(secret, "file", officeClaims{K: key, U: user, P: clean}, officeConfigFor)
+	if err != nil {
+		return "", internalError("sign file link", err)
+	}
+	result, err := o.askToConvert(ctx, secret, map[string]any{
+		"async": false, "key": key, "url": fileURL, "filetype": ext, "outputtype": newExt,
+	})
+	if err != nil {
+		log.Printf("office convert: %v", err)
+		return "", errOfficeDown
+	}
+	if result.Error != 0 || !result.Done {
+		log.Printf("office convert: %s: editor error %d", clean, result.Error)
+		return "", errCantConvert
+	}
+	file, err := o.download(ctx, result.URL)
+	if err != nil {
+		return "", internalError("fetch the converted file", err)
+	}
+	defer func() { file.Close(); os.Remove(file.Name()) }()
+
+	name := path.Base(clean)
+	saved, err := b.Upload(ctx, path.Dir(clean), strings.TrimSuffix(name, path.Ext(name))+"."+newExt, file)
+	if err != nil {
+		return "", fileError(err)
+	}
+	return strings.TrimPrefix(path.Join(path.Dir(clean), saved), "/"), nil
+}
+
+type officeConversion struct {
+	Done  bool   `json:"endConvert"`
+	URL   string `json:"fileUrl"`
+	Error int    `json:"error"`
+}
+
+func (o *officeService) askToConvert(ctx context.Context, secret []byte, request map[string]any) (officeConversion, error) {
+	var result officeConversion
+	token, err := office.Sign(secret, request)
+	if err != nil {
+		return result, err
+	}
+	request["token"] = token
+	body, err := json.Marshal(request)
+	if err != nil {
+		return result, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	target := url.URL{Scheme: "http", Host: o.editorAddr, Path: "/ConvertService.ashx"}
+	req, err := http.NewRequestWithContext(ctx, "POST", target.String(), bytes.NewReader(body))
+	if err != nil {
+		return result, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json") // it answers in XML otherwise
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return result, err
+	}
+	defer finishResponse(resp)
+	if resp.StatusCode != http.StatusOK {
+		return result, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&result)
+	return result, err
 }
 
 // serveFile is ONLYOFFICE fetching the document it is about to open.
@@ -613,7 +708,31 @@ type OfficeNewOutput struct {
 	}
 }
 
+type OfficeConvertInput struct {
+	SessionToken string `cookie:"itp_employee_session"`
+	Body         struct {
+		Path string `json:"path"`
+	}
+}
+
 func registerOffice(api huma.API, s *Server) {
+	huma.Register(api, huma.Operation{
+		OperationID: "office-convert", Method: "POST", Path: "/api/portal/office/convert",
+		Summary: "Make an editable copy of an old Office file",
+	}, func(ctx context.Context, in *OfficeConvertInput) (*OfficeNewOutput, error) {
+		user, err := s.requireEmployeeAuth(ctx, in.SessionToken)
+		if err != nil {
+			return nil, err
+		}
+		p, err := s.office().convert(ctx, user, in.Body.Path)
+		if err != nil {
+			return nil, err
+		}
+		out := &OfficeNewOutput{}
+		out.Body.Path = p
+		return out, nil
+	})
+
 	huma.Register(api, huma.Operation{
 		OperationID: "office-config", Method: "GET", Path: "/api/portal/office/config",
 		Summary: "Open a document in the editor",

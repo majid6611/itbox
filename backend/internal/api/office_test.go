@@ -32,8 +32,10 @@ type officeFixture struct {
 	dav      *fakedav.Server
 	groups   map[string][]string
 	disabled map[string]bool
-	down     bool     // File Share is restarting
-	asked    []string // paths the fake editor was asked to serve
+	down     bool           // File Share is restarting
+	asked    []string       // paths the fake editor was asked to serve
+	convert  map[string]any // what the fake editor was asked to convert
+	refuses  bool           // the fake editor can't convert it
 }
 
 func newOfficeFixture(t *testing.T) *officeFixture {
@@ -50,6 +52,15 @@ func newOfficeFixture(t *testing.T) *officeFixture {
 	f.dav.PutAt("/alice/a.docx", []byte("v1"), time.Now().Add(-time.Hour))
 	f.dav.PutAt("/sales/plan.docx", []byte("v1"), time.Now().Add(-time.Hour))
 	editor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ConvertService.ashx" {
+			_ = json.NewDecoder(r.Body).Decode(&f.convert)
+			if f.refuses {
+				io.WriteString(w, `{"error":-3}`)
+				return
+			}
+			io.WriteString(w, `{"endConvert":true,"fileUrl":"http://x.example/office-editor/cache/out.docx?md5=y"}`)
+			return
+		}
 		f.asked = append(f.asked, r.URL.RequestURI())
 		io.WriteString(w, "edited")
 	}))
@@ -399,5 +410,53 @@ func TestOfficeAutosaveAsksForEveryOpenDocument(t *testing.T) {
 	want := map[string]string{one: "forcesave /command " + one, two: "forcesave /command " + two}
 	if !reflect.DeepEqual(asked, want) {
 		t.Errorf("asked = %v, want %v", asked, want)
+	}
+}
+
+func TestOfficeConvertMakesANewCopy(t *testing.T) {
+	f := newOfficeFixture(t)
+	f.dav.Put("/alice/old.doc", []byte("old format"))
+	f.dav.Put("/alice/old.docx", []byte("someone's work"))
+	got, err := f.svc.convert(t.Context(), "alice", "alice/old.doc")
+	if err != nil || got != "alice/old (2).docx" {
+		t.Fatalf("convert = %q, %v", got, err)
+	}
+	for p, want := range map[string]string{"alice/old.doc": "old format", "alice/old.docx": "someone's work", got: "edited"} {
+		if have := f.read("alice", p); have != want {
+			t.Errorf("%s = %q, want %q", p, have, want)
+		}
+	}
+	// The editor is told what to convert, signed, and can fetch the original.
+	var signed map[string]any
+	if err := office.Verify(officeKey, f.convert["token"].(string), &signed); err != nil {
+		t.Fatal(err)
+	}
+	if signed["filetype"] != "doc" || signed["outputtype"] != "docx" {
+		t.Errorf("asked for %v to %v", signed["filetype"], signed["outputtype"])
+	}
+	u, _ := url.Parse(signed["url"].(string))
+	w := httptest.NewRecorder()
+	f.svc.serveFile(w, httptest.NewRequest("GET", u.RequestURI(), nil))
+	if w.Body.String() != "old format" {
+		t.Errorf("the editor got %d %q", w.Code, w.Body)
+	}
+}
+
+func TestOfficeConvertRefuses(t *testing.T) {
+	f := newOfficeFixture(t)
+	f.dav.Put("/alice/old.xls", []byte("x"))
+	f.dav.Put("/alice/a.pdf", []byte("x"))
+	if _, err := f.svc.convert(t.Context(), "bob", "alice/old.xls"); status(err) != 404 {
+		t.Errorf("another person's file: %v", err)
+	}
+	if _, err := f.svc.convert(t.Context(), "alice", "alice/a.pdf"); status(err) != 400 {
+		t.Errorf("pdf: %v", err)
+	}
+	f.refuses = true
+	if _, err := f.svc.convert(t.Context(), "alice", "alice/old.xls"); status(err) != 422 {
+		t.Errorf("a file the editor can't read: %v", err)
+	}
+	if have := f.read("alice", "alice/old.xlsx"); have != "(missing)" {
+		t.Errorf("left behind %q", have)
 	}
 }

@@ -256,6 +256,8 @@
     "deletedOn": "deleted {date}",
     "from": "from {place}",
     "restore": "Restore",
+    "convertAsk": "“{name}” is in an old format. Make a new copy that can be edited here? The original stays as it is.",
+    "converting": "Converting “{name}”…",
     "newDocument": "New document",
     "documentType": "Type",
     "documentName": "Name",

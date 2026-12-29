@@ -35,6 +35,9 @@ export function itemPath(folder: string, item: FileItem, fromSearch: boolean): s
 export type DocumentKind = 'docx' | 'xlsx' | 'pptx'
 export const editable = (name: string) => /\.(docx|xlsx|pptx)$/i.test(name)
 
+// Old formats it can read: converted to a new copy first.
+export const convertible = (name: string) => /\.(doc|xls|ppt)$/i.test(name)
+
 const q = (p: string) => encodeURIComponent(p)
 
 export const useFilesStore = defineStore('files', {
@@ -145,6 +148,17 @@ export const useFilesStore = defineStore('files', {
       this.error = ''
       try {
         const res = await api.post<{ path: string }>('/portal/office/new', { path: this.path, kind, name })
+        return res.path
+      } catch (e) {
+        this.fail(e)
+        return null
+      }
+    },
+    // Makes an editable copy of an old Office file; returns its path, or null.
+    async convert(path: string): Promise<string | null> {
+      this.error = ''
+      try {
+        const res = await api.post<{ path: string }>('/portal/office/convert', { path })
         return res.path
       } catch (e) {
         this.fail(e)

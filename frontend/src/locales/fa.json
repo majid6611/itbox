@@ -256,6 +256,8 @@
     "deletedOn": "حذف در {date}",
     "from": "از {place}",
     "restore": "بازگرداندن",
+    "convertAsk": "«{name}» در قالب قدیمی است. یک نسخهٔ جدید که اینجا قابل ویرایش باشد ساخته شود؟ فایل اصلی دست‌نخورده می‌ماند.",
+    "converting": "در حال تبدیل «{name}»…",
     "newDocument": "سند جدید",
     "documentType": "نوع",
     "documentName": "نام",

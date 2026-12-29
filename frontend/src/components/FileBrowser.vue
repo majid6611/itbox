@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from './Icon.vue'
 import FileTrash from './FileTrash.vue'
 import { useRouter } from 'vue-router'
-import { editable, itemPath, useFilesStore, type DocumentKind, type FileItem } from '../stores/files'
+import { convertible, editable, itemPath, useFilesStore, type DocumentKind, type FileItem } from '../stores/files'
 import { usePortalModulesStore } from '../stores/portalModules'
 import { itemsFromDrop, itemsFromFileList, MAX_FILES, type UploadItem } from '../utils/dropEntries'
 
@@ -14,6 +14,17 @@ const modules = usePortalModulesStore()
 // The editor needs both the Office module and the file share.
 const officeOn = computed(() => !!modules.modules.office && !!modules.fileshareHostname)
 const opensInEditor = (item: FileItem) => officeOn.value && !item.dir && editable(item.name)
+const converts = (item: FileItem) => officeOn.value && !item.dir && convertible(item.name)
+const converting = ref(false)
+async function convertAndOpen(item: FileItem) {
+  if (converting.value || !window.confirm(t('files.convertAsk', { name: shownName(item) }))) return
+  converting.value = true
+  notice.value = t('files.converting', { name: shownName(item) })
+  const path = await files.convert(pathOf(item))
+  converting.value = false
+  notice.value = ''
+  if (path) router.push(editorRoute(path))
+}
 const view = ref<'files' | 'trash'>('files')
 const query = ref('')
 const notice = ref('')
@@ -271,6 +282,7 @@ async function restored(path: string) {
           <div class="name">
             <a v-if="item.dir" href="#" @click.prevent="openItem(item)"><bdi>{{ shownName(item) }}</bdi></a>
             <router-link v-else-if="opensInEditor(item)" :to="editorRoute(pathOf(item))"><bdi>{{ shownName(item) }}</bdi></router-link>
+            <a v-else-if="converts(item)" href="#" @click.prevent="convertAndOpen(item)"><bdi>{{ shownName(item) }}</bdi></a>
             <a v-else :href="downloadUrl(item)" download><bdi>{{ shownName(item) }}</bdi></a>
             <span v-if="searching" class="meta">{{ t('files.in', { place: whereIs(item) }) }}</span>
           </div>

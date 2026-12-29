@@ -161,3 +161,26 @@ test('choosing several files in the picker uploads them all', async ({ page }) =
   await expect(page.getByRole('link', { name: 'p1.txt' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'p2.txt' })).toBeVisible()
 })
+
+test('an old Office file is converted to a new copy and opened', async ({ page }) => {
+  await fileshare(page)
+  await page.route('**/api/portal/files?path=alice', route => route.fulfill({ json: { items: [{ name: 'Letter.doc', dir: false, size: 10, modified: '2026-12-16T12:00:00Z' }] } }))
+  await page.route('**/api/portal/modules', route => route.fulfill({ json: { modules: { office: true }, fileshare_hostname: 'files.example.test' } }))
+  const asked: unknown[] = []
+  await page.route('**/api/portal/office/convert', route => {
+    asked.push(route.request().postDataJSON())
+    return route.fulfill({ json: { path: 'alice/Letter.docx' } })
+  })
+  await page.route('**/api/portal/office/config*', route => route.fulfill({ status: 503, json: { detail: 'not here' } }))
+  await page.goto('/portal/files')
+  await page.getByRole('link', { name: 'My files', exact: true }).first().click()
+
+  page.once('dialog', d => d.dismiss()) // saying no does nothing
+  await page.getByRole('link', { name: 'Letter.doc' }).click()
+  expect(asked).toEqual([])
+
+  page.once('dialog', d => d.accept())
+  await page.getByRole('link', { name: 'Letter.doc' }).click()
+  await expect(page).toHaveURL(/\/portal\/office\?path=alice(\/|%2F)Letter\.docx/)
+  expect(asked).toEqual([{ path: 'alice/Letter.doc' }])
+})
