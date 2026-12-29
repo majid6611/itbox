@@ -240,7 +240,10 @@ func (s *Server) inviteAttendees(ctx context.Context, baseURL, password string, 
 	added, kept, removed := diffAttendees(ev.CreatedBy, oldAttendees, ev.Attendees)
 	for _, a := range added {
 		if path, ok := s.invitedCalendar(ctx, baseURL, password, a); ok {
-			if err := caldavclient.PutEvent(ctx, baseURL, radicalefs.ServiceAccount, password, path, ev); err != nil {
+			// Only personal events are shared out, so it is stored in the
+			// organizer's own calendar.
+			from, _ := calendarPathFor("personal", ev.CreatedBy)
+			if err := caldavclient.CopyEvent(ctx, baseURL, radicalefs.ServiceAccount, password, from, path, ev.UID, ev.CreatedBy); err != nil {
 				log.Printf("invite %s to %s: %v", a, ev.UID, err)
 				continue
 			}
@@ -338,6 +341,9 @@ type CalendarEventOut struct {
 	Repeat      string     `json:"repeat,omitempty"`
 	SeriesStart *time.Time `json:"series_start,omitempty"`
 	SeriesEnd   *time.Time `json:"series_end,omitempty"`
+	// ChangedDate is one date of a repeating event that was changed on its
+	// own in another app. The form edits whole series, so it is read-only.
+	ChangedDate bool `json:"changed_date,omitempty"`
 }
 
 type ListCalendarEventsInput struct {
@@ -487,6 +493,7 @@ func registerCalendar(api huma.API, s *Server) {
 					UID: ev.UID, Calendar: kind, Title: ev.Title, Description: ev.Description,
 					Start: ev.Start, End: ev.End, AllDay: ev.AllDay, CreatedBy: ev.CreatedBy,
 					Attendees: ev.Attendees, VideoCallURL: videoCallURL, Repeat: ev.Repeat,
+					ChangedDate: ev.ChangedDate,
 				}
 				if kind == "personal" {
 					row.Declined = declined[ev.UID]

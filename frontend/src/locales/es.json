@@ -346,6 +346,7 @@
     "monthly": "Cada mes",
     "custom": "Personalizado (definido en otra aplicación; se mantiene)",
     "seriesHint": "Los cambios se aplican a todas las repeticiones.",
+    "changedDate": "Esta fecha se cambió por separado en otra aplicación de calendario. Cámbiela allí.",
     "attendees": "Asistentes",
     "declined": "rechazado",
     "videoCall": "Videollamada",

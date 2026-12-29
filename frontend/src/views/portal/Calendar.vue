@@ -54,7 +54,10 @@ const isInvitation = computed(
 const isOthersCompanyEvent = computed(
   () => !!editingUID.value && editingCalendar.value === 'company' && !!editingOrganizer.value && editingOrganizer.value !== portal.username,
 )
-const readOnly = computed(() => isInvitation.value || isOthersCompanyEvent.value)
+// One date changed on its own in another app: saving the form would write it
+// over every date of the series.
+const isChangedDate = ref(false)
+const readOnly = computed(() => isInvitation.value || isOthersCompanyEvent.value || isChangedDate.value)
 const form = reactive({
   calendar: 'company' as CalendarKind,
   title: '',
@@ -100,7 +103,7 @@ function colorFor(kind: CalendarKind, createdBy?: string) {
 const fcEvents = computed<FCEventInput[]>(() =>
   calendar.events.map((e) => ({
     // A repeating event is one stored event listed once per date; each date needs its own id.
-    id: e.repeat ? `${e.calendar}:${e.uid}:${e.start}` : `${e.calendar}:${e.uid}`,
+    id: e.repeat || e.changed_date ? `${e.calendar}:${e.uid}:${e.start}` : `${e.calendar}:${e.uid}`,
     title: e.title,
     // An all-day event is a calendar date. The server sends it as
     // midnight UTC ("2026-12-04T00:00:00Z"); handed over like that,
@@ -113,12 +116,13 @@ const fcEvents = computed<FCEventInput[]>(() =>
     borderColor: colorFor(e.calendar, e.created_by),
     // Not draggable or resizable when it isn't yours to change.
     // (A repeating event is changed through its form, as a whole — dragging one date would move the lot.)
-    editable: !e.repeat && (!e.created_by || e.created_by === portal.username),
+    editable: !e.repeat && !e.changed_date && (!e.created_by || e.created_by === portal.username),
     extendedProps: {
       createdBy: e.created_by ?? '',
       calendar: e.calendar,
       uid: e.uid,
       repeat: e.repeat ?? '',
+      changedDate: !!e.changed_date,
       seriesStart: e.series_start ?? '',
       seriesEnd: e.series_end ?? '',
       description: e.description,
@@ -156,6 +160,7 @@ function addDays(d: Date, n: number) {
 }
 
 function resetForm(kind: CalendarKind, start: Date, end: Date, allDay: boolean) {
+  isChangedDate.value = false
   editingOrganizer.value = ''
   form.calendar = kind
   form.title = ''
@@ -231,6 +236,7 @@ function handleEventClick(arg: EventClickArg) {
   const end = arg.event.allDay ? addDays(rawEnd, -1) : rawEnd
   resetForm(kind, start, end, arg.event.allDay)
   form.repeat = repeat as typeof form.repeat
+  isChangedDate.value = !!arg.event.extendedProps.changedDate
   form.title = arg.event.title
   form.description = (arg.event.extendedProps.description as string) ?? ''
   form.attendees = [...((arg.event.extendedProps.attendees as string[]) ?? [])]
@@ -473,7 +479,8 @@ function toggleAttendee(username: string) {
       <div v-if="showForm" class="modal-backdrop" @click.self="showForm = false">
         <form class="modal card" @submit.prevent="submitForm">
           <h2>{{ readOnly ? t('calendar.event') : editingUID ? t('calendar.editEvent') : t('calendar.newEvent') }}</h2>
-          <p v-if="isInvitation" class="hint">
+          <p v-if="isChangedDate" class="hint">{{ t('calendar.changedDate') }}</p>
+          <p v-else-if="isInvitation" class="hint">
             {{ t('calendar.invitedBy', { name: editingOrganizer }) }}
           </p>
           <p v-else-if="isOthersCompanyEvent" class="hint">{{ t('calendar.createdBy', { name: editingOrganizer }) }}</p>
@@ -542,7 +549,7 @@ function toggleAttendee(username: string) {
           <div class="modal-actions">
             <button v-if="!readOnly" type="submit" :disabled="saving">{{ saving ? t('common.saving') : t('common.save') }}</button>
             <button type="button" class="secondary" @click="showForm = false">{{ readOnly ? t('common.close') : t('common.cancel') }}</button>
-            <button v-if="editingUID && !isOthersCompanyEvent" type="button" class="danger" :disabled="saving" @click="deleteEvent">
+            <button v-if="editingUID && !isOthersCompanyEvent && !isChangedDate" type="button" class="danger" :disabled="saving" @click="deleteEvent">
               {{ isInvitation ? t('calendar.removeMine') : t('common.delete') }}
             </button>
           </div>

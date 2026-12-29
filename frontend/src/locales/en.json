@@ -346,6 +346,7 @@
     "monthly": "Every month",
     "custom": "Custom (set in another calendar app — kept as it is)",
     "seriesHint": "Changes apply to every date of this repeating event.",
+    "changedDate": "This date was changed on its own in another calendar app. Change it there.",
     "attendees": "Attendees",
     "declined": "declined",
     "videoCall": "Video call",

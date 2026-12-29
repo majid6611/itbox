@@ -346,6 +346,7 @@
     "monthly": "Tous les mois",
     "custom": "Personnalisé (défini dans une autre application — conservé tel quel)",
     "seriesHint": "Les modifications s’appliquent à toutes les répétitions.",
+    "changedDate": "Cette date a été modifiée séparément dans une autre application d’agenda. Modifiez-la là-bas.",
     "attendees": "Participants",
     "declined": "refusé",
     "videoCall": "Appel vidéo",

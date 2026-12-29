@@ -371,6 +371,8 @@ export interface CalendarEvent {
   // For one occurrence of a repeating event: the whole series' own start/end.
   series_start?: string
   series_end?: string
+  // One date of a repeating event changed on its own in another app (read-only here).
+  changed_date?: boolean
 }
 
 export interface DirectoryUser {
