@@ -115,6 +115,9 @@ services:
     labels:
       com.itbox.config-revision: "2"
     volumes:
+      # Clock times follow the Linux machine's time zone.
+      - /etc/localtime:/etc/localtime:ro
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       - radicale_config:/config:ro
       - radicale_data:/data
     depends_on:

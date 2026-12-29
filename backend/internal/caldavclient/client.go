@@ -111,12 +111,25 @@ func recurrenceProps(c *ical.Component) (props []ical.Prop, repeat string) {
 }
 
 // parseICalTime reads a date or date-time value (as used in EXDATE).
+// floating is the zone for a time written without one: the server's own (the
+// Linux machine's). A date with no time of day has no zone to apply.
+func floating(p *ical.Prop) *time.Location {
+	if p == nil || p.ValueType() == ical.ValueDate {
+		return time.UTC
+	}
+	return time.Local
+}
+
 // parseICalTime reads one date or time value; one that isn't marked UTC is in
 // loc, the zone its line named.
 func parseICalTime(v string, loc *time.Location) (time.Time, bool) {
 	v = strings.TrimSpace(v)
 	for _, layout := range []string{"20060102T150405Z", "20060102T150405", "20060102"} {
-		if t, err := time.ParseInLocation(layout, v, loc); err == nil {
+		in := loc
+		if strings.HasSuffix(v, "Z") || len(v) == len("20060102") {
+			in = time.UTC // marked UTC, or a date with no time of day
+		}
+		if t, err := time.ParseInLocation(layout, v, in); err == nil {
 			return t, true
 		}
 	}
@@ -132,7 +145,7 @@ func occurrences(start time.Time, dur time.Duration, props []ical.Prop, from, to
 	}
 	set := &rrule.Set{}
 	for _, p := range props {
-		zone := time.UTC
+		zone := floating(&p)
 		if name := p.Params.Get(ical.PropTimezoneID); validZone(name) {
 			zone, _ = time.LoadLocation(name)
 		}
@@ -322,9 +335,9 @@ func readEvent(child *ical.Component) Event {
 	if dtStart := child.Props.Get(ical.PropDateTimeStart); dtStart != nil {
 		ev.AllDay = dtStart.Params.Get(ical.ParamValue) == string(ical.ValueDate)
 	}
-	ev.Start, _ = child.Props.DateTime(ical.PropDateTimeStart, time.UTC)
+	ev.Start, _ = child.Props.DateTime(ical.PropDateTimeStart, floating(child.Props.Get(ical.PropDateTimeStart)))
 	// DTEND, or DTSTART plus DURATION: apps write either.
-	ev.End, _ = (&ical.Event{Component: child}).DateTimeEnd(time.UTC)
+	ev.End, _ = (&ical.Event{Component: child}).DateTimeEnd(floating(child.Props.Get(ical.PropDateTimeStart)))
 	ev.Recurrence, ev.Repeat = recurrenceProps(child)
 	ev.TZ, _ = child.Props.Text(propTZ)
 	ev.ChangedDate = child.Props.Get(ical.PropRecurrenceID) != nil
@@ -549,8 +562,8 @@ func setTimes(c *ical.Component, ev Event) bool {
 	oldStart := c.Props.Get(ical.PropDateTimeStart)
 	if oldStart != nil {
 		event := ical.Event{Component: c}
-		from, err1 := event.DateTimeStart(time.UTC)
-		to, err2 := event.DateTimeEnd(time.UTC)
+		from, err1 := event.DateTimeStart(floating(oldStart))
+		to, err2 := event.DateTimeEnd(floating(oldStart))
 		allDay := oldStart.ValueType() == ical.ValueDate
 		if err1 == nil && err2 == nil && allDay == ev.AllDay && from.Equal(ev.Start) && to.Equal(end) {
 			return false

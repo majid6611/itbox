@@ -135,6 +135,9 @@ services:
       UPDATE_GIT_URL: ${UPDATE_GIT_URL:-}
       UPDATER_IMAGE: ${UPDATER_IMAGE:-}
     volumes:
+      # Clock times follow the Linux machine's time zone.
+      - /etc/localtime:/etc/localtime:ro
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
       # Writable, not :ro — the Module Store's update check downloads
       # brand-new and updated modules' manifest.yaml/docker-compose.yaml
       # straight into this directory at runtime; see

@@ -27,6 +27,10 @@ services:
     networks:
       edge: {}
       default: {}
+    volumes:
+      # Clock times follow the Linux machine's time zone.
+      - /etc/localtime:/etc/localtime:ro
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
 
   # Runs the model. Only the service above can reach it (it has no password);
   # it has a route out so a model can be downloaded.

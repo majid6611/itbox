@@ -158,10 +158,14 @@ func RawSummary(cal *ical.Calendar) (title string, start, end time.Time, allDay,
 			continue
 		}
 		title, _ = c.Props.Text(ical.PropSummary)
-		start, _ = c.Props.DateTime(ical.PropDateTimeStart, time.UTC)
-		end, _ = c.Props.DateTime(ical.PropDateTimeEnd, time.UTC)
+		start, _ = c.Props.DateTime(ical.PropDateTimeStart, floating(c.Props.Get(ical.PropDateTimeStart)))
+		end, _ = c.Props.DateTime(ical.PropDateTimeEnd, floating(c.Props.Get(ical.PropDateTimeStart)))
 		if p := c.Props.Get(ical.PropDateTimeStart); p != nil {
 			allDay = p.Params.Get(ical.ParamValue) == string(ical.ValueDate)
+		}
+		// A time stored as UTC names no place: tell it in the server's time.
+		if !allDay && start.Location() == time.UTC {
+			start, end = start.In(time.Local), end.In(time.Local)
 		}
 		repeats = c.Props.Get(ical.PropRecurrenceRule) != nil
 		return
