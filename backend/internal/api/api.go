@@ -205,6 +205,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 	s.startAccessWatch(ctx)
 	s.startVpnWatch(ctx)
 	s.startUpdateWatch(ctx)
+	s.startLockoutPolicy(ctx)
 }
 
 // Background work survives the request that launched it but stops with the server.

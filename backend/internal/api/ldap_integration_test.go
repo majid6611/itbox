@@ -60,6 +60,23 @@ func TestFixtureLDAP(t *testing.T) {
 		return strings.SplitN(w.Header().Get("Set-Cookie"), ";", 2)[0]
 	}
 	first := login("initial-fixture")
+	// The directory image locks an account after 3 wrong passwords and never
+	// forgets a failed one; the platform replaces that rule with its own.
+	if err := s.ensureLockoutPolicy(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wrong := func(n int) {
+		for range n {
+			call("POST", "portal/login", `{"username":"alice","password":"wrong-fixture"}`, "", 401)
+		}
+		s.employeeLoginLimiter.Reset(rateLimitKey("")) // the per-address limit is a separate rule
+	}
+	wrong(9)
+	login("initial-fixture")
+	wrong(10)
+	call("POST", "portal/login", `{"username":"alice","password":"initial-fixture"}`, "", 401)
+	call("POST", "users/alice/reset-password", `{"password":"initial-fixture"}`, admin, 200)
+	first = login("initial-fixture")
 	group := func(name string) {
 		if w := call("GET", "portal/me", "", first, 200); !strings.Contains(w.Body.String(), name) {
 			t.Fatal(w.Body)
